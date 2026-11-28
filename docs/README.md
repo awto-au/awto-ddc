@@ -11,7 +11,7 @@
 - Simulator: `sim.md`, `sim-cpu-model.md`, `sanitizer.md`, `speed-bench.tsv`.
 
 ## Flashing and deployment
-- `deployment.md` (one image + per-monitor EDID), `flash-record.md` (which image each unit runs, flash preflight), `flash-registry.md` (on-device manifest), `flash-crc.md`, `flash-burst.md`, `flash-dp-aux.md`, `flash-unprotect.md`, `flash-screen.md`, `self-flash.md`, `edid-fix.md`.
+- `deployment.md` (one image + per-monitor EDID), `flash-record.md` (which image each unit runs, flash preflight), `flash-registry.md` (on-device manifest), `flash-crc.md`, `flash-burst.md`, `flash-dp-aux.md`, `flash-block-erase-393.md` (offline block planner, recovery prototype and proposed unit-3 benchmark), `flash-unprotect.md`, `flash-screen.md`, `self-flash.md`, `edid-fix.md`.
 
 ## Logging, console, host time
 - `sync-log-design.md` (lines, console time columns, start rows, line rules), `dram-log-design.md` (log ring in DDR), `note-store.md`, `diag-block.md`, `input-status.md`, `input-sync-timeline.md`, `display-on-timeline.md`.
