@@ -185,3 +185,51 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 5. Q5. May the updater clobber firmware XDATA after the first erase (4 KiB sector buffer, saves ~3.8 s) or keep the 256 B page buffer only?
 6. Q6. Incremental v2 (host sends only sectors it believes changed) in the first build or whole image only?
 7. Q7. Power-cut tests allowed on unit 3?
+
+## 9. Where the updater lives: bank 14 (A) vs boot sector (B / C) (Dan 2026-12-02)
+
+### Options
+- A: resident updater in bank 14, entered from the running main firmware (section 1). Sector 0 stays a normal rewritable sector.
+- B: first-stage boot sector = first 4 KiB sector (vectors + boot check + the updater itself), rewritten only by ISP, skipped by the manifest diff.
+- C: like B, but sector 0 holds only vectors + boot check + jump; the updater stays in bank 14.
+
+### Evidence
+- Sector 0 today (`scripts/fw_build.py:289-293`, `docs/flash-layout.md:14,59`, `fw/rl6449_memory.toml`): reset `ljmp __sdcc_gsinit_startup` + 10 vectors at 0x03 + 8n (`vectors_end` 0x53, each `ljmp ISR` or `reti`), then HOME 56 B, GSINIT 170 B, XINIT 96 B, runtime library CSEG ~1786 B (`__bs_call` / `__bs_ret` bank trampoline, `__gptrget/put`, mul/div, memcpy), `resid_end` 0x890, then bank stubs (8 B each, ~1100 of them) and hot chunks. No `#pragma place` / `--pin-common` entry targets sector 0 specially. Sector 0 changes with every build that moves a chunk or stub (the 56 common sectors in `flash-layout.md` "Measured"): it is not stable today.
+- Common = `[0, common_end)`, `common_end` 0x2800 (10 KiB), copied into EVERY bank; the instruction after a bank switch is fetched from the new bank's copy, and interrupts vector through the CURRENT bank's copy. So a boot sector is 15 identical copies (banks 0-14; 15 in dev layout), 4 KiB x 15 = 60 KiB flash. Reserving sector 0 for boot code moves the residual areas (+ ~3.5 KB of stubs) behind 0x1000: `resid_end` 0x890 -> ~0x1890, `common_end` 0x2800 -> ~0x3800 (common has 1665 B free, `flash-layout.md`), so every bank loses ~4 KiB of banked space (~60 KiB of the ~135 KB free tail space). [calc]
+- Dev layout spreads over all 15 banks (`code_banks = 15`); release uses the fewest that fit. A reserved bank 14 forces `code_banks = 14` (fw_build change).
+- Protection (MX25L8006E datasheet `/vendors/macronix/MX25L8006E_v1.6.pdf`, Table 2): BP2..BP0 protect from the TOP only (1 block = block 15 ... 8 blocks = 8-15, 5-7 = all). No TB / CMP bit in this part. SRWD = 1 + WP# low = hardware protected mode: SR becomes read-only, but WP# is a scaler GPIO (P8.6) the firmware and the ISP host release (`docs/flash-unprotect.md`, `WP_RELEASE` in `scripts/rtd_flash_sector.py:75`). Result: sector 0 / bank 0 CANNOT be hardware-protected alone, only "all" (blocks the updater too). Protection of sector 0 = updater discipline only (address guard, never in the write list). All dumped units are C2 20 14 (`rtd_flash_sector.py:65`); third-party RTDTool boards use P25Q80H (other SR bits) - not ours.
+- Boot: no mask-ROM validation found. The chip fetches at flash offset 0 (reset vector `ljmp`, bank register reset 0, `docs/self-flash.md:57`) [likely]; the Realtek boot code (`ScalerMcuBootInitial`, partition options) is not in our SDK tree. `fwimage.py` / `fw_build.py` write no checksum or trailer. Evidence a changed sector 0 boots: units 1-3 run our own vector table + startup instead of the original image [HW], so nothing validates the vendor's sector 0. Where the chip would fetch from if sector 0 were erased: cannot tell (#102 question "can the scaler boot from a different sector" is still open).
+- Vector indirection: boot-sector vectors `ljmp 0x1000 + 3n` (fixed slots in the rewritable sector 1), each slot `ljmp real_ISR` (per build). Cost: one extra LJMP = 2 cycles = 23 ns at 87.7 MHz, plus a possible extra flash fetch line [measure]. Budgets: DP AUX reply ~300 us (`docs/self-flash.md:39`, #308), Timer2 1 ms; EXINT0 is masked for ms in places (#306, #307). 23 ns is < 0.01 % of 300 us; the reset vector needs no table (one-time `ljmp` to a fixed slot).
+- Boot check (B/C): read manifest header + commit page `AWOK` + CRC32 over 1 KiB (`docs/flash-registry.md:26-28`) via FF78-FF7C reads, ~2.5 ms [calc]; 16-entry CRC table. Valid -> `ljmp` to main startup. A whole-image CRC at every boot is too slow (~2.3 s, [calc] 2.5 us/B). Both the video update and the ISP flasher invalidate the manifest at the first erase and write it last, so it detects interrupted updates of either.
+
+### Sizes [guess, from the SDK sizes in `tmp/fw/*.bank_layout.tsv`, not built]
+- Pure boot sector (C): vectors 83 B + reset slot + CRC32 table 64 B + manifest read + compare ~250-350 B + jump = **~0.5 KB** of the 4 KiB.
+- B adds the updater: DDR read ~150 B, flash routines ~500 B, CRC32 ~150 B, nibble decode ~150 B, OSD pokes ~150 B, state machine ~500 B = ~1.6-2.5 KB: **fits one 4 KiB sector** (total ~2.1-3 KB). Little room to grow; a bug fix needs ISP.
+- C keeps ~3.5 KB of sector 0 unusable (an erase unit cannot be shared with rewritable code), which is why B is the better use of the reserved sector if the sector is reserved at all.
+
+### Boot-time video recovery (main firmware corrupted): not feasible in a boot sector
+- Receiving a video frame without the main firmware needs, from the SDK function sizes (`tmp/fw/AWT26110003-testimg-be.bank_layout.tsv`, test image 2026-12): DDR PLL + DDR2 init (`ScalerDDR2DCPHYInitial` 1574 B, `ScalerPLLSetMPLLFreq` 1445, `ScalerPLLDDR2PLLOutputCtrl` 914, `ScalerPLLSetDDR2PLLFreq` 886, `...WritePhase` 579, `ScalerDDR2CalcWrlvlConfig` 558, `DCSysInitial` 364, ...) ~6.7 KB without register tables; M-domain / FRC / capture set-up (`ScalerFRCSetOneFrameDVTotal` 1244, `ScalerMDomainSetDisplayFormat` 1022, timing gen 1023, ...) ~5 KB of the 17 KB FRC + 11 KB M-domain + 7.6 KB scaling; DP RX with link training (the `DpRx` functions total ~60 KB, `ScalerDpRx1TrainingPattern*_EXINT0` run in the AUX interrupt, plus EDID / DPCD) - training IS needed, no link = no frame; eDP TX to the panel (`ScalerDisplayDPTx1LinkTraining` and pattern functions ~2.3 KB) and D-domain timing to show anything. Total well over 80-100 KB with callees; a 4 KiB sector cannot hold it, bank 14 (45 056 B) cannot hold it without dropping most features, and each part's minimal init path is untested.
+- Practical conclusion: if the main firmware is corrupted, recovery is ISP (hardware slave 0x4A/0x4B, works on blank flash). A video-recovery stub = a second full firmware (A/B), which has no flash space (`docs/self-flash.md:60`).
+- Partial, cheap case (v1.5, [measure]): an update interrupted by a reset or crash (not a power cut) with the staged frame still in DDR. DDR content survived ISP and watchdog resets (`ddr-map.md:60`); a boot-sector updater could resume from it if the DDR controller is still readable after reset without re-init. Unknown; step 4 can test it.
+
+### What each choice covers
+| need | A (bank 14, from main) | B (boot sector = vectors + check + updater) | C (boot sector small, updater bank 14) |
+|---|---|---|---|
+| video update with healthy main firmware | yes | yes (main calls the sector-0 updater) | yes |
+| reset-vector sector never in the dead window | no (written last; window ~120 ms; #102 Q3) | yes | yes |
+| detect interrupted update at boot | no | yes (manifest check) | yes |
+| run recovery code when main is broken | no | updater alone cannot capture video (needs DDR/DP bring-up): only DDR-resume, [measure] | same |
+| ISP rescue | needed | needed | needed |
+| flash cost | bank 14 (45 KB) | 15 x 4 KiB boot copies, +~4 KiB common | boot copies + bank 14 |
+| updater fix | ISP | ISP | ISP (bank 14) |
+| migration | bank-map + one ISP flash | layout rework (residual moves behind 0x1000), one ISP flash of all 15 copies | both |
+
+### Migration (existing units 1-3)
+- A: `code_banks` 14, linker pin, first image with bank 14 content goes by the normal incremental ISP flash (new sectors only; ~1-2 sectors + stub tail sectors in every bank).
+- B / C: sector 0 of all 15 banks changes (vectors via table, residual areas moved): a full-common rewrite = 56+ sectors ISP flash (`flash-layout.md` "common edit" = 56 sectors, ~7 s at 126 ms/sector HDMI 1 MHz, minutes on NVIDIA, #380). Once, per unit. Afterwards the manifest diff skips sector 0 (CRC equal) in every normal flash; a gate refuses an image whose sector 0 differs unless flagged.
+
+### Recommendation
+- Take **A for v1**, designed so B can follow: the pinned updater is position-independent of the vector sector, and the vector table already goes through the fixed slots only when B lands.
+- Reasons: A needs no layout rework (B/C move ~3.5 KB of common content, 60 KiB of banked space, in all banks), A's extra dead window is one sector (~120 ms) written last, and no hardware protection of sector 0 exists either way (discipline only), so B's immutability is the same discipline as A's pinned bank 14. B's real gains - no dead window, boot-time detection of an interrupted update - do not give recovery by video; recovery stays ISP in all three.
+- Revisit B (not C) once step 4 shows the DDR-resume case is real, or if Q3 (#102) is accepted: then the reserved sector 0 holds the updater too and bank 14 is not needed.
+- Cannot tell: boot fetch address if sector 0 is erased (#102 open), whether DDR is readable after a reset without re-init, extra flash-fetch latency per interrupt through the slot, exact byte sizes (nothing built).
