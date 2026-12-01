@@ -383,7 +383,13 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 - Everything mode-dependent becomes a register replay (bound 1.6 K) taken from a live dump of the working main firmware in the fixed mode, plus the SDK sequences that wait for locks (DDR PLL / PHY, DP CDR, stream clock).
 - Cannot tell without building: callees reached only through function pointers; SDK globals / XDATA the training code expects from the main-loop state machine; exact replay count.
 
-### Boot stub (sector 0 of bank 0)
+### Decisions (Dan 2026-12-02, #403)
+- Q11: the recovery is the ONLY updater. The main firmware only arms it (request + WDT reset); the stage 3/4 code leaves the main image. Panel dark during updates, LED shows progress.
+- Q12: no-frame wait = seconds: host time after the restart into the recovery (DP retrain ~1.3 s seen after POWER on + frame draw 0.2-0.35 s) x 1.25 = ~2.1 s [calc]; fixed from the V1 measurement. On expiry: back to a valid main firmware.
+- Q13: yes, a tiny 0x35 status / GO slave in the recovery.
+- Q14 (changed): sector 0 is NOT frozen. After the boot stub it is filled with code that rarely changes, so normal builds leave it byte-identical without growing `common_end`; when it does change it is written last.
+
+### Boot stub (start of sector 0 of bank 0)
 - Reset: banking off (`MCU_FFFC` `sw_mode` reset 0, `PBANK_SWITCH` 0xFFFF reset 0x00 [regdb]), fetch from flash 0x00000 [likely: units 1-3 boot our vectors]; our startup turns banking on (`fw/sdcc/crt_rtd_startup.asm:23-33`). WDT on from reset, N = 1: reset at 585.9 ms (`docs/watchdog.md:12,18`).
 - Flow:
   1. WDT clear (FFEA bit 6); FFFC |= 0x1F (XRAM, XFR, Pbank switch), as the startup does.
@@ -394,43 +400,68 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
   6. Recovery header word in bank 14 bad -> run main anyway (ISP rescue if that fails).
   7. Else `ljmp` main reset slot 0x1000.
 - To recovery: `mov dptr,#0xFFFF; mov a,#14; movx @dptr,a` at a fixed address; the next fetch comes from bank 14, which holds `ljmp recovery_start` at that address (the 8 B landing).
-- Size [estimate]: reset 3 + 10 vector slots 80 + WDT / FFFC 20 + flash-port read 80 + CRC32 nibble table 64 + loop 60 + boot record 50 + decisions 60 = ~420 B; 0.5-0.7 KB with margin. Initialises nothing else (SP 0x07 at reset is enough for 2 call levels; crystal clock; flash-port reads at reset clock [measure]).
-- Coexistence with the replicated common: sector 0 = identical frozen bytes in every bank; vectors `ljmp 0x1000 + 3n` into per-build slots in sector 1 (+2 cycles = 23 ns per interrupt, section 9). Everything else leaves sector 0: HOME, GSINIT, XINIT, runtime library (2 105 B) and the 1 904 B of hot chunks.
-- Layout cost: ~4 KB moves into common, which has ~1 KB free (last non-FF 0x23F8 of 0x2800) -> `common_end` 0x2800 -> 0x3800: +4 KiB in each of the 14 main banks = 56 KiB of ~395 KB free banked space (section 9 case A). Freezing the runtime library in sector 0 too (case B) saves ~1.8 KB per bank but a compiler / library change then needs ISP, and common still needs the +4 KiB step: not worth it.
+- Size [estimate]: WDT / FFFC 20 + flash-port read 80 + CRC32 nibble table 64 + loop 60 + boot record 50 + decisions 60 = ~340 B + reset / vectors 83; budget 600 B. Initialises nothing else (SP 0x07 at reset is enough for 2 call levels; crystal clock; flash-port reads at reset clock [measure]).
+- Vectors: `ljmp 0x1000 + 3n` into per-build slots at the start of sector 1 (+2 cycles = 23 ns per interrupt, section 9); the main reset entry is slot 0x1000.
+
+### Rarely-changing sector 0 (Q14): measured
+- Tool: `scripts/sector0_stability.py` over the 261 distinct images flashed to units (`tmp/flashed/images`, 2026-11-20 .. 2026-12-02, all branches in flash order). Areas from each map's area table (one `CH_*` area per chunk); content compared raw and with absolute operands masked (`LJMP` / `LCALL` / `MOV DPTR` / `AJMP` / `ACALL`: what the bytes would be if the targets were pinned); "closed" = every call and CONST reference of the chunk stays inside the set (else its operand moves). Log: `tmp/logs/sector0_stability.log`.
+- Today: bank 0 sector 0 changed between 121 of 260 consecutive images (hot chunks move, GSINIT / XINIT / vector targets change).
+- Stable areas (masked + closed): last 10 images 92 615 B (common 5 643), last 25 68 019 B (common 1 727), last 50 / 100 / 260 33 187 B (common 364; mostly SDK tables: 4 gamma LUTs of 6 156 B, `tFONT_FACTORY_EUROPE` 2 592, `tFlashInformation` 1 001). The 50+ windows span several compilers (5 compiler ids on 2026-11-28 alone, `tmp/size/size-history.tsv`), so code is stable per compiler, tables across compilers.
+- Startup / runtime areas over 260 images (masked): HOME 56 B, 0 changes; vectors (`ljmp` to slots) 0 changes; runtime library `CSEG` 1 786 B, 15 distinct versions (37 changes in flash order, last 2026-11-28; the `fw/sdcc` asm did not change since 2026-11-19, so these are compiler / library changes); GSINIT* 170 B (27 changes) and XINIT 93 B (8 changes) follow the globals.
+- Layout of sector 0 (4 096 B):
+
+| part | B | changes when |
+|---|---|---|
+| reset `ljmp` + 10 vector `ljmp`s to slots | 83 | never (slot addresses fixed) |
+| HOME | 56 | never in 260 images |
+| boot stub | <= 600 | stub edit (ISP-era decision) |
+| runtime library + bank switch (`CSEG`) | 1 786 | compiler / library change |
+| stable common chunks (greedy, last 25 images, common only) | 1 500 | source edit of a listed chunk |
+| slack | 71 | |
+
+- Fill list (28 chunks, 1 500 B, `--budget 1500 --fill-common --fill-window 25`): `UserCommonNVRamGetSystemData` 308, `UserAdjustZoomRatio` 180, `UserInterfaceGetAspectRatio` 155, `SysModeDisplayTimingInitial` 105, `ScalerSyncDigitalClrColorimetry(Ext)Changed` 61 (map area names are cut at 32 chars; the first of two equal keys is measured), `ScalerSyncDigitalClrQuantizationChanged` 61, `SysPowerGetPowerStatus` 55, `AwtoNvMark` 47, `dp_rmw` 45, `UserInterfaceGetAspectRatioType` 41, `ScalerDpRx1SetHotPlugEvent` 40, `ScalerDpRx1GetDpcdInfo` 37, `ScalerDpVersionSwitch` 36, `AwtoFastNear` 32, `AwtoSdClear` 32, `AwtoKeyBusy` 30, `AwtoPs4` 29, `AwtoStackPaint` 25, `tAwtoSdCed` 24, `dp_test` 23, `ScalerMemorySetFrameTrackingEnable` 22, `dp_wr` 20, `ScalerSyncDpCheckUrgentHotPlugEventExist` 19, `ScalerSyncDpSetCableStatus` 16, `SysDpCableStatus` 16, `AwtoStackDeepTest` 16, `ScalerSyncDpCableStatus` 15, `tINPUT_PORT_TYPE` 10. Sizes from the newest image; the list is regenerated at V0 from the then-current history.
+- Common space, no `common_end` change: out of sector 0 go GSINIT* + XINIT (263 B) and the hot chunks (1 904 B) = 2 167 B; into sectors 1-2 they find ~1 031 B free (last non-FF 0x23F8 of 0x2800) + the 1 500 B the fill chunks vacated - 33 B vector / reset slots = ~330 B spare [calc]. If a build overflows it, the least-hot common chunks go to banks (`scripts/common_audit.py`), never `common_end`.
+- Why common chunks only for the fill: a chunk moved from common into sector 0 frees its common bytes 1:1; a banked chunk would not help common. Tables (gamma LUTs, fonts) are more stable but do not free common space and are too big (6 156 B) or would cost the fill budget.
+
+### What the build / bank map must enforce
+- Placement rule: `fw/sector0.tsv` (tracked): the ordered list of sector-0 areas (stub, HOME, `CSEG`, fill chunks) with their offset and a masked-content hash. `fw_build` places them first at those offsets; vectors as fixed `ljmp` slots; GSINIT / XINIT / every other chunk at >= 0x1000.
+- Closure check (build fails): a sector-0 chunk may call or reference only sector-0 symbols, the runtime library, the fixed slots, or XDATA / IRAM in pinned module slots (`fw/xdata_layout.tsv`).
+- Sticky by default: when a listed chunk's source changes, the build keeps the old bytes in sector 0 as dead code and places the new version outside (callers use the new one), so sector 0 stays byte-identical. Dead bytes are reclaimed only by an explicit `--sector0-repack`.
+- Gate `sector0` (fw_gates): new image's sector 0 vs the image last flashed to the unit (`tmp/flashed/<serial>.json`): identical = pass; different = FLAG naming the changed areas (expected after a compiler change or a repack) and the dead bytes held; also checks that sector 0 is identical in all 14 main banks.
+- Write order when sector 0 changed (recovery and ISP flash): every other sector, then sector 0 of banks 1-13, then bank 0 sector 0, then the manifest. Power loss inside the bank-0 sector-0 window (erase <= 200 ms + 16 x 3 ms program) = ISP rescue (HDMI). The recovery's address guard accepts sector 0 only when the frame header flags it and only in that order; bank 14 never.
+
+### Bank 14 and migration
 - Bank 14 leaves the main image: today 33 931 B of main code + EDID tables + the stage 3/4 updater; bank 6 alone has 51 732 B free (`.build.json` 6530720e). Main image = banks 0-13; bank 14 = recovery (own build, ISP only); bank 15 = data / manifest.
-- Migration, once per unit by ISP: sector 0 + common sectors of 14 banks + bank 14 (16 sectors) + manifest = ~59 sectors [calc]; HDMI ~7.5 s (126 ms / sector), NVIDIA minutes (#380).
+- Migration, once per unit by ISP: common sectors 0-2 of 14 banks + bank 14 (16 sectors) + manifest = ~59 sectors [calc]; HDMI ~7.5 s (126 ms / sector), NVIDIA minutes (#380).
 
 ### Recovery flow
-- Bring-up: chip init -> DDR -> DP AUX / DPCD / EDID RAM -> HPD -> training in EXINT0 -> stream / MSA check (must equal the fixed mode) -> capture replay -> poll DDR for the ladder at line 0 / 1079 on port B (stage 3 code) -> freeze -> pre-validate every record (Q2: 8 reads, 8 tries, next copy, abort before any erase on any loss) -> per sector: device CRC equal = skip, else erase / program / verify with the address guard (never sector 0 of any bank, never bank 14) -> manifest last -> clear request -> WDT reset into the stub.
-- Status: power LED colours (stage 4 pattern). Panel dark (no eDP TX).
-- One updater: the main firmware only arms (sets the request, WDT reset); the stage 3/4 decode and flash code moves into the recovery. The visible flash frame of option (a) is lost (panel dark). Keeping a second copy in the main firmware for visible updates is possible (same source compiled twice): Q11.
+- Bring-up: chip init -> DDR -> DP AUX / DPCD / EDID RAM -> HPD -> training in EXINT0 -> stream / MSA check (must equal the fixed mode) -> capture replay -> poll DDR for the ladder at line 0 / 1079 on port B (stage 3 code) or the host's GO on 0x35 -> freeze -> pre-validate every record (Q2: 8 reads, 8 tries, next copy, abort before any erase on any loss) -> per sector: device CRC equal = skip, else erase / program / verify with the address guard -> sector 0 last if flagged -> manifest last -> clear request -> WDT reset into the stub.
+- No-frame wait (Q12): ~2.1 s from HPD assert [calc], value from V1; expiry with a valid manifest -> clear the request, WDT reset into main; invalid manifest -> keep waiting (nothing else can run).
+- Status: power LED colours (stage 4 pattern) + 0x35 status block (state, sector, pages done, retries, error code) and a GO byte (Q13): EXINT1 handler + DDC1 slave init, ~0.5-1 KB [guess]; reached over DP through I2C-over-AUX to the D1 DDC channel. Panel dark (no eDP TX).
+- Size with the slave: ~48.8 K + 0.5-1 K = ~49.5-50 K of 65 528 B: still fits.
 
 ### Host side
-- Frame format v1 (3a) unchanged; the header lists every image sector with its CRC32 (no device state is known in recovery); the recovery skips equal sectors itself (diff scan ~2.2 s, section 6). Full image ~3 201 pages fits one frame (7 copies).
+- Frame format v1 (3a) unchanged; the header lists every image sector with its CRC32 (no device state is known in recovery) plus a "sector 0 included" flag; the recovery skips equal sectors itself (diff scan ~2.2 s, section 6). Full image ~3 201 pages fits one frame (7 copies).
 - Mode: as above, no host action on NVIDIA; the host tool shows the frame 1:1 on the unit's output with the existing host window (`./dev.py video-flash send`).
-- Handshake: none needed in v1 (no I2C slave in the recovery): the recovery polls for a valid header. Done = the main firmware answers DDC/CI again (version VCP). Optional: a status / GO byte on the 0x35 debug slave (EXINT1 + DDC channel init, ~0.5-1 KB [guess]) keeps the stage 3 handshake: Q13.
+- Flow: arm via the main firmware (or find the unit already in recovery on 0x35) -> wait for the recovery link -> draw the frame within the ~2.1 s window -> GO / poll status on 0x35 -> done when 0x35 reports done and the main firmware answers DDC/CI (version VCP).
 - Time: ~50 s full image (accepted) + recovery boot (DDR + DP training) [measure].
 
 ### Risks
 1. DP training without the SDK's main-loop state machine on NVIDIA: training (EXINT0) stays SDK code; dropped are `SysDpRxHandler`, HPD handler timer events, capability switch, fake-LT protect, PHY CTS. Open: NVIDIA link maintenance (IRQ_HPD, status reads), the `RebuildPhy` resume path, retrain cadence after HPD. Measure at V1.
 2. Watchdog: stub clears within 585.9 ms; recovery feeds inside DDR / DP waits; erase halt 200 ms + WRSR 40 ms within the 820 ms gap budget (`docs/watchdog.md:57-58`).
 3. Bank 14 corrupt: ISP only (HDMI DDC always; DP only while a firmware brings DP up, section 10). Stub checks a header word each boot; a full CRC (~164 ms [calc]) only on the recovery path.
-4. Power loss: during a video update the manifest is invalid -> next power-up enters the recovery, the host re-sends, equal sectors are skipped. Sector 0 and bank 14 are never written by video; their rare ISP writes keep ISP rescue.
+4. Power loss: during a video update the manifest is invalid -> next power-up enters the recovery, the host re-sends, equal sectors are skipped. Inside the bank-0 sector-0 write (only when sector 0 changed, compiler change or repack) -> ISP rescue. Bank 14 is never written by video.
 5. A main firmware that hangs while feeding the WDT is not detected (no boot loop): needs a manual request (front-key combo at power-on is not in the stub v1).
 6. Boot record lost on AC off: counts restart at 0 (by design).
 7. HPD drop during the reboot into the recovery: same event as every post-flash reset today; host layout unchanged as long as EDID / DPCD match [measure at V1].
+8. The ~2.1 s no-frame window is short: a slow host draw (busy AUX bus: section 11 saw no draw within 4.7 s while reads ran) returns to main; the host then re-arms. V1 measures it.
+9. Fill stability is history-based: a listed chunk edited each build costs dead bytes (sticky) until a repack.
 
-### Staged plan (unit 3 only, each hardware step needs Dan's OK; HDMI ISP is the way back)
-- V0 offline: recovery build target (single-bank link: own vectors / startup, no banking, size gate <= 65 528 B); replay tables generated with regdb names; fw_sim: stub decision paths, DDR sequence, flash routines vs FlashDev. Main build: bank 14 excluded.
-- V1: read-only live dump of unit 3 in the fixed mode (replay source); move main code out of bank 14 (one main reflash); ISP-write the recovery into bank 14; enter it from the main firmware by test command (no stub yet). Measures: DDR, HPD, NVIDIA training at HBR2 x 4, mode kept without layout change, capture + pre-validate of a flash frame; exit by WDT reset into main.
+### Staged plan (revised; unit 3 only, each hardware step needs Dan's OK; HDMI ISP is the way back)
+- V0 offline: (a) main layout: `fw/sector0.tsv` + placement, closure check, sticky dead-bytes policy, `--sector0-repack`, gate `sector0`, vector slots, GSINIT / XINIT / hot chunks out of sector 0, bank 14 excluded, stage 3/4 code removed from main (arm only); (b) recovery build target (single-bank link: own vectors / startup, size gate <= 65 528 B), replay tables by regdb names, 0x35 status / GO slave, no-frame timer as a named constant; (c) fw_sim: stub decision paths, sector-0 identity across two builds with a one-line edit elsewhere, DDR sequence, flash routines vs FlashDev.
+- V1: read-only live dump of unit 3 in the fixed mode (replay source); move main code out of bank 14 (one main reflash); ISP-write the recovery into bank 14; enter it from the main firmware by test command (no stub yet). Measures: DDR, HPD, NVIDIA training at HBR2 x 4, mode kept without layout change, retrain + draw time after the restart (sets the Q12 window = measured x 1.25), 0x35 status reads, capture + pre-validate of a flash frame; exit by WDT reset into main.
 - V2: recovery writes the scratch sector (stage 4 equivalent).
-- V3: main layout change (sector 0 stub, vector slots, `common_end` 0x3800) + ISP install (~59 sectors); normal boot, request -> recovery -> main, invalid manifest -> recovery.
-- V4: full image over video from the recovery, main valid.
-- V5: broken main (manifest invalidated, one bad sector) -> recovery -> full image -> main boots.
+- V3: ISP install of the new layout (stub + rarely-changing sector 0, slots) + manifest (~59 sectors); normal boot, request -> recovery -> no frame -> back to main within the window, invalid manifest -> recovery.
+- V4: full image over video from the recovery, main valid, sector 0 unchanged (skipped).
+- V5: broken main (manifest invalidated, one bad sector) -> recovery -> full image -> main boots; then one repacked image with a changed sector 0 (written last).
 - V6: power-cut test only with Dan's OK (Q7).
-
-### Questions for Dan
-- Q11: one updater in the recovery (main only arms; panel dark during updates) or also keep the stage 3/4 updater in the main firmware for visible updates?
-- Q12: recovery entered by request with a valid main but no frame arrives: return to main after how long (or stay)?
-- Q13: add the 0x35 status / GO slave to the recovery (~0.5-1 KB)?
-- Q14: accept `common_end` 0x3800 (56 KiB of banked space) and bank 14 out of the main image?
