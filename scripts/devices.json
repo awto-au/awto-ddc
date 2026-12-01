@@ -27,7 +27,7 @@
     },
     "3": {
       "serial": "AWT26110003",
-      "settings": {"disp_rotate": "180", "console_mode": "Always"},
+      "settings": {"disp_rotate": "180", "console_mode": "Always", "osd_font": "Spleen"},
       "input": "DP",
       "connector": "card1-DP-3",
       "gdctl": "DP-3",
