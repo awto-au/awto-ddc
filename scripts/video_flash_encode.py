@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flash image (or an incremental sector list) -> 16-level video frame for the flash-over-video path (awto-ddc#403, stage 1, offline).
 
-usage: video_flash_encode.py IMAGE [--sectors 3,5,17 | --base OLD_IMAGE] [--session N] [--seed N] [--copies 7]
+usage: video_flash_encode.py IMAGE [--sectors 3,5,17 | --base OLD_IMAGE] [--session N] [--seed N] [--filler 7|random] [--copies 7]
                              [--out FILE.png|FILE.raw] [--memory FILE.bin]
 - Format spec: docs/video-flash-design.md section 3a. Symbol = one memory byte = one nibble; ladder + header + page records, 7 copies down block 1.
 - Sectors sent: all with a non-blank page (default), the --sectors list, or the sectors that differ from --base. Write order = boot_last (rtd_flash_image).
@@ -75,10 +75,15 @@ def plan(image: bytes, sectors: list[int] | None = None, base: bytes | None = No
     return Plan(h, recs)
 
 
-def memory_levels(p: Plan, seed: int = 1) -> np.ndarray:
-    """All CAP_SYMBOLS levels of block 1 in memory order (uint8, 0..15): copies at fixed stride, PRNG filler everywhere else."""
-    rng = np.random.default_rng(seed)
-    lv = rng.integers(0, F.NLEVELS, F.CAP_SYMBOLS, dtype=np.uint8)
+FILLER_LEVEL = 7                        # flat mid-grey: the screen shows the data only (Dan 2026-12-02)
+
+
+def memory_levels(p: Plan, seed: int = 1, filler: int | str = FILLER_LEVEL) -> np.ndarray:
+    """All CAP_SYMBOLS levels of block 1 in memory order (uint8, 0..15): copies at fixed stride; filler = one flat level, or "random" (PRNG, tests)."""
+    if filler == "random":
+        lv = np.random.default_rng(seed).integers(0, F.NLEVELS, F.CAP_SYMBOLS, dtype=np.uint8)
+    else:
+        lv = np.full(F.CAP_SYMBOLS, int(filler), np.uint8)
     body = np.concatenate([F.to_symbols(r) for r in p.records])
     for c in range(p.header.copies):
         at = F.copy_base(c, p.header.copies) * F.BURST_SYM
@@ -115,6 +120,7 @@ def main() -> int:
     ap.add_argument("--base", type=Path, help="previous image: send only differing sectors")
     ap.add_argument("--session", type=lambda v: int(v, 0), default=0)
     ap.add_argument("--seed", type=lambda v: int(v, 0), default=1, help="filler PRNG seed")
+    ap.add_argument("--filler", default=str(FILLER_LEVEL), help="level 0..15 of every symbol outside ladder and records, or random")
     ap.add_argument("--copies", type=int, default=F.COPIES)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--memory", type=Path)
@@ -128,7 +134,7 @@ def main() -> int:
     say(f"  copy fill {(len(p.records) * F.REC_BURSTS + F.LADDER_BURSTS) / F.copy_stride(h.copies) * 100:.1f} % of its stride; "
         f"{len(p.records) * F.REC_BURSTS} bursts = {len(p.records) * F.REC_BURSTS * 16 // F.LINE_B + 1} memory lines")
     if a.out or a.memory:
-        lv = memory_levels(p, a.seed)
+        lv = memory_levels(p, a.seed, a.filler if a.filler == "random" else int(a.filler))
         if a.memory:
             a.memory.write_bytes(lv.tobytes())
             say(f"memory levels -> {a.memory}")

@@ -420,3 +420,66 @@ def test_flip_burst_is_an_involution_and_flipped_reads_decode(sent, cap, tmp_pat
         r["addr"] = 2 * K.flip_burst(r["addr"] // 2)
     j["flip"] = True
     assert K.analyse(j)
+
+
+def capture_full_range(frame, seed=3):
+    """NVIDIA path of unit 3 (2026-12-02): stored = sent +-1 (dither on non-extreme values), no limited-range LUT; chip A / B as capture()."""
+    rng = np.random.default_rng(seed)
+    st = frame.astype(np.int32)
+    ext = (st <= 9) | (st >= 253)
+    st = np.clip(np.where(ext, st, st + rng.integers(-1, 2, st.shape)), 0, 255).astype(np.uint8)
+    flip = lambda x: x[:, ::-1, :].reshape(F.LINES, -1)[::-1].reshape(-1).copy()      # memory line L = encoded line 1079 - L (measured)
+    return flip(st[0::2]), flip(st[1::2])
+
+
+def test_dry_run_whole_sector_full_range_and_flipped(sent, tmp_path):
+    """The hardware read logic of `video_flash_check send --copy0` against simulated DDR: flip, full range, one full sector, port B only."""
+    import video_flash_check as K
+    K.LOG = tmp_path / "k.log"
+    img = sent[0]
+    f = tmp_path / "img.bin"
+    f.write_bytes(img)
+    p = E.plan(img, [1], None, 0x403)
+    assert len(p.records) == 1 + F.PAGES_PER_SECTOR
+    lv = E.memory_levels(p, 1)
+    a, b = capture_full_range(E.frame_from_levels(lv))
+    steps = K.sample_plan(p, F.COPIES, None, True)
+    n = sum(c for _, _, c in steps)
+    assert n == F.LADDER_BURSTS + 17 * F.REC_BURSTS == 581
+    hold = K.PRE_READ_S + n * K.BURST_S + K.HOLD_MARGIN_COPY_S
+    assert hold >= 0.9 + n * 0.355 + 1.0                     # measured 0.355 s per burst
+    reads = []
+    for _, first, cnt in steps:
+        for k in range(first, first + cnt):
+            d = K.flip_burst(k)                              # DDR burst of the encoded burst
+            reads.append({"port": "b", "addr": 2 * d, "hex": F.swap_halves(b[d * 16:d * 16 + 16].tobytes()).hex(), "t": 0})
+    reads += [{"port": "a", "addr": reads[F.LADDER_BURSTS]["addr"] + 2 * i,
+               "hex": F.swap_halves(a[(reads[F.LADDER_BURSTS]["addr"] // 2 + i) * 16:(reads[F.LADDER_BURSTS]["addr"] // 2 + i + 1) * 16].tobytes()).hex(), "t": 0} for i in range(3)]
+    j = {"image": str(f), "sectors": [1], "session": 0x403, "seed": 1, "copies": F.COPIES, "flip": True, "reads": reads}
+    assert K.analyse(j)
+    j["flip"] = False                                        # without the flip the same reads must not decode
+    assert not K.analyse(j)
+
+
+def test_flat_filler_decodes_the_same_and_is_never_accepted_as_a_record(sent):
+    p = sent[1]
+    flat = E.memory_levels(p, 5)                                   # default: one flat level
+    rnd = E.memory_levels(p, 5, "random")
+    body = len(p.records) * F.REC_BURSTS + F.LADDER_BURSTS
+    assert (flat[body * 16:F.copy_stride() * 16] == E.FILLER_LEVEL).all()
+    assert (flat != rnd).any() and (flat[:body * 16] == rnd[:body * 16]).all()      # only the filler differs
+    lv = {"flat": flat, "random": rnd}
+    out = {}
+    for nm, v in lv.items():
+        mem = F.level_sent()[v]                                    # stored = sent (full range), no dither: filler must not decode either way
+        mem = np.clip(mem.astype(np.int32), 0, 255).astype(np.uint8)
+        out[nm] = D.decode(D.DumpDdr(mem), POL_B)
+        assert out[nm].ok
+    assert out["flat"].sectors == out["random"].sectors
+    rd = D.Reader(D.DumpDdr(F.level_sent()[flat]), POL_B)
+    # every record slot of every copy past the data, and the unused tail of block 1: refused, never a record
+    for c in range(F.COPIES):
+        for k in range(len(p.records), len(p.records) + 40):
+            if F.record_burst(c, k) + F.REC_BURSTS <= F.CAP_BURSTS:
+                r = rd.record("b", c, k, F.SYNC_PAGE)
+                assert isinstance(r, str), (c, k)

@@ -38,6 +38,10 @@ SCREEN_CAP_S = 4.5                       # Dan's 5 s hard cap for a visible test
 READ_STOP_MARGIN_S = 0.3                 # last read starts this long before the cap: finish() needs ~0.2 s to restore
 SESSION = 0x403
 BURST_TRIES = 8                          # Dan, #403 Q2 (2026-12-02): re-reads per spot before the port is given up
+BURST_S = 0.36                           # measured 0.355 s per MCU_DC read over NVIDIA I2C-over-AUX (2026-12-02, two runs)
+PRE_READ_S = 0.9                         # window start -> freeze, measured
+HOLD_MARGIN_COPY_S = 10.0                # whole copy 0: room for port B timeouts / retries (each 50 ms, up to 8 per burst)
+HOLD_MARGIN_S = 1.0                      # slack after the last planned read (room for 2 port A bursts)
 HEAD_BURSTS = 7                          # 112 symbols = sync + tag + first payload bytes of header record 0
 FILLER_SEED = 1
 
@@ -47,10 +51,14 @@ def say(s: str) -> None:
 
 
 # ---------------------------------------------------------------- plan (pure)
-def sample_plan(plan: E.Plan, copies: int) -> list[tuple[str, int, int]]:
+def sample_plan(plan: E.Plan, copies: int, record: int | None = None, whole: bool = False) -> list[tuple[str, int, int]]:
     """(label, first burst, count) in read order, port B. The screen cap cuts the list, so the cheapest proofs come first:
     copy 0 ladder, the first 7 bursts of header record 0, copy 1 ladder; then the rest of copy 0 and header record 0 of copy 1."""
     c0, c1 = F.copy_base(0, copies), F.copy_base(1, copies)
+    if whole:                                  # Dan 2026-12-02: the screen cap is lifted; copy 0 complete = ladder + every record
+        return [("c0 ladder", c0, F.LADDER_BURSTS)] + [(f"c0 rec {k}", F.record_burst(0, k, copies), F.REC_BURSTS) for k in range(len(plan.records))]
+    if record is not None:                     # one whole record of copy 0: ladder + 34 bursts
+        return [("c0 ladder", c0, F.LADDER_BURSTS), (f"c0 rec {record}", F.record_burst(0, record, copies), F.REC_BURSTS)]
     r0 = F.record_burst(0, 0, copies)
     out = [("c0 ladder", c0, F.LADDER_BURSTS), ("c0 rec 0 head", r0, HEAD_BURSTS), ("c1 ladder", c1, F.LADDER_BURSTS),
            ("c0 rec 0 rest", r0 + HEAD_BURSTS, F.REC_BURSTS - HEAD_BURSTS)]
@@ -73,6 +81,39 @@ def burst_levels(lv: np.ndarray, b: int) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- analysis (pure, offline)
+def port_a_vs_b(reads: list[dict], say_) -> None:
+    ba = {x["addr"]: x["hex"] for x in reads if x.get("port") == "a" and x.get("hex")}
+    bb = {x["addr"]: x["hex"] for x in reads if x.get("port", "b") == "b" and x.get("hex")}
+    if ba:
+        say_(f"#405 port A vs port B, first bursts of the record: {[(a_ // 2, ba[a_] == bb.get(a_)) for a_ in sorted(ba)]} (True = raw 16 B identical)")
+
+
+def record_check(j: dict, plan: E.Plan, img: bytes, reads: list[dict], remap, say_) -> bool:
+    """One record of copy 0 end to end: sync / tag / CRC32 via the decoder, payload against the source, sector CRC of a one-page sector."""
+    k = j["record"]
+    hdr = plan.header.hdr_records
+    sync = F.SYNC_HDR if k < hdr else F.SYNC_PAGE
+    r = D.Reader(D.ReadsDdr(reads, remap), D.Policy(1, ("b",), j["copies"])).record("b", 0, k, sync)
+    if isinstance(r, str):
+        say_(f"record {k}: refused: {r}")
+        return False
+    tag, payload = r
+    want = plan.records[k][F.OFF_PAY:F.OFF_CRC]
+    same = payload == want
+    say_(f"record {k}: sync {sync.decode()}, tag {tag}, CRC32 ok, payload {len(payload)} B {'IDENTICAL to the encoder source' if same else 'DIFFERENT from the encoder source'}")
+    if k >= hdr:
+        s, page = tag // F.PAGES_PER_SECTOR, tag % F.PAGES_PER_SECTOR
+        ent = next((e for e in plan.header.sectors if e[0] == s), None)
+        if ent and ent[1] == 1 << page:
+            sec = bytearray([F.BLANK]) * F.SECTOR
+            sec[page * F.PAGE:(page + 1) * F.PAGE] = payload
+            c = F.crc32(bytes(sec))
+            say_(f"sector {s} (one non-blank page): CRC32 {c:#010x} vs header entry of the encoder {ent[2]:#010x}: {'match' if c == ent[2] else 'MISMATCH'} (the header record itself was not read)")
+            same = same and c == ent[2]
+    return same
+
+
+
 def ladder_report(reads: list[dict], copies: int, remap=None) -> list[str]:
     """Ladder as seen: stored bytes per level and channel, deviation from the level centres, midpoints."""
     out = []
@@ -178,7 +219,12 @@ def analyse(j: dict) -> bool:
     c0 = D.Reader(D.ReadsDdr(reads, remap), D.Policy(1, ("b",), copies)).record("b", 0, 0, F.SYNC_HDR)
     same = not isinstance(c1, str) and not isinstance(c0, str) and c0 == c1
     say(f"copy 1 header record: {'CRC ok, equal to copy 0' if same else 'not usable: ' + str(c1 if isinstance(c1, str) else 'differs from copy 0')}")
+    port_a_vs_b(reads, say)
+    rec_ok = record_check(j, plan, img, reads, remap, say) if j.get("record") is not None else None
     ok = res.ok and exact
+    if rec_ok is not None:
+        say("VERDICT " + ("RECORD OK: sync, tag, CRC32 passed, payload identical to the source page" if rec_ok else "RECORD FAILED (see above)"))
+        return rec_ok
     if ok:
         say("VERDICT BYTE-EXACT: every record CRC and sector CRC passed, sectors identical to the source image")
     elif n_sym and not bad:
@@ -204,7 +250,11 @@ def send(a) -> int:
     lv = E.memory_levels(plan, FILLER_SEED)
     E.write_frame(E.frame_from_levels(lv), C.FRAME_FILE)
     h = plan.header
-    steps = sample_plan(plan, F.COPIES)
+    steps = sample_plan(plan, F.COPIES, a.record, a.copy0)
+    n_plan = sum(n for _, _, n in steps)
+    if a.cap_s is None:
+        a.cap_s = SCREEN_CAP_S if a.record is None and not a.copy0 else round(PRE_READ_S + n_plan * BURST_S + (HOLD_MARGIN_S if not a.copy0 else HOLD_MARGIN_COPY_S), 1)
+    say(f"hold: {a.cap_s} s on screen ({PRE_READ_S} + {n_plan} bursts x {BURST_S} + margin)")
     say(f"frame: {img_path.name}, sectors {[s for s, _, _ in h.sectors]} (write order), {h.pages} page records + {h.hdr_records} header record(s), "
         f"{F.COPIES} copies, filler seed {FILLER_SEED}; file {C.FRAME_FILE}; read plan {sum(n for _, _, n in steps)} bursts on port B")
     d = T.Dbg(a.unit, a.bus)
@@ -265,7 +315,8 @@ def send(a) -> int:
                     reads += a_ladder
                 reads += [rd("a", b) for b in range(first, first + n)]
         if not stop and not a_ladder:
-            for b in range(c0, c0 + F.LADDER_BURSTS):
+            extra = range(c0, c0 + F.LADDER_BURSTS) if a.record is None and not a.copy0 else range(steps[1][1], steps[1][1] + 3)
+            for b in extra:                                   # record mode: first bursts of the record on port A, for the #405 comparison
                 if time.monotonic() - t_on <= a.cap_s - READ_STOP_MARGIN_S:
                     reads.append(rd("a", b))
         read_s = round(time.monotonic() - t_on - t_frz, 2)
@@ -278,7 +329,7 @@ def send(a) -> int:
             FT.freeze(d.io, False)
             FT.cmd(d.io, FT.TC_SDK)
         d.io.close()
-        READS.write_text(json.dumps({"image": str(img_path), "sectors": sectors, "session": SESSION, "seed": FILLER_SEED, "copies": F.COPIES, "flip": a.flip,
+        READS.write_text(json.dumps({"image": str(img_path), "sectors": sectors, "session": SESSION, "seed": FILLER_SEED, "copies": F.COPIES, "flip": a.flip, "copy0": a.copy0, "record": a.record, "cap_s": a.cap_s,
                                      "unit": a.unit, "markers": marks, "read_s": read_s, "screen_s": screen_s, "regs": snap, "reads": reads}))
         say(f"reads saved: {READS}")
     return 0 if analyse(json.loads(READS.read_text())) else 1
@@ -294,7 +345,9 @@ def main() -> int:
     ap.add_argument("--image")
     ap.add_argument("--sectors", default=",".join(map(str, SECTORS_DEFAULT)))
     ap.add_argument("--flip", action=argparse.BooleanOptionalAction, default=True, help="memory line L holds encoded line 1079 - L (measured on unit 3 / NVIDIA, 2026-12-02)")
-    ap.add_argument("--cap-s", type=float, default=SCREEN_CAP_S)
+    ap.add_argument("--cap-s", type=float, help="screen hold; default 4.5 s, or computed from the plan with --record")
+    ap.add_argument("--copy0", action="store_true", help="read all of copy 0 (ladder + every record) on port B, hold computed (Dan lifted the cap 2026-12-02)")
+    ap.add_argument("--record", type=int, help="read one whole record of copy 0 (k = 0 header, 1.. pages) instead of the sample: needs a ~15 s hold")
     a = ap.parse_args()
     if a.what == "check":
         return 0 if analyse(json.loads(Path(a.reads or READS).read_text())) else 1

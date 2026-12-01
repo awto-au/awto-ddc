@@ -6,7 +6,7 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 
 ## Verdict
 - GO for a staged study; the transport (video frame -> DDR) is proven, the missing parts are the firmware flash writer for code sectors and the DDR read loop.
-- Design: host sends the image as 16-level video frame(s); firmware freezes the frame (image stays on the panel as noise), validates it, then a pinned updater in a never-rewritten bank programs flash sector by sector, with an OSD progress overlay.
+- Design: host sends the image as 16-level video frame(s); firmware freezes the frame (the flash frame stays on the panel), validates it, then a pinned updater in a never-rewritten bank programs flash sector by sector, with an OSD progress overlay.
 - Link speed is not a limit (a 4K frame holds the whole image 7x). The limit is flash: erase ~70 ms/sector + program (3 ms/page max).
 - Estimate: ~40 s full image (202 sectors), ~8-19 s for a typical incremental, on ANY DP/HDMI port (NVIDIA included). Today: 37 min NVIDIA, 13 min after #380 levers, 26 s HDMI 1 MHz, 62 s Intel AUX.
 
@@ -97,7 +97,7 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 - Levels: stored centres 23 + 14 k (k = 0..15 = 23..233), decision margin +-7. Sent value = `ddr_levels.json` LUT entry of that stored value (limited range, #347: all 16 inside 16..234, none on an edge). NVIDIA +-1 dither is far inside the margin.
 - Noise budget: ladder noise adds to data noise (midpoint error), so +-3 on both is the tested bound; +-9 is refused by CRC, never mis-decoded.
 - Memory order: byte index i = line L x 11 520 + pixel p x 3 + channel c (B, G, R), channel = i mod 3. Frame: memory (L, p, c) -> row 2L, x 3839 - p (rotate-180 capture); odd rows (chip B) copy the row above, so ports A and B hold the same bytes. Port B primary (no DRAM log), port A fallback; MCU_DC returns the two 8 B halves swapped.
-- Copy k starts at burst k x S, S = floor(777 600 / 7 / 3) x 3 = 111 084 bursts (a multiple of 3 bursts = 48 B = whole pixels, so the ladder keeps channel phase). 7 copies; the rest of block 1 and the tail of each stride = seeded PRNG levels. Record address = burst arithmetic, no search. Copy count is also in the header; the reader is told it (needed to find copy 1 before copy 0's header is readable).
+- Copy k starts at burst k x S, S = floor(777 600 / 7 / 3) x 3 = 111 084 bursts (a multiple of 3 bursts = 48 B = whole pixels, so the ladder keeps channel phase). 7 copies; the rest of block 1 and the tail of each stride = the filler: one flat level (7, mid-grey; `--filler random` = seeded PRNG levels, tests only). The filler is outside every record and ladder; a flat filler cannot carry a valid sync + CRC32, tested (`test_flat_filler_...`). Record address = burst arithmetic, no search. Copy count is also in the header; the reader is told it (needed to find copy 1 before copy 0's header is readable).
 - Copy layout (bursts): ladder 3, header records H (6 for ~200 sectors), page records P x 34. Capacity 3 267 records per copy at 7 copies.
   - Ladder = 16 grey pixels (k, k, k) k = 0..15 = 48 symbols. Reader builds 3 x 15 midpoints (45 B), requires strictly ascending per channel (else copy skipped), decodes by a 4-compare tree. Independent of the sink's range / curve (monotone curve tested).
   - Record = 34 bursts = 272 B: sync 4 | tag u16 | ~tag u16 | payload 256 | CRC32 u32 | reserved 4 (zero). CRC-32/ISO-HDLC over bytes 0..263. Check order: CRC, sync, tag complement; the payload is released only after all three pass.
@@ -134,7 +134,7 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 ### What a viewer sees
 - Display clients M1/M2 read the same blocks the MCU reads: block 1 on chip A (even rows) and chip B (odd rows) (`ddr-map.md:26-28`). Proof: MCU_DC writes to block 1 appear on the panel (`ddr-draw.md`, DCR counts exact, #267).
 - Screen row = 2 x memory line (+1 from chip B, a copy of the row above), screen x = memory pixel p (`ddr-draw.md:11`; x not mirrored, [guess], one photo at step 1). Data fills from the TOP, left to right.
-- Each 3-byte pixel = 3 independent 16-level symbols = coloured TV static. each copy starts at a fixed 1/7 stride (154.3 memory lines = 309 screen rows) and fills 98 % of it for a 216-sector image (less for incremental: the rest of the stride is PRNG levels). The whole screen is noise.
+- Each 3-byte pixel = 3 independent 16-level symbols = coloured data pattern. Each copy starts at a fixed 1/7 stride (154.3 memory lines = 309 screen rows) and fills 98 % of it for a 216-sector image (less for incremental: the rest of the stride is the flat filler level). The records show as a coloured pattern from the top of each copy, the rest of the screen is flat grey.
 - OSD is composited after the frame buffer and survives CPU halts (`docs/self-flash.md:46`, `docs/flash-screen.md`), so progress shows on top.
 
 ### Progress overlay (updater, EA = 0, bank 14 only)
@@ -151,7 +151,7 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 - Free DDR above 0x3B5380 in every 1-2 buffer mode: chip B 2 450 432 B, chip A 1 795 056 B (log at the top of A) (`ddr-map.md:47-49`); intact over cmd 0x0C/0x0D, input switch, rotate on/off, resets (`:60`). 917 504 B raw fits (one copy, or two on chip B).
 - Cost: decode + MCU_DC write of 57 344 bursts; a data-changing 16 B buffer load costs ~68 us (`ddr-draw.md:45`, ~0.25 MB/s) => ~3.9 s on top of the 3.8 s read [calc from HW]. Noise duration ~10 s instead of ~40 s.
 - Costs: write traffic on a port with capture running again (port A busy 89-99 %, #392; port B untested live), unfreezing needs a mode set that the deaf firmware cannot react to, live frames then drive the display while the MCU is deaf (source loss = garbage until the final reset), a second copy path to validate. The programmed data would not be the validated frame bytes unless re-CRC'd per page (it is, per record).
-- Compare: (a) simpler, lower risk, longer noise (that is Dan's "cool"); (b) shorter noise, +4 s, more risk. Recommendation: (a); (b) only as a later `--picture-back` flag after step 4 has the busy numbers.
+- Compare: (a) simpler, lower risk, longer flash-frame time (that is Dan's "cool"); (b) shorter flash-frame time, +4 s, more risk. Recommendation: (a); (b) only as a later `--picture-back` flag after step 4 has the busy numbers.
 
 ## 5. Integrity and recovery
 - Before ANY erase: whole-image pre-validate (header CRC, every page record CRC, per-sector CRC32 recomputed from decoded pages vs the header table, image id vs the host's, ladder OK). A refusal leaves flash and the flash record untouched (the pre-erase refusal rule, #380 comment 2026-11-28: a refusal must not mark the image "not completed"). The pre-validate runs with `EA = 1` in slices (DDC/CI and AUX stay alive).
@@ -182,8 +182,8 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 | step | what | hardware effect | output |
 |---|---|---|---|
 | 0 | offline: `video_flash.py` encoder, decoder, sim of the record format; fw_sim test of the DDR read loop + updater against a flash model; build support for the pinned bank 14 | none | tests green, image size / XDATA numbers |
-| 1 | needs Dan's OK. Host-only frame send: arm (frame mode 0x0C), show the 16-level frame, freeze, read it back with the EXISTING firmware ddr-keep / addr read ops over 0x35, decode on the host. Photo of the noise (orientation x not mirrored?). Check freeze method (bit poke vs 0xFE) | display shows noise ~5 s (short-visible-tests) | decoded == sent, per-record CRC pass rate, ladder values, which freeze works |
-| 2 | needs Dan's OK. Firmware reads the staged frame (read-only, no flash call): pre-validate pass in slices, EA = 1, timed; same on NVIDIA DP-4 | noise ~15 s | us/burst, timeouts, port A vs B, picture/AUX impact, XDATA used |
+| 1 | needs Dan's OK. Host-only frame send: arm (frame mode 0x0C), show the 16-level frame, freeze, read it back with the EXISTING firmware ddr-keep / addr read ops over 0x35, decode on the host. Photo of the flash frame (orientation x not mirrored?). Check freeze method (bit poke vs 0xFE) | display shows the flash frame ~5 s (short-visible-tests) | decoded == sent, per-record CRC pass rate, ladder values, which freeze works |
+| 2 | needs Dan's OK. Firmware reads the staged frame (read-only, no flash call): pre-validate pass in slices, EA = 1, timed; same on NVIDIA DP-4 | flash frame ~15 s | us/burst, timeouts, port A vs B, picture/AUX impact, XDATA used |
 | 3 | needs Dan's OK. Firmware writes ONE scratch sector 0xFE000 (the spare): erase + 16 pages from a staged record set + readback CRC; SR == 0x9C after; time each halt (Timer2 ticks), DDC/CI NAK pattern, OSD overlay alive. (= `docs/self-flash.md` T1) | 1 erase, 16 programs on a spare sector | FF7B program time per page, erase typ, deafness |
 | 4 | needs Dan's OK. Non-code self-flash from the frame: the manifest sector 0xFD000 + `0xFE000`, with the full updater in bank 14 and the OSD progress, interrupted by a forced reset to test the invalid-manifest path | manifest sector only | state machine, progress overlay, rescue of a failed run |
 | 5 | needs Dan's OK. Identical-content rewrite of one non-running code sector, then a changed single sector (T2/T3), reboot, health 13/13 | code sector write | proves code-sector path |
@@ -324,3 +324,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 - Symbols: 10/10 bursts decode to the encoder's levels (0 wrong); beat offset 0 on all 10.
 - Host MCU_DC read over NVIDIA I2C-over-AUX: 355 ms per burst (~10 I2C messages, ~30 ms each), vs ~15 ms on Intel: one 34-burst record = 12 s, copy 0 of the test frame (173 bursts) = 61 s. Not possible inside the 5 s screen cap; a record CRC / sector CRC check needs a longer hold (Dan's decision) or a faster bus.
 - While reads run, the NVIDIA AUX bus was busy and the host window did not draw within 4.7 s (first run); idle it draws in 0.2-0.35 s. The tool waits for the draw before any bus traffic.
+- Complete sector (run 3, 2026-12-02T08:21, flat filler level 7, `video-flash send --sectors 1 --copy0`): 581 bursts of copy 0 on port B (ladder + header record + 16 page records) in 197.8 s (338.7 ms each), flash frame on screen 199.0 s; 0 timeouts, beat offset 0 on 581/581.
+  - 17/17 records CRC32 ok, sector 1 CRC32 matches the header table, sector byte-identical to the source image: BYTE-EXACT.
+  - Calibration: ladder stored 9..254 (full range), stored - centre -14..+21 incl. +-1 dither; every symbol equal to the encoder's.
+  - Port A, 3 bursts at the same (flipped) DDR addresses: the flat filler (0x7b/0x7c), not the data. Chip A's line mapping differs from chip B's (hypothesis: no flip on chip A; untested, read port A at the unflipped address next).
