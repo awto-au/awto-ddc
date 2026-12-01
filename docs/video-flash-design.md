@@ -54,7 +54,7 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 ### Risks
 | risk | effect | mitigation |
 |---|---|---|
-| power cut / reset in the write window (~25 s full, ~120 ms per sector) | mixed image, dark unit | manifest invalidated before first erase (rescan on rescue); ISP slave 0x4A is hardware and recovers any state (#167, #177); window shrinks with sector skipping |
+| power cut / reset in the write window (~25 s full, ~120 ms per sector) | mixed image, dark unit | manifest invalidated before first erase (rescan on rescue); ISP slave 0x4A is hardware and recovers any state over HDMI DDC (#167); over DP only if the AUX link is up (section 10, #177); window shrinks with sector skipping |
 | cut while the reset-vector sector is erased (<= 200 ms + 16 pages) | no code runs | written last; or pin sector 0 as well (#102, Q3) |
 | DP AUX / DDC deaf for the whole write phase (EA = 0; erase halts alone starve AUX up to 200 ms each) | host may retrain, drop the link, blank | frozen frame keeps the panel; the update never needs the link after the handshake; [measure] step 2 with a real source |
 | bank 14 pin needs fw_build / bank map support | build work | `fw/bank_map.tsv` already pins areas; add a reserved region |
@@ -209,7 +209,7 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 
 ### Boot-time video recovery (main firmware corrupted): not feasible in a boot sector
 - Receiving a video frame without the main firmware needs, from the SDK function sizes (`tmp/fw/AWT26110003-testimg-be.bank_layout.tsv`, test image 2026-12): DDR PLL + DDR2 init (`ScalerDDR2DCPHYInitial` 1574 B, `ScalerPLLSetMPLLFreq` 1445, `ScalerPLLDDR2PLLOutputCtrl` 914, `ScalerPLLSetDDR2PLLFreq` 886, `...WritePhase` 579, `ScalerDDR2CalcWrlvlConfig` 558, `DCSysInitial` 364, ...) ~6.7 KB without register tables; M-domain / FRC / capture set-up (`ScalerFRCSetOneFrameDVTotal` 1244, `ScalerMDomainSetDisplayFormat` 1022, timing gen 1023, ...) ~5 KB of the 17 KB FRC + 11 KB M-domain + 7.6 KB scaling; DP RX with link training (the `DpRx` functions total ~60 KB, `ScalerDpRx1TrainingPattern*_EXINT0` run in the AUX interrupt, plus EDID / DPCD) - training IS needed, no link = no frame; eDP TX to the panel (`ScalerDisplayDPTx1LinkTraining` and pattern functions ~2.3 KB) and D-domain timing to show anything. Total well over 80-100 KB with callees; a 4 KiB sector cannot hold it, bank 14 (45 056 B) cannot hold it without dropping most features, and each part's minimal init path is untested.
-- Practical conclusion: if the main firmware is corrupted, recovery is ISP (hardware slave 0x4A/0x4B, works on blank flash). A video-recovery stub = a second full firmware (A/B), which has no flash space (`docs/self-flash.md:60`).
+- Practical conclusion: if the main firmware is corrupted, recovery is ISP (hardware slave 0x4A/0x4B: works on blank flash over HDMI DDC; over DP it needs the AUX link, section 10). A video-recovery stub = a second full firmware (A/B), which has no flash space (`docs/self-flash.md:60`).
 - Partial, cheap case (v1.5, [measure]): an update interrupted by a reset or crash (not a power cut) with the staged frame still in DDR. DDR content survived ISP and watchdog resets (`ddr-map.md:60`); a boot-sector updater could resume from it if the DDR controller is still readable after reset without re-init. Unknown; step 4 can test it.
 
 ### What each choice covers
@@ -246,7 +246,7 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
   - NVIDIA DP, cost is per message, flat in length (EDID bench 21-29 ms, 41-48 ms inside an ISP session, #380 comment 2026-12-02): 2917 page messages x 29-48 ms = 85-140 s, plus per sector set-address + erase + 1-2 status polls (202 x ~3 messages x 21-41 ms = 13-25 s), erase 70 ms mostly hidden behind the poll gap: **~2-3 min** [calc]. Versus 13 min after the #380 ISP levers, 37 min today, ~40 s by video.
   - HDMI DDC 1 MHz: 256 B ~ 2.6 ms wire (110 KB/s) => 917 KB ~ 8-9 s + erase 14 s + program ~9 s ~ **~30 s**, the same as hardware ISP 26 s (`docs/data-channels.md` row 13). Intel AUX: 9.9 ms per 256 B (`flash-dp-aux.md`) => ~29 s + 14 s + ~9 s ~ 50 s vs 61.8 s ISP. No real gain off NVIDIA.
 - What it adds over the hardware ISP slave 0x4A (`docs/flash-dp-aux.md:6`, #167, #177):
-  - ISP is never disabled by the flash: `ddcisp_en` per DDC channel resets to 1 (regdb FF20 bit3), our firmware sets it per `usISPChannel` (`RL6449_Series_Mcu.c:2054-2062`), a chip reset restores the default; it works on blank flash. Not WP-gated (the host releases WP# itself).
+  - (corrected in section 10: over DP the ISP slave is NOT always reachable) ISP is not disabled by the chip: `ddcisp_en` per DDC channel resets to 1 (regdb FF20 bit3), our firmware sets it per `usISPChannel` (`RL6449_Series_Mcu.c:2054-2062`), a chip reset restores the default; it works on blank flash. Not WP-gated (the host releases WP# itself).
   - Gains: speed on NVIDIA (the only port where ISP costs ~15 messages per page); no ISP session halting the MCU; if the boot stage also asserts HPD / powers the AUX block, DP recovery would no longer need an HDMI cable (#177) - but that HPD part is separable from the backdoor (DP-only ~0.3-0.5 KB, and may make the hardware ISP reachable over DP by itself [measure]).
   - Costs: sector 0 becomes a rare-ISP-only sector with a layout rework (section 9 migration), a bug in the backdoor can block boot, and a firmware-writable path without ISP's hardware independence must be gated (unlock sequence, active only after a failed boot check).
 - Coverage: main firmware corrupted, sector 0 intact: boot check fails, backdoor answers, host rewrites everything except sector 0 and bank 14 (HDMI: no ISP needed; NVIDIA DP: if HPD / AUX come up). NOT covered: sector 0 itself, bank 14 updater, no AUX / no HPD on DP (ISP over HDMI then). Power cut during an update: the boot check sees the invalid manifest and enters the backdoor at the next power-up, instead of a dark unit.
@@ -257,3 +257,46 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 - The cheaper alternative to D for NVIDIA rescue speed: the #380 ISP levers (c1 / d1: 15 -> 4-6 messages per page) - no firmware change at all.
 - Video recovery with a broken main firmware stays out (section 9): ~100 KB of bring-up, no flash space.
 - Q8 for Dan: is a faster NVIDIA rescue (backdoor) worth the sector-0 rework, or do the #380 ISP levers suffice?
+
+## 10. Recovery per port (correction, Dan 2026-12-02)
+
+The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over DP it needs the firmware's AUX / HPD / DPCD set-up.
+
+### Evidence
+- Unit 3, 2026-11-13 (#177, `scripts/devices.json`): half-flashed over NVIDIA DP-4 AUX (5 of 214 sectors written, scaler reset onto the mixed image); afterwards nothing answered on bus 21 (0x4A, 0x50, 0x37), also with the connector forced on. Recovery needed an HDMI DDC bus with ISP (unit 2 had come back from fully erased flash that way, #167). `docs/flash-burst.md:48`: over DP the AUX bus dies with the mixed image (no HPD).
+- No ISP-over-DP run exists on blank flash. DP ISP runs so far (`docs/flash-dp-aux.md`) were on live firmware.
+
+### What the registers say (regdb `re/regdb/RTD2795T-CG.tsv.gz`, SDK)
+- ISP slave itself (hardware, no MCU code): `ISP_SLAVE_ADDRESS` 0xFFEC reset 0x97 = address 0x25 (0x4A / 0x4B on the wire); `ddcisp_en` per DDC channel (VGA 0xFF1D bit3, DDC0 0xFF20 bit3, ...) resets to 1; ISP mode gates the 8051 clock (`FF6F` bit7). Nothing in firmware has to run for an enabled channel.
+- Gating: firmware only. With `_CODE_DIGITAL_SIGNATURE_SUPPORT != OFF` the SDK disables ISP on all channels except an initial one and sets an "error" ISP slave address (`ScalerMcu.c:104-115`, `ScalerMcuSetISPChannel`, `RL6449_Series_Mcu.c:2072`: "_DISABLE: disable DDC ISP function, protect"); ours is OFF (`RL6449_Project_Default.h:2075`) and enables all channels. So a manufacturer lock = runtime register writes by their firmware (reset restores the default); bad / blank firmware leaves ISP open. No strap or ISP-disable pin found in the regdb. The only hardware write gate is the ISP_WP GPIO (`docs/flash-unprotect.md`); it gates WRSR, not ISP access.
+- DDC channel map (our PCB, `RL6449_AWTO_JXC4K.h`): D0 -> DDC0, D1 -> DDC1, D2 -> DDC2, D3 -> DDC3. HDMI DDC pins reach the channel's slave engines (ISP 0x4A, debug 0x35, DDC-CI 0x37, EDID 0x50) directly.
+- DP AUX reset defaults (page 0xBA = D1 port; D0 = 0xB7): `dp_aux_en` 1, `dp_aux_auto_en` 1 (hardware answers native AUX from the DPCD table), `dp_mcuiic_en` 0 (I2C-over-AUX auto-mapped to the port's DDC channel in hardware), `aux_reset` / `dpcd_reset` 0 (powered). So the I2C-over-AUX passthrough to the ISP slave exists from reset.
+- What the SDK sets before AUX works (`ScalerDpRx1AuxPowerOnInitial`, `RL6449_Series_DPRx1.c:122-200`, 265 B): AUX clock select / average (PBA_72-75), enable channel (PBA_D0), IIC clock (PBA_D1 = 0x02), error handler / timers (PBA_DA, DB, F0, F1, F4, 78), analog AUX auto-K toggle (PBA_65), `ScalerDpRx1AuxSet` 120 B (single-ended / resistance), AUX current / talk-mode (PBA_60/64/67/79), AUX clock from IOSC (P0_0B). Plus the DPCD table: reset values are 0 (DPCD rev 0 = not a DP sink for a driver); `ScalerDpRx1DpcdInitial` 467 B writes revision, link rate, lanes. Plus HPD: a board GPIO the firmware asserts (`ScalerDpRx1BeforeHpdToggleProc` 227 B / After 126 B); with HPD low the source never talks AUX.
+- Not known without a test: whether the analog AUX PHY works on reset defaults (the SDK runs an auto-K toggle), whether a source accepts a sink whose EDID RAM is empty, whether NVIDIA (no `drm_dp_aux`, I2C-over-AUX only through its adapter) creates the bus for a sink with a minimal DPCD.
+
+### Recovery per port
+| port | ISP reachable with bad main firmware? | what it needs |
+|---|---|---|
+| HDMI DDC | yes [HW #167, unit 2 from erased] | DDC pins + source; hardware reset defaults only |
+| DP AUX, healthy firmware | yes [HW, `flash-dp-aux.md`] | firmware has done AUX / DPCD / HPD |
+| DP AUX, firmware crashed before DP init, or blank | NO [HW #177]; blank flash over DP never tested | HPD + AUX analog + DPCD must be set by some code |
+| DP-only unit | not recoverable by cable swap if it has no HDMI path to a host with HDMI DDC | boot stage must keep the DP link alive |
+
+### What the boot stage must set up (E: keep-alive; written for the hardware ISP slave, no I2C slave code)
+- Runs only when the boot check says "do not start the main firmware" (manifest invalid, or N consecutive watchdog resets from the retained reset record; N = Dan's decision).
+- Per DP port wired on the board: MCU clock / IOSC state as at reset; WDT poke loop; AUX power-on + analog set-up (the `AuxPowerOnInitial` + `AuxSet` register list, ~385 B each port as the SDK builds it, [guess] 250-400 B hand-reduced); minimal DPCD table (revision, max link rate, lane count, ~100-150 B); minimal EDID RAM image if a source needs a mode list (128 B const + MCU_DDCRAM enable ~120 B); HPD GPIO assert with the datasheet-based timing (`PCB_D1_HPD`); HDMI: nothing (hardware).
+- Result: the hardware ISP slave (0x4A / 0x4B, `ddcisp_en` default 1) is reachable over DP AUX with the existing `dev.py flash` path (`--aux-fast` on Intel). No firmware I2C slave, no flash code in the boot stage.
+- Size [guess]: vectors 83 B + boot check ~300 B + CRC32 table 64 B + keep-alive ~1.0-1.6 KB (2 DP ports) = **~1.5-2.2 KB**, fits sector 0; the video updater stays in bank 14 (A/C layout) and may call the keep-alive.
+- Optional (D): add the 0x35 I2C slave + flash page routines (~1-1.5 KB more, total ~3-3.5 KB, still one sector) for 2-3 min NVIDIA rescue instead of ISP 13-37 min. The keep-alive part is the same code and is the prerequisite.
+- Unknowns that decide whether E works: analog AUX on reset defaults, DPCD minimum a source accepts, EDID need, NVIDIA bus creation: all [measure] on unit 3 with a test image that runs only the keep-alive (flash by ISP over HDMI, then unplug HDMI and try ISP over DP: step R1 below).
+
+### Effect on the recommendation (supersedes sections 9 recommendation)
+- The boot sector option is worth more than assumed: on a DP-only unit the current rescue is a cable swap to an HDMI-DDC host (not always possible), and a mixed image can leave the unit unrecoverable over DP.
+- Order of work:
+  1. Video flash with the bank-14 updater (A) proceeds unchanged (steps 0-6 above). It does not depend on the boot sector.
+  2. Boot sector = C + keep-alive (E): vectors via fixed slots, manifest + watchdog-loop check, DP/HDMI keep-alive, jump. Updater stays in bank 14. Prototype first as a test image on unit 3 (step R1 below), because the keep-alive is only valuable if ISP over DP then answers.
+  3. D (I2C backdoor in the boot sector) only after R1/R2, for speed.
+- Step R1 (needs Dan's OK, unit 3, ISP over HDMI available as the way back): test image whose boot path only runs the keep-alive and idles; flash by ISP over HDMI; move to the DP cable; ISP over DP AUX (Intel `drm_dp_aux` and NVIDIA I2C-over-AUX) enters and reads JEDEC; then reflash the normal image over DP. Measures: PHY on defaults, DPCD minimum, EDID need, NVIDIA bus creation.
+- Step R2: the same with a half-erased image (manifest erased) to check the boot-check path.
+- Sector 0 migration cost and the 60 KiB common growth from section 9 apply to E and D.
+- Q9 for Dan: build the boot sector with keep-alive (E) before D? (R1 first.) Q10: N consecutive watchdog resets that send the boot stage into keep-alive.
