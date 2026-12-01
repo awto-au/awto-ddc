@@ -87,6 +87,8 @@ POLL_MAX = 20
 T_WRSR_LIMIT, T_ERASE_LIMIT = 0.05, 0.25
 T_PROG_LIMIT = 0.05        # tPP 3 ms x1.25 = 3.75 ms is below one I2C poll (~5-10 ms); floor at ~5 polls
 T_BUFRDY_LIMIT = 0.05      # page buffer ready should be immediate; same floor, fires only on a stuck engine
+T_BLOCK_LIMIT = 2.5        # 64 KiB block erase: tBE max 2 s (MX25L8006E Table 13) x1.25; expiry names op + elapsed
+OP_ERASE_64K = 0xD8
 T_PP_MAX = 0.003           # MX25L8006E tPP max (Table 13): a kicked page is done after this; lean path waits it instead of polling (#380)
 
 # Burst page program (#12): data bytes per I2C write to 0x70. 256 = whole page (rtdflash does the same through an
@@ -342,6 +344,14 @@ class Rtd(Isp):
             for ops in ENGINE_OPS:
                 self.write(*ops)
             self._engine_ok = True
+
+    def erase_block(self, addr):
+        """64 KiB block erase (D8), same engine framing as erase_sector; the caller did WREN. Never block 0 (caller's plan)."""
+        if addr % 0x10000 or addr == 0:
+            raise ValueError(f"block erase at 0x{addr:06x}: must be a 64 KiB aligned block above bank 0")
+        self.write_regs(0x64, [(addr >> 16) & 0xFF, (addr >> 8) & 0xFF, addr & 0xFF])
+        self.write(0x60, 0xB8); self.write(0x61, OP_ERASE_64K); self.write(0x60, 0xB9)
+        self.wait_engine(f"block erase 0x{addr:06x}", T_BLOCK_LIMIT)
 
     def program_setup(self):
         # ONCE before the page loop (rtdflash flash_write_sector): program opcode, program size-1, low addr byte.

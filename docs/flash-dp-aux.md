@@ -48,3 +48,10 @@ Measured 2026-11-19 on unit 2 (AWT26110002), Intel iGPU `card1-DP-1`, i2c bus 15
 - Blank check after erase: off by default (Dan 2026-12-02), `--blank-check` turns it on. Only the sector retry path ever had one.
 - Projection: `program_setup` is timed out of the dry page and counted once per sector (`SECTOR_MSGS*`).
 - Tests: `tests/test_flash_nvidia_lean.py` (counting fake bus).
+
+## 64 KiB block erase (#393, `scripts/flash_erase_plan.py`)
+- Planner and protections from `origin/review/block-erase-393` (1968e4df); its journal/executor is not used (`program()` already records every to-be-written sector as unknown before the first erase).
+- Block (D8, `Rtd.erase_block`, limit 2.5 s = 1.25 x tBE max) only when: bank >= 1, fully inside the image, no reserved/volatile sector, >= 4 rewritten sectors, and every sector is rewritten OR unchanged and blank in the target (device == target == FF). An unchanged non-blank sector disqualifies the block.
+- Prototype rule (all 16 rewritten) qualifies 0 blocks on a main-to-main or old-image-to-main flash; the blank-neighbour rule 9-11.
+- Safety kept: WREN + WEL check, WIP poll, CRC blank check of the whole block (retry x3, then that block falls back to sector erases), per-sector CRC verify, WRSR/WP untouched, budget guard before the first erase. Resumed or mixed runs use sector erases only. A block is one unit: no stop request inside it.
+- `--erase-policy block64|sector` (dev.py passes it through); default block64.

@@ -941,7 +941,8 @@ def _flash_direct(extra: list[str]) -> int:
     bus = _opt(extra, "--bus")              # recover: bus proven by its own relay cycle (EDID silent while held)
     any_image = _flag(extra, "--any-image")
     ungated = _flag(extra, "--force-ungated")
-    passthru = [f for f in ("--blank-check", "--latency-probe") if _flag(extra, f)]    # #380
+    epol = _opt(extra, "--erase-policy")      # block64 (default in rtd_flash_image) | sector, #393
+    passthru = [*(["--erase-policy", epol] if isinstance(epol, str) else [])] + [f for f in ("--blank-check", "--latency-probe") if _flag(extra, f)]    # #380
     extra = _image_arg(extra)
     if extra:
         img = Path(extra[0])

@@ -49,6 +49,7 @@ import isostamp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import disk_guard
+import flash_erase_plan as EP
 import flash_manifest as FM
 import flash_screen as FSCR
 import flash_state as S
@@ -103,6 +104,7 @@ class RunState:
     manifest_cur: bytes | None = None               # manifest sector as read at the start
     skipped: int = 0                                # image sectors that already match (shown on the warning screen)
     image: int = 0                                  # sectors in the image
+    blocks: int = 0                                 # 64 KiB block erases planned (#393)
     erased: int = 0                                 # erase operations (retries and redone sectors count again)
 
     @property
@@ -302,6 +304,37 @@ def erase_with_retry(isp, addr, nudge=lambda: None):
         except IO_ERRORS as e:
             PH["retries"] = PH.get("retries", 0) + 1
             log(f"0x{addr:06x}: erase {e!r}; try {n}/{SECTOR_TRIES}")
+            engine_unsure(isp)
+            if n == SECTOR_TRIES:
+                raise
+            _nudge_safe(nudge)
+
+
+BLOCK_BLANK_CRC = S.crc8(b"\xff" * EP.BLOCK)
+
+
+def erase_block(isp, addr):
+    """64 KiB erase of an EP.plan_blocks block: WREN + WEL check, D8, engine wait, WIP poll kept (tBE up to 2 s), then a CRC
+    blank check of the whole block (a short block erase must not reach the program step)."""
+    from rtd_flash_sector import T_BLOCK_LIMIT
+    RUN.erased += EP.PER
+    engine_setup(isp)
+    isp.write_enable()
+    isp.erase_block(addr)
+    isp.wait_wip(f"block erase 0x{addr:06x}", T_BLOCK_LIMIT)
+    if isp.flash_crc(addr, EP.BLOCK) != BLOCK_BLANK_CRC:
+        raise RuntimeError(f"block 0x{addr:06x} not blank after erase")
+
+
+def erase_block_with_retry(isp, addr, nudge=lambda: None):
+    """Block erase is idempotent: SECTOR_TRIES attempts like erase_with_retry; after the last, raise (the run stops, the
+    unknown sectors stay unknown in the manifest and the rerun uses sector erases only, #393)."""
+    for n in range(1, SECTOR_TRIES + 1):
+        try:
+            return erase_block(isp, addr)
+        except IO_ERRORS as e:
+            PH["retries"] = PH.get("retries", 0) + 1
+            log(f"0x{addr:06x}: block erase {e!r}; try {n}/{SECTOR_TRIES}")
             engine_unsure(isp)
             if n == SECTOR_TRIES:
                 raise
@@ -600,7 +633,7 @@ def write_manifest(isp, img: bytes, crc_ok: bool, nudge) -> None:
 
 
 def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's vendor backup", tag="", commit="",
-            per_sector: bool = False, max_min: float = 0, dm: bool = False) -> int:
+            per_sector: bool = False, max_min: float = 0, dm: bool = False, erase_policy: str = "sector") -> int:
     """Write+verify the sectors in `diff`; the manifest follows: a sector is unknown (null) from its erase until
     its verify passes, so a kill or failure never leaves a stale hash."""
     sr0 = isp.status()
@@ -621,16 +654,43 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
         guard.__enter__()
         if dm and diff:
             invalidate_manifest(isp, crc_ok, nudge)      # before the first image erase: an abort leaves "no manifest"
+        nimg = len(img) // SECTOR
+        blocks = EP.plan_blocks(img, diff, volatile=volatile_map(img, nimg), policy=erase_policy, recovery=RUN.mixed_at_start,
+                                crc_ok=crc_ok)
+        bfirst: dict[int, int] = {}                       # first sector of a block unit -> block index
+        bmember: set[int] = set()                         # every sector of a planned block
+        blast: set[int] = set()                           # last diff sector of each block unit (stop point)
+        if blocks:
+            for b in blocks:
+                bmember |= set(range(b * EP.PER, (b + 1) * EP.PER))
+            nsec = sum(i in bmember for i in diff)
+            log(f"block erase plan ({erase_policy}): {len(blocks)} x 64 KiB {blocks} replace {nsec} sector erases")
+            RUN.blocks = len(blocks)
         if per_sector:
             # no-relay units: erase+program+verify one sector at a time, boot/common last; a stop leaves at most one
             # sector erased and the old boot path intact longest
-            diff = boot_last(diff)
+            order, seen = [], set()
+            for i in boot_last(diff):                     # a block unit sits at its first member's place, programmed contiguously
+                b = i // EP.PER
+                if i in bmember:
+                    if b in seen:
+                        continue
+                    seen.add(b)
+                    mem = [m for m in diff if m // EP.PER == b]
+                    bfirst[mem[0]] = b
+                    blast.add(mem[-1])
+                    order += mem
+                else:
+                    order.append(i)
+            diff = order
             log(f"per-sector mode: {len(diff)} sectors, boot/common last")
         else:
             # Dan 2026-11-06: erase every changed sector up front, then program; no per-sector blank check
             # (a bad erase fails the verify, and that sector is redone alone by write_sector)
             with phase("erase"):
-                for k, i in enumerate(diff):
+                for b in blocks:
+                    erase_block_with_retry(isp, b * EP.BLOCK, nudge)
+                for k, i in enumerate(x for x in diff if x not in bmember):
                     erase_with_retry(isp, i * SECTOR, nudge)
                     if k % S.SAVE_EVERY == S.SAVE_EVERY - 1:
                         log(f"erased {k + 1}/{len(diff)} sectors ({time.monotonic() - t0:.0f}s)")
@@ -639,7 +699,15 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
             s = i * SECTOR
             ts = time.monotonic()
             try:
-                if per_sector:
+                if per_sector and i in bfirst:
+                    with phase("erase"):
+                        try:
+                            erase_block_with_retry(isp, bfirst[i] * EP.BLOCK, nudge)
+                        except IO_ERRORS as e:             # still unknown after the retries: this block goes by sectors
+                            log(f"block 0x{bfirst[i] * EP.BLOCK:06x}: {e!r}; its sectors are erased one by one")
+                            bmember -= set(range(bfirst[i] * EP.PER, (bfirst[i] + 1) * EP.PER))
+                            erase_with_retry(isp, s, nudge)
+                elif per_sector and i not in bmember:
                     with phase("erase"):
                         erase_with_retry(isp, s, nudge)
                 if img[s:s + SECTOR] != BLANK:          # blank in the new image: erase was the whole job
@@ -666,7 +734,7 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
             if k % S.SAVE_EVERY == S.SAVE_EVERY - 1 or k == len(diff) - 1:
                 state.save()
                 log(f"written+verified {k + 1}/{len(diff)} sectors ({time.monotonic() - t0:.0f}s)")
-            if per_sector and guard.stop and k + 1 < len(diff):
+            if per_sector and guard.stop and k + 1 < len(diff) and (i in blast or i not in bmember):
                 state.save()
                 log(f"STOP (signal) at a sector boundary: {k + 1}/{len(diff)} written, none erased-unwritten "
                     f"(manifest saved; rerun continues)")
@@ -726,6 +794,7 @@ class Opts:
     per_sector: bool = False
     max_min: float = 0
     seed: int | None = None
+    erase_policy: str = "block64"                   # "sector" = 4 KiB erases only (#393)
     device_manifest: bool = False                   # write the on-device manifest (docs/flash-registry.md); dev.py flash: on
 
 
@@ -804,7 +873,7 @@ def flash(isp, img: bytes, o: Opts, nudge=lambda: None) -> int:
         t_prog = time.monotonic()
         RUN.manifest_cur = cur
         rc = program(isp, img, diff, o.reprot, state, hashes, crc_ok, nudge, bk, o.tag, o.commit, o.per_sector, o.max_min,
-                     dm=o.device_manifest)
+                     dm=o.device_manifest, erase_policy=o.erase_policy)
         summary(diff, nimg, time.monotonic() - t_prog, time.monotonic() - t_all, img)
         return rc
     t0 = time.monotonic()
@@ -907,6 +976,8 @@ def main() -> int:
     ap.add_argument("--read-chunk", type=int, default=64, choices=(64, 128, 256),
                     help="bytes per 0x70 FIFO read (256 = NVIDIA DP-AUX cap; transactions, not bytes, cost the time)")
     ap.add_argument("--tag", default="", help="image tag recorded in the manifest (default: image file stem)")
+    ap.add_argument("--erase-policy", choices=EP.POLICIES, default="block64",
+                    help="block64: 64 KiB erase for banks whose sectors are all rewritten or already blank (#393); sector: 4 KiB only")
     ap.add_argument("--blank-check", action="store_true", help="CRC/readback blank check after every erase in the sector retry path "
                     "(default off: the post-program whole-sector CRC is the check)")
     ap.add_argument("--latency-probe", action="store_true", help="log per-message latency in the ISP session before the flash (#380)")
@@ -946,7 +1017,7 @@ def flash_main(a) -> int:
     o = Opts(serial=a.serial, write=a.write, no_backup=a.no_backup, full=a.full, verify=a.verify, reprot=reprot, per_sector=a.per_sector, max_min=a.max_min,
              backup_dir=a.backup_dir, manifest=a.manifest or root / "tmp/fw" / f"{a.serial}-flash-state.json",
              tag=a.tag or a.image.stem, commit=S.git_commit(root),
-             device_manifest=not a.no_device_manifest)
+             device_manifest=not a.no_device_manifest, erase_policy=a.erase_policy)
     prev = S.FlashState.load(o.manifest, o.serial, lambda _m: None)
     RUN.mixed_at_start = prev is not None and prev.source in MIXED_SOURCES   # also guards exits before flash()
     if not 1 <= a.burst_chunk <= PAGE:
