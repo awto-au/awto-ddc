@@ -41,6 +41,7 @@ AUX_AREA = "XS_awto_settings_settings"      # settings.c XDATA statics in declar
 ROW_BYTES = 19                              # sizeof(struct setting), awto/include/settings.h (SDCC: no padding)
 TC_FLASH_PREP = 0x71                        # RL6449_Project.h AWTO_TC_FLASH_PREP
 NV_WHY_FLASH = 8                            # RL6449_Project.h AWTO_NV_WHY_FLASH
+LED_FLASH = 3                               # RL6449_Project.h AWTO_LED_FLASH
 LED_PINS = 0x60                             # P3.5 (bLED_ON) | P3.6 (bLED_STANDBY) in g_ucAwtoLedPins (MCU_FFE3)
 # prepare waits for: main loop reaching the test cmd (blocked <= 375 ms by an OSD draw, #60) + the flush (flash halt 80-600 ms,
 # #150) = 975 ms; x 1.25 -> 1.22 s. Expiry: logged with the elapsed time, the flash goes on (pending changes may be lost)
@@ -309,9 +310,9 @@ def prep_run(io, box, mt: str, sim: bool = False) -> str | None:
     import nv_test
     from osd_test import TESTCMD_OFF
     cnt, diag, nv = (nv_test.sym(mt, n) for n in ("g_ucAwtoFlashPrep", "isr_g_stAwtoDiag", "g_stAwtoNv"))
-    pins = nv_test.sym(mt, "g_ucAwtoLedPins")
-    if None in (cnt, diag, nv, pins):
-        return "image without the prepare command (g_ucAwtoFlashPrep / isr_g_stAwtoDiag / g_stAwtoNv / g_ucAwtoLedPins)"
+    pins, mode = nv_test.sym(mt, "g_ucAwtoLedPins"), nv_test.sym(mt, "isr_g_ucAwtoLedMode")
+    if None in (cnt, diag, nv, pins, mode):
+        return "image without the prepare command (g_ucAwtoFlashPrep / isr_g_stAwtoDiag / g_stAwtoNv / LED variables)"
     c0 = dbg_xdata.read_blocks(io, cnt, 1)
     n0 = dbg_xdata.read_blocks(io, nv, nv_test.NV_SIZE)
     if c0 is None or n0 is None:
@@ -331,12 +332,13 @@ def prep_run(io, box, mt: str, sim: bool = False) -> str | None:
     dt = time.monotonic() - t0
     d0, d = nv_test.decode(n0), nv_test.decode(dbg_xdata.read_blocks(io, nv, nv_test.NV_SIZE) or bytes(nv_test.NV_SIZE))
     p = (dbg_xdata.read_blocks(io, pins, 1) or b"\0")[0]
+    lm = (dbg_xdata.read_blocks(io, mode, 1) or b"\xff")[0]
     say(f"  prepare: done in {dt * 1000:.0f} ms host time; flush why {d['why']}, items written +{d['item_wr'] - d0['item_wr']}, "
-        f"flash ops +{d['ops'] - d0['ops']}, mask 0x{d['mask']:02X}; LED pins 0x{p:02X}")
+        f"flash ops +{d['ops'] - d0['ops']}, mask 0x{d['mask']:02X}; LED mode {lm}, pins 0x{p:02X}")
     if d["why"] != NV_WHY_FLASH or d["flush"] == d0["flush"]:
         return f"no prepare flush seen (why {d['why']}, flushes {d0['flush']} -> {d['flush']})"
-    if p & LED_PINS != LED_PINS:
-        return f"LED pins 0x{p:02X}: both colours not on"
+    if lm != LED_FLASH or (not sim and p & LED_PINS != LED_PINS):        # the sim does not model the FFE3 pin read
+        return f"LED mode {lm}, pins 0x{p:02X}: both colours not on"
     return None
 
 
