@@ -84,6 +84,7 @@ def log(s):
 SECTOR_TRIES = 5            # failures cluster (i915 stays bit-bang after a GMBUS timeout); 3 aborted once (#12)
 BLANK = b"\xff" * SECTOR
 BLANK_CRC = S.crc8(BLANK)
+BLANK_CHECK = False                 # set by --blank-check
 
 
 PH: dict[str, float] = {}                           # seconds per phase, for the SUMMARY split
@@ -200,6 +201,7 @@ def _engine_idle(isp) -> bool:
 
 def recover_isp(isp, why: str, force_reset: bool = False) -> None:
     """Stuck SPI engine: clear the go bit (MCU stays halted); still busy -> scaler reset, ISP re-entry, JEDEC, WP release."""
+    engine_unsure(isp)
     if not force_reset:
         try:
             isp.write(0x60, 0x00)
@@ -275,6 +277,7 @@ def write_sector(isp, addr, new, crc_ok=False, nudge=lambda: None):
             return _write_sector(isp, addr, new, crc_ok)
         except IO_ERRORS as e:
             PH["retries"] = PH.get("retries", 0) + 1
+            engine_unsure(isp)
             if not isinstance(e, RuntimeError):
                 _nudge_safe(nudge)
             _recover_if_stuck(isp, f"0x{addr:06x} try {n}")
@@ -299,18 +302,35 @@ def erase_with_retry(isp, addr, nudge=lambda: None):
         except IO_ERRORS as e:
             PH["retries"] = PH.get("retries", 0) + 1
             log(f"0x{addr:06x}: erase {e!r}; try {n}/{SECTOR_TRIES}")
+            engine_unsure(isp)
             if n == SECTOR_TRIES:
                 raise
             _nudge_safe(nudge)
 
 
-def erase_sector(isp, addr):
+def erase_sector(isp, addr, wip: bool = False):
+    """Engine ops once per session; the engine busy wait inside erase_sector covers tSE, and the sector's CRC verify (or the
+    retry path's blank check, wip=True) catches a short erase. Every logged post-erase WIP poll was clear on the first read (#380)."""
     RUN.erased += 1
-    for ops in ENGINE_OPS:
-        isp.write(*ops)
+    engine_setup(isp)
     isp.write_enable()
     isp.erase_sector(addr)
-    isp.wait_wip(f"erase 0x{addr:06x}", T_ERASE_LIMIT)
+    if wip:
+        isp.wait_wip(f"erase 0x{addr:06x}", T_ERASE_LIMIT)
+
+
+def engine_setup(isp) -> None:
+    """ENGINE_OPS once per ISP session (isp.engine_setup); fakes without it get them every call as before."""
+    if hasattr(isp, "engine_setup"):
+        isp.engine_setup()
+    else:
+        for ops in ENGINE_OPS:
+            isp.write(*ops)
+
+
+def engine_unsure(isp) -> None:
+    """After an I/O error or an ISP re-entry: write the engine ops again before the next erase."""
+    isp._engine_ok = False
 
 
 def program_verify(isp, addr, new, crc_ok):
@@ -324,21 +344,22 @@ def program_verify(isp, addr, new, crc_ok):
             pg = new[off:off + PAGE]
             if pg != b"\xff" * PAGE:
                 isp.program_page(addr + off, pg)
+        if hasattr(isp, "finish_pages"):
+            isp.finish_pages()
     _verify(isp, addr, new, crc_ok)
 
 
 def _write_sector(isp, addr, new, crc_ok):
     """Retry path: erase + blank check + program + verify one sector."""
     with phase("erase"):
-        erase_sector(isp, addr)
-    # blank check: CRC when validated (~10 ms) else readback (~0.4 s); a missed erase also fails the verify below
-    with phase("blank"):
-        if crc_ok:
-            not_blank = isp.flash_crc(addr, SECTOR) != BLANK_CRC
-        else:
-            not_blank = isp.read_flash(addr, SECTOR) != b"\xff" * SECTOR
-    if not_blank:
-        raise RuntimeError(f"sector 0x{addr:06x} not blank after erase")
+        erase_sector(isp, addr, wip=True)
+    # blank check only with --blank-check (Dan 2026-12-02: off by default; the whole-sector CRC after the program, readback on a
+    # mismatch, catches a short erase). CRC when validated (~10 ms) else readback (~0.4 s).
+    if BLANK_CHECK:
+        with phase("blank"):
+            not_blank = (isp.flash_crc(addr, SECTOR) != BLANK_CRC) if crc_ok else (isp.read_flash(addr, SECTOR) != b"\xff" * SECTOR)
+        if not_blank:
+            raise RuntimeError(f"sector 0x{addr:06x} not blank after erase")
     program_verify(isp, addr, new, crc_ok)
 
 
@@ -420,7 +441,10 @@ def boot_last(diff: list[int]) -> list[int]:
 
 
 ERASE_S = 0.2                       # MX25L8006E tSE max (Table 13); poll messages are counted on top
-SECTOR_MSGS = (33, 8)               # (writes, reads) per sector outside the pages: engine ops, WREN, erase, WIP, CRC verify
+# (writes, reads) per sector outside the pages, counted on a counting fake bus (tests/test_flash_msgcount.py):
+# program_setup, WREN + WEL check, erase, CRC verify, + the lean path's start and end idle polls
+SECTOR_MSGS = (20, 9)
+SECTOR_MSGS_AUX = (18, 9)           # 0x4B: erase and CRC addresses in one message each
 
 
 def _msg_cost(isp, n: int = 4) -> tuple[float, float]:
@@ -438,19 +462,20 @@ def _msg_cost(isp, n: int = 4) -> tuple[float, float]:
 def dry_page(isp, addr: int, crc_ok: bool) -> float:
     """Seconds for one page program through the session's real path, flash unchanged: 256 x 0xFF at `addr` (a sector of
     this run, far from boot; NOR program clears no bits with 0xFF; a protected flash ignores it). Sector checked after."""
-    for ops in ENGINE_OPS:                          # engine's per-page WREN opcode must be set before any program kick
-        isp.write(*ops)
+    engine_setup(isp)                               # engine's per-page WREN opcode must be set before any program kick
     sec = addr & ~(SECTOR - 1)
     before = isp.flash_crc(sec, SECTOR) if crc_ok else isp.read_flash(sec, SECTOR)
     fails, byte_sec = getattr(isp, "burst_fails", 0), getattr(isp, "_byte_sector", None)
     isp.dry = True
+    isp.program_setup()                             # once per sector in a real run: not part of the per-page time (#380)
     t = time.monotonic()
     try:
-        isp.program_setup()
         isp.program_page(addr, b"\xff" * PAGE)
     finally:
         dt = time.monotonic() - t
         isp.dry = False
+        if hasattr(isp, "finish_pages"):
+            isp.finish_pages()
         if hasattr(isp, "burst_fails"):
             isp.burst_fails, isp._byte_sector = fails, byte_sec
         if (isp.flash_crc(sec, SECTOR) if crc_ok else isp.read_flash(sec, SECTOR)) != before:
@@ -464,7 +489,8 @@ def project_s(isp, img: bytes, diff: list[int], crc_ok: bool) -> float:
     tp = dry_page(isp, max(diff) * SECTOR + SECTOR - PAGE, crc_ok)
     tw, tr = _msg_cost(isp)
     pages = sum(img[i * SECTOR + o:i * SECTOR + o + PAGE] != b"\xff" * PAGE for i in diff for o in range(0, SECTOR, PAGE))
-    fixed = SECTOR_MSGS[0] * tw + SECTOR_MSGS[1] * tr + ERASE_S
+    mw, mr = SECTOR_MSGS_AUX if getattr(isp, "aux_fast", False) else SECTOR_MSGS
+    fixed = mw * tw + mr * tr + ERASE_S
     total = pages * tp + len(diff) * fixed
     log(f"projection ({getattr(isp, 'write_mode', '?')}): dry page {tp * 1e3:.1f} ms, write {tw * 1e3:.2f} ms, "
         f"read {tr * 1e3:.2f} ms -> {pages} pages + {len(diff)} sectors = {total / 60:.1f} min")
@@ -861,6 +887,8 @@ def main() -> int:
     ap.add_argument("--read-chunk", type=int, default=64, choices=(64, 128, 256),
                     help="bytes per 0x70 FIFO read (256 = NVIDIA DP-AUX cap; transactions, not bytes, cost the time)")
     ap.add_argument("--tag", default="", help="image tag recorded in the manifest (default: image file stem)")
+    ap.add_argument("--blank-check", action="store_true", help="CRC/readback blank check after every erase in the sector retry path "
+                    "(default off: the post-program whole-sector CRC is the check)")
     ap.add_argument("--no-device-manifest", action="store_true", help="do not write the on-device manifest (docs/flash-registry.md)")
     ap.add_argument("--direct", action="store_true", help="allow --write outside dev.py flash (both #167 failures were direct runs)")
     a = ap.parse_args()
@@ -892,6 +920,8 @@ def flash_main(a) -> int:
     if kind == "dp-aux" and a.write_mode == "byte":
         log("WARN: --write-mode byte on DP AUX (~90 s per sector, #177): using burst")
         a.write_mode = "burst"
+    global BLANK_CHECK
+    BLANK_CHECK = a.blank_check
     o = Opts(serial=a.serial, write=a.write, no_backup=a.no_backup, full=a.full, verify=a.verify, reprot=reprot, per_sector=a.per_sector, max_min=a.max_min,
              backup_dir=a.backup_dir, manifest=a.manifest or root / "tmp/fw" / f"{a.serial}-flash-state.json",
              tag=a.tag or a.image.stem, commit=S.git_commit(root),
@@ -923,7 +953,7 @@ def flash_main(a) -> int:
         if jid != JEDEC_OK:
             log(f"refuse: JEDEC != {JEDEC_OK.hex()}"); return 4
         if kind == "dp-aux" and a.aux_fast == "auto" and a.write_mode == "burst":
-            isp.enable_aux_fast()
+            isp.enable_aux_fast(nvidia=True)     # NVIDIA I2C-over-AUX (#380): same 0x4B probe, 128 B messages, tPP wait
         return flash(isp, img, o, nudge=lambda: i2cbus.gmbus_nudge(a.bus))
     except ReadPathUnstable as e:
         log(f"refuse: {e}; nothing erased or programmed. Unit in power saving / low flash clock? "

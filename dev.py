@@ -979,6 +979,7 @@ def _flash_direct(extra: list[str]) -> int:
     # rc 5 = read gate refused before any erase: 1 MHz ISP reads corrupt in the low-power state (unit 3, D1
     # NOSIGNAL -> POWER_OFF, #71). rtd_flash_image's exit reset reboots the unit at full clock: retry 1 MHz once, then 100 kHz
     FLASH_RC_INCOMPLETE = 10                # rtd_flash_image.RC_INCOMPLETE
+    FLASH_RC_NOTHING_ERASED = (2, 3, 4, 5, 8)   # rtd_flash_image: bad image / no ISP / JEDEC / read gate / budget
     for attempt in (1, 2, 3):
         with (contextlib.nullcontext(100) if attempt == 3 else i2cbus.fast_bus(bus)) as khz:  # 1 MHz only around ISP
             log(f"flash: bus {bus} at {khz} kHz" + (f" (attempt {attempt})" if attempt > 1 else ""))
@@ -995,7 +996,7 @@ def _flash_direct(extra: list[str]) -> int:
             + ("retry after the reset reboot" if attempt == 1 else "retry at 100 kHz"), "WARN")
         if attempt == 1 and not identity:
             _bus(u, wait_s=RECOVER_BUS_WAIT_S)     # EDID back = rebooted (and the same unit)
-    if rc == 5 and before is not None:      # nothing erased: the flash still holds the old image
+    if rc in FLASH_RC_NOTHING_ERASED and before is not None:      # refused before any erase: the flash still holds the old image (#380)
         flash_registry.restore(u["serial"], before)
     if rc and not _log_unit_state(u, bus, img, rc):
         _host_time_now(_n, own_flash=True)  # #358: a failed flash that reset the unit (not one held in ISP on a mixed image)

@@ -87,6 +87,7 @@ POLL_MAX = 20
 T_WRSR_LIMIT, T_ERASE_LIMIT = 0.05, 0.25
 T_PROG_LIMIT = 0.05        # tPP 3 ms x1.25 = 3.75 ms is below one I2C poll (~5-10 ms); floor at ~5 polls
 T_BUFRDY_LIMIT = 0.05      # page buffer ready should be immediate; same floor, fires only on a stuck engine
+T_PP_MAX = 0.003           # MX25L8006E tPP max (Table 13): a kicked page is done after this; lean path waits it instead of polling (#380)
 
 # Burst page program (#12): data bytes per I2C write to 0x70. 256 = whole page (rtdflash does the same through an
 # RP2040 bridge on RTD2795). Message = reg + data = 257 B <= GMBUS 511 (gen9+, intel_gmbus.c); gen<9 caps at 256,
@@ -333,6 +334,15 @@ class Rtd(Isp):
         self.write(0x60, 0xB8); self.write(0x61, OP_ERASE_4K); self.write(0x60, 0xB9)
         self.wait_engine(f"erase 0x{addr:06x}", T_ERASE_LIMIT)
 
+    _engine_ok = False             # ENGINE_OPS written this ISP session (cleared by recovery / any I/O error)
+
+    def engine_setup(self) -> None:
+        """ENGINE_OPS once per ISP session (6 messages saved per sector, #380); the registers are only touched by this."""
+        if not self._engine_ok:
+            for ops in ENGINE_OPS:
+                self.write(*ops)
+            self._engine_ok = True
+
     def program_setup(self):
         # ONCE before the page loop (rtdflash flash_write_sector): program opcode, program size-1, low addr byte.
         self.write(0x6D, OP_PROG); self.write(0x71, PAGE - 1); self.write(0x66, 0x00)
@@ -345,10 +355,16 @@ class Rtd(Isp):
     _legacy_sector = None          # sector base redone on the proven burst path after an aux-fast failure
     aux_pages = aux_polls = 0
 
-    def enable_aux_fast(self) -> bool:
-        """True (and aux_fast set) when the adapter is a DRM AUX one and 0x4B really auto-increments (0x64 <- 12, 0x65 <- 34)."""
-        self.aux_fast = False
-        if not (hasattr(self.bus, "bus") and i2cbus.adapter_name(self.bus.bus).startswith("AUX")):
+    aux_split = 0                  # NVIDIA adapter: data bytes per 0x70 message (RM caps a message at 256 B incl. reg); 0 = one message
+    _kick_t = None                 # monotonic time the last page start returned (lean path: next op waits tPP max from here)
+
+    def enable_aux_fast(self, nvidia: bool = False) -> bool:
+        """True (and aux_fast set) when the adapter is a DRM AUX one (or, with nvidia=True, an NVIDIA I2C-over-AUX one) and
+        0x4B really auto-increments (0x64 <- 12, 0x65 <- 34). NVIDIA ACKs every address, so the read-back is the only evidence."""
+        self.aux_fast, self.aux_split = False, 0
+        name = i2cbus.adapter_name(self.bus.bus) if hasattr(self.bus, "bus") else ""
+        is_nv = nvidia and name.startswith("NVIDIA")
+        if not (name.startswith("AUX") or is_nv):
             return False
         try:
             i2cbus.run_ops(self._xfer, ISP_ADDR_INC, [bytes([0x64, 0x12, 0x34])])
@@ -356,7 +372,10 @@ class Rtd(Isp):
         except OSError as e:
             log(f"aux fast path off: 0x4B probe failed ({e!r})"); return False
         self.aux_fast = got == b"\x12\x34"
-        log(f"aux fast path {'on' if self.aux_fast else 'off'}: 0x4B auto-increment probe read {got.hex()}")
+        if self.aux_fast and is_nv:
+            self.aux_split = PAGE // 2
+        log(f"aux fast path {'on' if self.aux_fast else 'off'}: 0x4B auto-increment probe read {got.hex()}"
+            + (f", NVIDIA: {self.aux_split} B data messages, tPP wait instead of done polls" if self.aux_split else ""))
         return self.aux_fast
 
     def write_regs(self, reg, data):
@@ -374,7 +393,9 @@ class Rtd(Isp):
     def _aux_page(self, addr, data, v):
         """Two I2C_RDWR: [0x4B 64 hi mid][70 + 256 B], then [6F <- v|start]. Start in the SAME transfer as the data leaves
         6F.4 (buffer ready) low and the poll read returns 0xFF (measured, #254), so the start is its own transfer."""
-        ops = [(ISP_ADDR_INC, bytes([0x64, (addr >> 16) & 0xFF, (addr >> 8) & 0xFF])), bytes([0x70]) + bytes(data)]
+        ops = [(ISP_ADDR_INC, bytes([0x64, (addr >> 16) & 0xFF, (addr >> 8) & 0xFF]))]
+        step = self.aux_split or len(data)
+        ops += [bytes([0x70]) + bytes(data[i:i + step]) for i in range(0, len(data), step)]
         try:
             i2cbus.run_ops(self._xfer, ISP_ADDR, ops)
         except OSError as e:
@@ -382,11 +403,28 @@ class Rtd(Isp):
         rtd_proto.trace(ISP_ADDR, "w", 0x70, bytes(data))
         self.write(0x6F, (v | PROG_BUSY) & 0xFF)
 
+    def _tpp_wait(self) -> None:
+        """Lean path: until tPP max has passed since the last start, so the engine is idle and the buffer ready (the CRC verify of
+        the sector is the backstop for a slow chip). Waits what the datasheet allows, replaces a 42-69 ms poll."""
+        if self._kick_t is not None:
+            rem = T_PP_MAX - (time.monotonic() - self._kick_t)
+            self._kick_t = None
+            if rem > 0:
+                time.sleep(rem)
+
+    def finish_pages(self) -> None:
+        """End of a sector's pages: the lean path's one idle poll before the CRC verify (no-op elsewhere)."""
+        if self._kick_t is None:
+            return
+        self._tpp_wait()
+        self._rdy = self.poll_reg(0x6F, PROG_BUSY | PROG_BUF_RDY, PROG_BUF_RDY, "sector end: engine idle", T_PROG_LIMIT)
+
     def program_page_aux(self, addr, data):
         """Stage + load in one transfer, start in a second; polls until the engine is idle AND the buffer is ready, so the
         next page's load only follows a ready buffer.
         Any bus error: flush the half-loaded page, redo the sector on the burst path (`_legacy_sector`), raise RuntimeError."""
         v = self._rdy
+        self._tpp_wait()
         if v is None:
             v = self.poll_reg(0x6F, PROG_BUSY | PROG_BUF_RDY, PROG_BUF_RDY, f"page 0x{addr:06x} buffer-ready", T_BUFRDY_LIMIT)
         self.set_retries(0)
@@ -394,7 +432,7 @@ class Rtd(Isp):
             self._aux_page(addr, data, v)
         except OSError as e:
             self.burst_fails += 1
-            self._legacy_sector, self._rdy = addr & ~(SECTOR - 1), None
+            self._legacy_sector, self._rdy, self._kick_t = addr & ~(SECTOR - 1), None, None
             try:
                 self.set_retries(i2cbus.I2C_RETRIES_DEFAULT)
                 if not self.dry:
@@ -405,6 +443,9 @@ class Rtd(Isp):
         finally:
             self.set_retries(i2cbus.I2C_RETRIES_DEFAULT)
         self.aux_pages += 1
+        if self.aux_split:                            # NVIDIA: a message is >= 21 ms, a poll 2 messages; tPP max is 3 ms
+            self._rdy, self._kick_t = v, time.monotonic()
+            return
         t0 = time.monotonic()
         while True:
             r = self.read(0x6F)

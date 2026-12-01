@@ -325,6 +325,16 @@ def test_failed_flash_leaves_no_stale_tag(dev, tmp_path, monkeypatch):
         dev._fwmap(dev._units()["3"], None)
 
 
+def test_budget_refusal_keeps_the_old_record(dev, tmp_path, monkeypatch):
+    """rc 8 = refused before any erase: the record must still name the old image, not 'not completed' (#380)."""
+    import json
+    img, fj = _flash_setup(dev, tmp_path, monkeypatch)
+    before = json.loads(fj.read_text())
+    monkeypatch.setattr(dev, "_py", lambda *a, env=None, shield=False: 8)
+    assert dev._flash_direct(["--unit", "3", "--force-ungated", str(img)]) == 8
+    assert json.loads(fj.read_text()) == before
+
+
 def test_flash_exception_leaves_no_stale_tag(dev, tmp_path, monkeypatch):
     import json
     img, fj = _flash_setup(dev, tmp_path, monkeypatch)

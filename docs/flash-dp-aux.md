@@ -39,3 +39,12 @@ Measured 2026-11-19 on unit 2 (AWT26110002), Intel iGPU `card1-DP-1`, i2c bus 15
 - Floor on this link: data 2917 x 9.9 ms = 29 s + erase 15.6 s = ~45 s; now 61.8 s.
 - Left over: 13.3 ms/page of which ~3.4 ms is address + start + poll; erase is tSE (~70 ms/sector).
 - Not built: firmware-resident copy (DPCD mailbox / frame-buffer staging, row 26 of `docs/data-channels.md`) removes the AUX floor but needs a running firmware, no ISP recovery path.
+
+## NVIDIA I2C-over-AUX lean path (#380)
+- Cost is messages (one RM call each, ~21 ms on EDID, ~41-48 ms inside an ISP session), not bytes; RM caps a message at 256 B incl. the register byte.
+- Page: `[0x4B: 64 hi mid]` + 2 x `[0x70 + 128 B]` in one ioctl, then the start write = 4 messages (was 15). No done poll: the next op waits `T_PP_MAX` (tPP max 3 ms) since the start; one idle poll per sector end; the sector CRC verify is the backstop.
+- Gate: `enable_aux_fast(nvidia=True)` runs the 0x4B auto-increment read-back probe (NVIDIA ACKs every address, so the read-back is the only evidence). Any bus error: flush, redo the sector on the 0x4A burst path.
+- Per session: ENGINE_OPS once (cleared by recovery / any I/O error). Post-erase WIP poll dropped (engine busy wait covers tSE; every logged WIP poll was clear on the first read); kept in the retry path.
+- Blank check after erase: off by default (Dan 2026-12-02), `--blank-check` turns it on. Only the sector retry path ever had one.
+- Projection: `program_setup` is timed out of the dry page and counted once per sector (`SECTOR_MSGS*`).
+- Tests: `tests/test_flash_nvidia_lean.py` (counting fake bus).

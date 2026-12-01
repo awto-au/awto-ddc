@@ -30,7 +30,7 @@ def _log():
 
 class FakeIsp:
     """1 MiB NOR flash behind the Rtd method names that rtd_flash_image uses."""
-    def enable_aux_fast(self):
+    def enable_aux_fast(self, nvidia=False):
         return False
 
     def __init__(self, tail=SENTINEL, crc_broken=False, sr=0x9C):
