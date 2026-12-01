@@ -552,7 +552,21 @@ def _unit(extra: list[str]) -> tuple[str, dict]:
         raise SystemExit(f"unit {n} is a working screen (devices.json test=false): add --force to touch it")
     global _UNIT_LOG
     _UNIT_LOG = LOGS / f"unit-{u['serial']}.log"    # one file per monitor: dev.py lines + full tool output
+    import host_dpms
+    if msg := host_dpms.wake_for(_conn(u)):       # #397: blanked host = no signal = silent DDC/CI; never a layout change
+        log(msg, "INFO" if " dpms On " in msg else "WARN")
     return n, u
+
+
+def _conn(u: dict) -> str:
+    return u.get("_conn", u["connector"])
+
+
+def _host_off(u: dict) -> str:
+    """'; host display off (...)' for a failure line when the unit's connector is dark (#397), else ''"""
+    import host_dpms
+    r = host_dpms.off_reason(_conn(u))
+    return f"; {r}" if r else ""
 
 
 BUS_RESCAN_S = 0.25   # one scan of the candidate buses is ~0.1 s; rescan pace while EDID is silent
@@ -560,7 +574,7 @@ CONN_TRIES = 3        # EDID reads of the connector's own bus before other buses
 
 def _conn_bus(u: dict) -> int | None:
     """The connector's own i2c bus from sysfs (i915 links it; NVIDIA has none -> None)."""
-    link = (Path("/sys/class/drm") / u.get("_conn", u["connector"]) / "ddc").resolve()
+    link = (Path("/sys/class/drm") / _conn(u) / "ddc").resolve()
     return int(link.name.split("-")[1]) if link.name.startswith("i2c-") else None
 
 
@@ -1022,7 +1036,9 @@ def _host_time_now(n: str, own_flash: bool = False) -> None:
     """after a flash / reset: the fw clock restarted, so one host-time send to that unit only (#157); failure never fails the caller.
     own_flash: called by the flash itself (an app job still holds the unit's flash lock)"""
     if _py("host_time.py", "--unit", n, "--once", "--wait", HOST_TIME_WAIT_S, *(["--own-flash"] if own_flash else [])):
-        log(f"host time: unit {n} not synced after the reset (tmp/logs/host_time.log); the service sends next period", "WARN")
+        u = _units().get(n)
+        log(f"host time: unit {n} not synced after the reset (tmp/logs/host_time.log); the service sends next period"
+            + (_host_off(u) if u else ""), "WARN")
 
 
 def _flash_warn(bus: int) -> None:
@@ -1038,7 +1054,7 @@ def _unit_settings(u: dict, bus: int, m: Path) -> None:
     import ddcutil_run
     for name, value in (u.get("settings") or {}).items():
         ok = ddcutil_run.set_row(bus, name, str(value))
-        log(f"flash: unit setting {name} = {value}: " + ("ok" if ok else "FAILED (set it by hand)"), "INFO" if ok else "WARN")
+        log(f"flash: unit setting {name} = {value}: " + ("ok" if ok else f"FAILED (set it by hand){_host_off(u)}"), "INFO" if ok else "WARN")
 
 
 # whole-flash budget (rtd_flash_image --max-min), projected from a timed dry page BEFORE the first erase; over = refuse
@@ -1469,8 +1485,11 @@ def cmd_health(extra: list[str]) -> int:
     b = _live_bus(u)
     if not given:
         _registry_verify(u, b)
-    return _dbg_py(b, "unit_health.py", b, "--serial", u["serial"], "--map", mp,
-               *(["--host-mode", hm] if hm else ["--gdctl", u["gdctl"]]), *(["--no-osd"] if no_osd else []))
+    rc = _dbg_py(b, "unit_health.py", b, "--serial", u["serial"], "--map", mp,
+                 *(["--host-mode", hm] if hm else ["--gdctl", u["gdctl"]]), *(["--no-osd"] if no_osd else []))
+    if rc and (why := _host_off(u)):
+        log(f"health rc={rc}{why}", "WARN")
+    return rc
 
 
 @command("write scaler registers over ISP (MCU halted), read back; --reset reboots", args="[--unit N] [--reset] ADDR=VAL...",
@@ -1667,7 +1686,10 @@ def cmd_video_flash(extra: list[str]) -> int:
     b = _live_bus(u)
     img = [] if "--image" in extra else ["--image", _flashed(u)["image"]]
     fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] == ["fw"] else []
-    return _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
+    rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
+    if rc and (why := _host_off(u)):
+        log(f"video-flash rc={rc}{why}", "WARN")
+    return rc
 
 
 @command("host-note lines from the DDR note store over the debug link (docs/note-store.md): --last K | --seq S ...",
