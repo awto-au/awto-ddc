@@ -919,6 +919,9 @@ def _layout_watch() -> None:
 def _settings_snapshot(u: dict, bus: int):
     """Stored settings of the running image by name -> tmp/settings/<serial>-<stamp>.json (awto-ddc#219); None when there is no
     running image to ask (a failure only warns: the flash goes on)."""
+    if u.get("test"):
+        log("flash: test unit: settings snapshot/restore skipped (devices.json 'settings' re-applied after the flash)")
+        return None
     cur = _flashed(u)
     m = cur.get("map")
     if not m:
