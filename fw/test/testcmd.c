@@ -3254,6 +3254,8 @@ static void AwtoDemoLog(void)                   // each main pass while lines ar
 #if(_AWTO_FREEZE == _ON)
 extern void AwtoDrwPoll(void);
 #endif
+extern void AwtoVfPoll(void);
+extern void AwtoVfStart(void);
 void AwtoDiagTestCmd(void)
 {
     unsigned char ucCmd = isr_g_stAwtoDiag.ucHold;
@@ -3265,6 +3267,7 @@ void AwtoDiagTestCmd(void)
     }
     AwtoDemoLog();
     AwtoPmSoundPoll();
+    AwtoVfPoll();                               // #403 flash-in-video pre-validate (fw/test/video_flash.c): one record per pass while it runs
 #if(_AWTO_FREEZE == _ON)
     AwtoDrwPoll();                              // #267 DDR draw ops (fw/test/ddr_draw.c)
 #endif
@@ -3482,6 +3485,10 @@ void AwtoDiagTestCmd(void)
     else if(ucCmd == AWTO_TC_HOST_TIME)                // #157 host time over the debug link (DDC/CI is off while it is on)
     {
         AwtoHtSync(g_stAwtoHt.aucPend);
+    }
+    else if(ucCmd == AWTO_TC_VFLASH)
+    {
+        AwtoVfStart();
     }
     else if(ucCmd == AWTO_TC_HOST_NOTE)                 // #273 host note: text slot written over 0x35
     {

@@ -44,6 +44,15 @@
 # A fmt with a port prefix is written port+<fmt> (port prefix from arg, value from the value).
 # Width: the console log wraps a line to a second row (under the text); gen_awto_sync.py fails a row whose worst case needs 3.
 # Machine lines read "<machine>: in OLD for N ms->NEW: what" (Dan 2026-11-13: no spaces around ->).
+BA	01	n	flash frame check:header read, % sector(s) listed	flash
+BA	02	n	flash frame check:% page record(s) passed CRC32	flash
+BA	03	n	flash frame check:% record(s) read from a later copy or after a re-read	flash
+BA	04	n	flash frame check:% record(s) lost in every copy	error
+BA	05	n	flash frame check:% sector(s) match the header CRC32	flash
+BA	06	n	flash frame check:% sector(s) differ from the header CRC32	error
+BA	07	ms	flash frame check took %	flash
+BA	08	x	flash frame check refused (1 capture not frozen, 2 header, 6 no ladder at DDR line 0 or 1079):%	error
+BA	09	n	flash frame check:% MCU_DC read(s) repeated after a timeout	warning
 D0	01	-	boot:cold power-up (no valid canary in RAM)	boot
 D0	02	pc	boot:watchdog bite, %	error
 D0	03	-	boot:warm reset, no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning

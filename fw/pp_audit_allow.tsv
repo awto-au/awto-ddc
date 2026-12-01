@@ -55,3 +55,4 @@ nodef	fw/test/ddr_draw.c	AWTO_DRW_HOST	ours: host build only (tests/ddr_draw_hos
 nodef	fw/timer/t0ev.c	_AWTO_T0EV_TEST	ours: dev.py build -D _AWTO_T0EV_TEST (Timer0 event / EXINT0 hook test image, wdt_test t0_* prio_*)
 nodef	fw/test/testcmd.c	_AWTO_T0EV_TEST	ours: dev.py build -D _AWTO_T0EV_TEST (Timer0 event / EXINT0 hook test image, wdt_test t0_* prio_*)
 nodef	fw/sdk/Project/Header/RL6449_Project.h	_AWTO_T0EV_TEST	ours: dev.py build -D _AWTO_T0EV_TEST (Timer0 event / EXINT0 hook test image, wdt_test t0_* prio_*)
+nodef	fw/test/video_flash.c	VF_HOST	ours: host model / cycle probe builds only (tests/video_flash_model.c, video_flash_cyc.c), never defined in the firmware

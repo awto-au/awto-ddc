@@ -121,6 +121,7 @@ __ovl	0xe380	184	1
 flash_screen	0xe380	185	1
 RL6449_Series_GDIPhy	0xe380	252	3
 RL6449_Series_DPRx1	0xe580	0	99
+video_flash	0xe580	99	143
 sync	0xe780	37	745
 diag	0xe780	782	55
 text_layer	0xe780	837	64
@@ -136,4 +137,5 @@ hostnote	0xe780	1983	197
 swlog	0xe780	2305	278
 inputs	0xe780	2583	232
 console	0xe780	2815	346
+video_flash_buf	0xe780	3161	256
 OsdChange4BitColor	0xe780	3420	3

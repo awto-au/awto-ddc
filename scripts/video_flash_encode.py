@@ -92,11 +92,12 @@ def memory_levels(p: Plan, seed: int = 1, filler: int | str = FILLER_LEVEL) -> n
     return lv
 
 
-def frame_from_levels(lv: np.ndarray) -> np.ndarray:
-    """(H, W, 3) sent bytes B G R. Memory (L, p, c) -> row 2L, x 3839 - p; odd rows copy the row above."""
+def frame_from_levels(lv: np.ndarray, rotate180: bool = True) -> np.ndarray:
+    """(H, W, 3) sent bytes B G R. Rotate 180 capture: memory (L, p, c) -> row 2L, x 3839 - p (the DDR line order flips, see the check tool).
+    Rotation off: x = p. Odd rows copy the row above either way."""
     m = F.level_sent()[lv].reshape(F.LINES, F.W, 3)
     f = np.empty((F.H, F.W, 3), np.uint8)
-    f[0::2] = m[:, ::-1, :]
+    f[0::2] = m[:, ::-1, :] if rotate180 else m
     f[1::2] = f[0::2]
     return f
 
@@ -121,6 +122,7 @@ def main() -> int:
     ap.add_argument("--session", type=lambda v: int(v, 0), default=0)
     ap.add_argument("--seed", type=lambda v: int(v, 0), default=1, help="filler PRNG seed")
     ap.add_argument("--filler", default=str(FILLER_LEVEL), help="level 0..15 of every symbol outside ladder and records, or random")
+    ap.add_argument("--rotation", choices=("180", "off"), default="180", help="capture rotation of the target unit: 180 mirrors x, off does not")
     ap.add_argument("--copies", type=int, default=F.COPIES)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--memory", type=Path)
@@ -139,7 +141,7 @@ def main() -> int:
             a.memory.write_bytes(lv.tobytes())
             say(f"memory levels -> {a.memory}")
         if a.out:
-            write_frame(frame_from_levels(lv), a.out)
+            write_frame(frame_from_levels(lv, a.rotation == "180"), a.out)
             say(f"frame -> {a.out}")
     return 0
 

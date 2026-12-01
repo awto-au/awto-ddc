@@ -1482,6 +1482,8 @@ extern void osd_tc_bar(unsigned char ucWin, unsigned int usX0, unsigned int usY0
 extern void AwtoDdrNoteWrite(void);                 // g_aucAwtoNote -> its DDR line (sequence g_usAwtoNoteN)
 extern unsigned char AwtoDdrNoteRead(unsigned int usSeq, unsigned char ucBurst);    // 1 = burst ucBurst of that line is in the read buffer (AWTO_DDRN_BYTE)
 extern __xdata unsigned int g_usAwtoT2Base;         // 0xFFFF until Timer2 runs (ring stamps are WDT time then: AwtoSyncT2Start re-bases them)
+#define AWTO_TC_VFLASH                                          0x12    // test cmd: flash-in-video pre-validate of the frozen frame (fw/test/video_flash.c, #403): read-only, result g_stAwtoVf + sync lines
+#define AWTO_SYNC_EV_VFLASH                                     0xBA    // flash-in-video pre-validate (#403): arg VF_EV_* (fw/test/video_flash.c), value = count / ms
 #define AWTO_TC_HOST_NOTE                                       0x35    // test cmd: the host wrote the slot (tag = g_usAwtoNoteN + 1) over 0x35: log it (#273)
 extern __xdata unsigned int g_usAwtoNoteN;
 extern __xdata unsigned char g_aucAwtoNote[AWTO_NOTE_SIZE];

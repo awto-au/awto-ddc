@@ -278,7 +278,7 @@ def test_reads_file_ddr(sent, cap):
     assert r.ok                                         # copies 0..1 are in the sampled range
 
 
-# ---- C model of the firmware decode loop (tests/video_flash_dec.c) against the Python reference
+# ---- C model of the firmware decode loop (fw/test/video_flash.c) against the Python reference
 @pytest.fixture(scope="module")
 def cmodel(tmp_path_factory):
     import shutil
@@ -286,7 +286,7 @@ def cmodel(tmp_path_factory):
     if shutil.which("gcc") is None:
         pytest.skip("gcc missing")
     out = tmp_path_factory.mktemp("vf") / "vfm"
-    r = subprocess.run(["gcc", "-O1", "-Wall", "-Wextra", "-I", str(ROOT / "tests"), "-o", str(out), str(ROOT / "tests/video_flash_model.c")], capture_output=True, text=True, check=False)
+    r = subprocess.run(["gcc", "-O1", "-Wall", "-Wextra", "-DVF_HOST", "-I", str(ROOT / "tests"), "-I", str(ROOT / "fw/test"), "-o", str(out), str(ROOT / "tests/video_flash_model.c")], capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr
     return out
 
@@ -331,7 +331,7 @@ def test_c_model_bad_ladder(cmodel, sent, cap, tmp_path):
 
 
 def test_crc_table_header_current():
-    """tests/video_flash_crctab.h = the CRC-32 table split per byte (generated text, kept honest here)."""
+    """fw/test/video_flash_crctab.inc = the CRC-32 table split per byte (generated text, kept honest here)."""
     t = []
     for i in range(256):
         c = i
@@ -344,7 +344,7 @@ def test_crc_table_header_current():
         for r in range(0, 256, 16):
             out += "    " + ", ".join(f"0x{(t[i] >> (24 - 8 * k)) & 255:02X}" for i in range(r, r + 16)) + ",\n"
         out += "};\n"
-    assert (ROOT / "tests/video_flash_crctab.h").read_text() == out
+    assert (ROOT / "fw/test/video_flash_crctab.inc").read_text() == out
 
 
 def test_dw8051_cost_probe():

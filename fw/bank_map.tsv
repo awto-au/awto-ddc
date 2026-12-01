@@ -404,6 +404,8 @@ const	_tSysLed	2	0x0066	22
 const	_tSysMode	2	0x007c	22
 const	_tSysPower	2	0x0092	22
 const	_tab	14	0x2801	2722
+const	_tcVfSyncF	14	0x98e5	12
+const	_tcVfSyncP	14	0x4501	12
 const	_tsCOLORIMETRY_SEAMLESS	3	0x0d82	31
 const	_tsOSD_DOUBLE_SIZE	3	0x0da1	20
 const	_tsOSD_FACTORY_ADC_GAIN	3	0x0db5	18
@@ -477,6 +479,10 @@ const	_us_port	11	0x01d0	14
 const	_us_ready	11	0x01de	14
 const	_us_state	11	0x01ec	19
 const	_vcode	5	0x0245	89
+const	_vf_t0	14	0xc476	296
+const	_vf_t1	14	0xc59e	296
+const	_vf_t2	14	0xc6c6	296
+const	_vf_t3	14	0xc7ee	296
 const	_vopt	11	0x0dbf	62
 fn	_AmpSet	13	0x53ee	81
 fn	_AudioHdmiGetDpBit	2	0x44c2	36
@@ -928,6 +934,8 @@ fn	_AwtoTmdsStuck	9	0x871e	114
 fn	_AwtoTo255	14	0xa214	28
 fn	_AwtoTxt	7	0x9a7e	73
 fn	_AwtoUserRgb	5	0x6f5e	93
+fn	_AwtoVfPoll	14	0x40d2	93
+fn	_AwtoVfStart	14	0xb33d	200
 fn	_AwtoVgaDiagPower	7	0xa07c	66
 fn	_AwtoWaitLog	C	0x1fa5	376
 fn	_AwtoWaitPump	C	0x1ccf	178
@@ -2437,6 +2445,16 @@ fn	_UserInterfacePowerSwitch	3	0x36f7	111
 fn	_UserInterfaceTimerEventProc	5	0x17a0	114
 fn	_UserInterfaceUncallFunction	14	0x47ec	9
 fn	_UserOsdHandler	5	0x15b2	82
+fn	_VfCopyRecord	14	0xb405	427
+fn	_VfCrcPage	14	0xac8f	119
+fn	_VfFail	14	0x9809	17
+fn	_VfFinish	14	0xb5b0	406
+fn	_VfRead1	14	0xb746	335
+fn	_VfReg	14	0x98c9	28
+fn	_VfStepEntry	14	0xb895	289
+fn	_VfStepHdr	14	0xb9b6	562
+fn	_VfStepOrient	14	0x9493	66
+fn	_VfStepPage	14	0xbbe8	326
 fn	_ar_muldiv	13	0x572e	393
 fn	_bars	9	0x5ea9	263
 fn	_dp_rd16	3	0x881c	71
@@ -2631,6 +2649,9 @@ fn	_ui_title	11	0x7e18	95
 fn	_vcp_box_service	5	0x3b28	251
 fn	_vcp_get	5	0x3c23	780
 fn	_vcp_set	5	0x3f2f	325
+fn	_vf_burst	14	0xbd2e	292
+fn	_vf_ladder	14	0xbe52	221
+fn	_vf_record	14	0xbf2f	1351
 fn	_vo_at	11	0x8554	38
 stub	0__AwtoConBusy	0	0xa212	8
 stub	0__AwtoConStepRun	0	0xa21a	8
@@ -3491,6 +3512,8 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
+stub	5__AwtoVfPoll	5	0x6e4e	8
+stub	5__AwtoVfStart	5	0x6e56	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__OsdFuncEnableOsd	5	0xa081	8

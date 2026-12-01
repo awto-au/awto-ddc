@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Code / XDATA / cycle cost of the firmware-shaped decode loop (tests/video_flash_dec.c) on the DW8051 core (awto-ddc#403 stage 1, offline).
+"""Code / XDATA / cycle cost of the firmware-shaped decode loop (fw/test/video_flash.c) on the DW8051 core (awto-ddc#403 stage 1, offline).
 
 usage: video_flash_fw_cost.py [--mhz 87.7]
 - Compiles tests/video_flash_cyc.c with the firmware flags (fw_compile.sdcc_cmd: large model, code-size, keil-compat, big-endian, sdcccall 3), links standalone at 0x0000,
@@ -41,7 +41,7 @@ def build(v: int) -> tuple[bytes, dict[str, int], Path]:
     src = ROOT / "tests/video_flash_cyc.c"
     (OUT / "ddr_data.h").write_text("__xdata u8 ddr[] = {" + ",".join(str(x) for x in ddr_image()) + "};\n")
     ihx = OUT / f"cyc{v}.ihx"
-    r = subprocess.run([SDCC, *FLAGS, *os.environ.get("VF_COST_EXTRA", "").split(), f"-DVF_V={v}", f"-I{ROOT / 'tests'}", f"-I{OUT}", str(src), "-o", str(ihx)], capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S, check=False)
+    r = subprocess.run([SDCC, *FLAGS, *os.environ.get("VF_COST_EXTRA", "").split(), f"-DVF_V={v}", "-DVF_HOST", f"-I{ROOT / 'fw/test'}", f"-I{ROOT / 'tests'}", f"-I{OUT}", str(src), "-o", str(ihx)], capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S, check=False)
     if r.returncode:
         sys.exit(r.stdout + r.stderr)
     b = subprocess.run(["makebin", "-p"], input=ihx.read_bytes(), capture_output=True, timeout=COMPILE_TIMEOUT_S, check=True).stdout
@@ -52,7 +52,7 @@ def build(v: int) -> tuple[bytes, dict[str, int], Path]:
 
 def module_rel() -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run([SDCC, *FLAGS, f"-I{ROOT / 'tests'}", "-c", str(ROOT / "tests/video_flash_dec.c"), "-o", str(OUT / "dec.rel")], capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S, check=False)
+    r = subprocess.run([SDCC, *FLAGS, f"-I{ROOT / 'tests'}", "-c", "-DVF_HOST", f"-I{ROOT / 'fw/test'}", str(ROOT / "fw/test/video_flash.c"), "-o", str(OUT / "dec.rel")], capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S, check=False)
     if r.returncode:
         sys.exit(r.stdout + r.stderr)
     return OUT / "dec.rel"
@@ -108,7 +108,7 @@ def main() -> int:
         say(f"{nm}: {c} CPU clk = {c / a.mhz:.1f} us at {a.mhz} MHz")
     # sdcc_clk: CPU clocks as the core counts them (1 machine cycle = 4 clk, dw8051_model.json clk_per_cycle)
     ar = {k: v for k, v in areas(module_rel()).items() if v}
-    say(f"tests/video_flash_dec.c alone (bytes): code {ar.get('CSEG', 0)}, const tables in code {ar.get('CONST', 0)}, XDATA {ar.get('XSEG', 0)} "
+    say(f"fw/test/video_flash.c alone (bytes): code {ar.get('CSEG', 0)}, const tables in code {ar.get('CONST', 0)}, XDATA {ar.get('XSEG', 0)} "
         f"(+ the caller's 256 B page buffer), DATA overlay {ar.get('DSEG', 0)} (all of vf_record + vf_ladder locals, not shared); all areas {ar}")
     say(f"per page: record decode {rec / a.mhz:.1f} us + MCU_DC read 34 x 38.7 us measured (#267) = {rec / a.mhz + 34 * 38.7:.0f} us; decode share {100 * rec / a.mhz / (rec / a.mhz + 34 * 38.7):.1f} %")
     return 0 if ok else 1

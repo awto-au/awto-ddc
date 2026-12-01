@@ -1658,7 +1658,7 @@ def cmd_ddr_capture(extra: list[str]) -> int:
     return _dbg_py(b, "ddr_capture_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *extra)
 
 
-@command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; check = decode a saved read set (no hardware, no flash write)",
+@command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; fw = the unit's own firmware pre-validate (stage 3, test cmd 0x12); check = decode a saved read set (no hardware, no flash write)",
          args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | check [READS.json]", kind="action")
 def cmd_video_flash(extra: list[str]) -> int:
     n, u = _unit(extra)
@@ -1666,7 +1666,8 @@ def cmd_video_flash(extra: list[str]) -> int:
         return _py("video_flash_check.py", *extra)
     b = _live_bus(u)
     img = [] if "--image" in extra else ["--image", _flashed(u)["image"]]
-    return _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *extra)
+    fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] == ["fw"] else []
+    return _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
 
 
 @command("host-note lines from the DDR note store over the debug link (docs/note-store.md): --last K | --seq S ...",

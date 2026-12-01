@@ -1,7 +1,7 @@
-/* Cycle / size probe of tests/video_flash_dec.c on the DW8051 core (scripts/video_flash_fw_cost.py). Not firmware.
+/* Cycle / size probe of fw/test/video_flash.c on the DW8051 core (scripts/video_flash_fw_cost.py). Not firmware.
  * VF_V: 0 empty, 1 ladder, 2 34 x vf_burst, 3 ladder + record. vf_burst here = 16 MOVX byte copies from XDATA (stand-in for the MCU_DC read).
  */
-#include "video_flash_dec.c"
+#include "video_flash.c"
 
 #define DDR_BURSTS (VF_LADDER_BURSTS + VF_REC_BURSTS)
 #include "ddr_data.h"                 /* generated: `__xdata u8 ddr[] = {...}` (ladder + one page record, stored bytes of a clean frame) */

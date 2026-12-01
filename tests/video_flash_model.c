@@ -1,11 +1,11 @@
-/* Host harness for tests/video_flash_dec.c (awto-ddc#403 stage 1): decode one copy of a block-1 memory dump.
+/* Host harness for fw/test/video_flash.c (awto-ddc#403 stage 1): decode one copy of a block-1 memory dump.
  * usage: video_flash_model DUMP COPY COPIES   (DUMP = stored bytes in memory order)
  * stdout: "L status" for the ladder, then "R k status tag crc-ok-page-hex" per record (page hex only when status 0).
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "video_flash_dec.c"
+#include "video_flash.c"
 
 #define CAP_BURSTS 777600UL
 static unsigned char *mem;
