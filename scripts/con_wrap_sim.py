@@ -103,6 +103,11 @@ class Sim:
     def power(self) -> int:
         return self.m.rd(self.a_pwr)[0] >> 4
 
+    def logged(self, text: str) -> bool:
+        """a ring line holds `text` (a state the 50 ms power() poll can miss: POWER SAVING may last one slow pass, #404)"""
+        _h, lines = SL.decode(SL.read_ring(self.m.rd, self.a_sync), self.rows, whole=True)
+        return any(text in x for x in lines)
+
     def until(self, cond, sec: float) -> bool:
         t_end = self.bus.now() + sec
         while not cond() and self.bus.now() < t_end:
@@ -236,7 +241,7 @@ def main() -> int:
         s.bus.wait(DRAW_S)
         s.phase("3-power-on", out)
         s.mccs.set(0xD6, 4)
-        s.check(s.until(lambda: s.power() == PWR_SAVING, PS_S), "VCP D6 = 4: power saving")
+        s.check(s.until(lambda: s.power() == PWR_SAVING or s.logged("->POWER SAVING:"), PS_S), "VCP D6 = 4: power saving")
         s.bus.wait(0.3)
         s.phase("4-power-saving", out, live=False)
         s.cmd(K_SOURCE)
