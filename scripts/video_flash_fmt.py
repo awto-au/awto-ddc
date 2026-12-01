@@ -1,0 +1,191 @@
+"""Frame format of the flash-over-video path (awto-ddc#403, docs/video-flash-design.md section 3a): constants + pack / unpack shared by
+video_flash_encode.py and video_flash_decode.py. Pure functions, no hardware.
+
+- Symbol = one memory byte, 16 levels (one nibble); image byte = 2 symbols, high nibble first.
+- Burst = 16 symbols = 8 image bytes; record = 34 bursts = 544 symbols = 272 B; copy = ladder (3 bursts) + header records + page records.
+"""
+from __future__ import annotations
+
+import json
+import struct
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+_HERE = Path(__file__).resolve().parent
+TABLE = _HERE / "ddr_levels.json"
+
+# geometry of block 1 (docs/ddr-map.md, scripts/ddr_levels.py)
+W, H = 3840, 2160
+LINES = H // 2
+LINE_B = W * 3
+CAP_SYMBOLS = LINES * LINE_B            # one memory byte per symbol
+BURST_SYM = 16
+CAP_BURSTS = CAP_SYMBOLS // BURST_SYM   # 777 600
+
+# levels
+NLEVELS = 16
+LEVEL_BASE = 23                         # stored centre of level 0 (limited range floor 16 + margin)
+LEVEL_STEP = 14                         # stored spacing; decision margin +-7
+
+# flash geometry (docs/flash-registry.md)
+SECTOR = 4096
+PAGE = 256
+PAGES_PER_SECTOR = SECTOR // PAGE
+BLANK = 0xFF
+
+# records
+SYNC_PAGE, SYNC_HDR = b"AWVP", b"AWVF"
+REC_BURSTS = 34
+REC_SYM = REC_BURSTS * BURST_SYM        # 544
+REC_B = REC_SYM // 2                    # 272: sync 4, tag 2, ~tag 2, payload 256, crc 4, reserved 4
+OFF_TAG, OFF_PAY, OFF_CRC, REC_CRC_SPAN = 4, 8, 264, 264
+LADDER_BURSTS = 3                       # 48 symbols = 16 pixels (B G R) of level 0..15; keeps every copy start on a pixel boundary (48 B)
+COPIES = 7
+FORMAT = 1
+
+HDR_FIXED = 16
+HDR_ENTRY = 7                           # sector u8, page mask u16, crc32 u32
+_HDR_FMT = ">BBIIHHH"                   # format, copies, session, image id, sector count, page count, hdr_len
+
+
+def crc32(data: bytes) -> int:
+    return zlib.crc32(data) & 0xFFFFFFFF
+
+
+def copy_stride(copies: int = COPIES) -> int:
+    """Bursts between copy starts: equal share of block 1, multiple of 3 bursts (48 B = whole pixels)."""
+    return CAP_BURSTS // copies // 3 * 3
+
+
+def level_centres() -> np.ndarray:
+    return LEVEL_BASE + LEVEL_STEP * np.arange(NLEVELS, dtype=np.int32)
+
+
+def level_sent() -> np.ndarray:
+    """Sent byte for each of the 16 levels: the measured LUT (ddr_levels.json) entry whose stored value is the level centre."""
+    t = json.loads(TABLE.read_text())
+    inv = dict(zip(t["stored"], t["sent"], strict=True))
+    miss = [int(c) for c in level_centres() if int(c) not in inv]
+    if miss:
+        raise ValueError(f"level centres {miss} not in {TABLE.name}")
+    return np.array([inv[int(c)] for c in level_centres()], np.uint8)
+
+
+def swap_halves(b: bytes) -> bytes:
+    """MCU_DC read returns the two 8 B halves of a burst swapped (docs/ddr-draw.md)."""
+    return b[8:] + b[:8]
+
+
+# ---- bytes <-> symbols
+def to_symbols(data: bytes) -> np.ndarray:
+    a = np.frombuffer(data, np.uint8)
+    return np.stack([a >> 4, a & 15], 1).reshape(-1)
+
+
+def from_symbols(sym: np.ndarray) -> bytes:
+    s = np.asarray(sym, np.uint8).reshape(-1, 2)
+    return ((s[:, 0] << 4) | s[:, 1]).astype(np.uint8).tobytes()
+
+
+# ---- records
+def pack_record(sync: bytes, tag: int, payload: bytes) -> bytes:
+    if len(payload) != PAGE or len(sync) != 4:
+        raise ValueError("record payload is 256 B, sync 4 B")
+    body = sync + struct.pack(">HH", tag, tag ^ 0xFFFF) + payload
+    return body + struct.pack(">I", crc32(body)) + bytes(4)
+
+
+def unpack_record(rec: bytes, sync: bytes) -> tuple[int, bytes] | str:
+    """(tag, payload) or the reason it was refused. CRC32 first: nothing of a failing record is returned."""
+    if len(rec) != REC_B:
+        return "length"
+    if struct.unpack(">I", rec[OFF_CRC:OFF_CRC + 4])[0] != crc32(rec[:REC_CRC_SPAN]):
+        return "crc"
+    if rec[:4] != sync:
+        return "sync"
+    tag, ctag = struct.unpack(">HH", rec[OFF_TAG:OFF_PAY])
+    if tag ^ ctag != 0xFFFF:
+        return "tag"
+    return tag, rec[OFF_PAY:OFF_CRC]
+
+
+# ---- header payload
+@dataclass
+class Header:
+    session: int
+    image_id: int
+    copies: int
+    sectors: list[tuple[int, int, int]]      # (sector index, page mask, crc32 of the full 4096 B target sector), in write order
+    pages: int = 0                           # page records that follow
+
+    @property
+    def hdr_len(self) -> int:
+        return HDR_FIXED + HDR_ENTRY * len(self.sectors) + 4
+
+    @property
+    def hdr_records(self) -> int:
+        return -(-self.hdr_len // PAGE)
+
+    def page_tags(self) -> list[int]:
+        """Page tag (flash address / 256) of every page record, in record order: write order, ascending pages."""
+        return [s * PAGES_PER_SECTOR + p for s, m, _ in self.sectors for p in range(PAGES_PER_SECTOR) if m >> p & 1]
+
+    def pack(self) -> bytes:
+        body = struct.pack(_HDR_FMT, FORMAT, self.copies, self.session, self.image_id, len(self.sectors), self.pages, self.hdr_len)
+        for s, m, c in self.sectors:
+            body += struct.pack(">BHI", s, m, c)
+        return body + struct.pack(">I", crc32(body))
+
+
+def parse_header(blob: bytes) -> Header | str:
+    if len(blob) < HDR_FIXED:
+        return "short"
+    fmt, copies, session, iid, nsec, pages, hlen = struct.unpack(_HDR_FMT, blob[:HDR_FIXED])
+    if fmt != FORMAT:
+        return f"format {fmt}"
+    if hlen != HDR_FIXED + HDR_ENTRY * nsec + 4 or len(blob) < hlen:
+        return "hdr_len"
+    if struct.unpack(">I", blob[hlen - 4:hlen])[0] != crc32(blob[:hlen - 4]):
+        return "crc"
+    secs = [struct.unpack(">BHI", blob[HDR_FIXED + HDR_ENTRY * i:HDR_FIXED + HDR_ENTRY * (i + 1)]) for i in range(nsec)]
+    h = Header(session, iid, copies, secs, pages)
+    if len(h.page_tags()) != pages:
+        return "page count"
+    return h
+
+
+# ---- placement
+def copy_base(c: int, copies: int = COPIES) -> int:
+    """Burst index of the ladder of copy c."""
+    return c * copy_stride(copies)
+
+
+def record_burst(c: int, k: int, copies: int = COPIES) -> int:
+    """Burst index of record k (header records first, then page records) of copy c."""
+    return copy_base(c, copies) + LADDER_BURSTS + k * REC_BURSTS
+
+
+def copy_records_max(copies: int = COPIES) -> int:
+    return (copy_stride(copies) - LADDER_BURSTS) // REC_BURSTS
+
+
+def ladder_symbols() -> np.ndarray:
+    """48 symbols: pixel k = (k, k, k), so symbol j carries level j // 3 on channel j % 3."""
+    return np.repeat(np.arange(NLEVELS, dtype=np.uint8), 3)
+
+
+def thresholds(stored: np.ndarray) -> np.ndarray | str:
+    """(3, 15) midpoints per channel from the 48 stored ladder bytes, or the reason the ladder is unusable (not strictly ascending)."""
+    s = np.asarray(stored, np.int32).reshape(NLEVELS, 3)
+    if (np.diff(s, axis=0) <= 0).any():
+        return "ladder not ascending"
+    return ((s[:-1] + s[1:] + 1) // 2).T.astype(np.int32)
+
+
+def decode_symbols(stored: np.ndarray, phase: int, thr: np.ndarray) -> np.ndarray:
+    """Stored bytes -> levels. phase = channel (0 B, 1 G, 2 R) of stored[0]; level = number of midpoints <= value."""
+    ch = (np.arange(len(stored)) + phase) % 3
+    return (np.asarray(stored, np.int32)[:, None] >= thr[ch]).sum(1).astype(np.uint8)

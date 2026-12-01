@@ -41,8 +41,8 @@ Tags (awto-dan `docs/embedded/reversing/README.md`): [confirmed] read in our sou
 - Halt side effects, regdb page FF [confirmed]:
   - FFEE[6] `mcu_peri_non_stop`: peripherals keep running while the MCU is stopped; SDK sets it in `ScalerMcuIspInitial` (`ScalerMcu.c:235`).
   - FFF0[4,3,1]: stop serial / timer2 / timer0-1 on halt (default 0 = run).
-  - FFEA[5] `sf_hlt_wdt_en`: stop the watchdog on flash access; off in our build (would also stop it on code fetch, `docs/watchdog.md`).
-  - FFEA[6] clear-watchdog works only while code runs; hardware reset at CNT1 = 2 = 1171.8 ms regardless of EA (`docs/watchdog.md`).
+  - FFEA[5] `sf_hlt_wdt_en`: ON in our build (`AWTO_WDT_HALT_FLASH` = 1, `fw/sdk/Project/Header/RL6449_Project.h:377`, set in `fw/timer/t0ev.c:43`): the counter is frozen while the MCU is halted on a flash command; unit 2 test cmd 0x4C still bites with it on (`docs/watchdog.md:187`, `docs/clock-scaling-review.md:21`, checked at 87.7 / 43.85 MHz only).
+  - FFEA[6] clear-watchdog works only while code runs; hardware reset at N = 1 = 585.9 ms after the last poke regardless of EA (`docs/watchdog.md`, `AWTO_WDT_N`).
 - OSD, scaler pipeline, panel and PWM are independent hardware and keep running during a halt (the OSD already survives the host ISP halt, `docs/flash-screen.md`) [confirmed].
 - Flash cache: FDA0 `cache_en`, CACHE_LOAD (FDCC) can preload a range and release the MCU by interrupt [regdb]. Cache SRAM is not exposed as code RAM (only the debug port FDC7-FDC9, `mcu-8051.md`) [confirmed]. Do not rely on cache to keep code alive across an erase.
 - No SRAM / XRAM code-execution path found: XRAM is 0xD700-0xF6FF xdata only; 8051 Harvard, code space = flash [confirmed absence in regdb + SDK; no vendor doc found stating otherwise].
@@ -78,7 +78,7 @@ Layers, in build order. None exists today.
    - Even without the stub the chip's ISP slave recovers any state (blank flash included) over an HDMI DDC cable [confirmed: #167, #156]; the stub removes the "dark until a cable is moved" cost, it is not the last line of defence.
 2. Updater routine.
    - Placed in a pinned region of common (`-a` area in the sticky layout), same address in old and new image, so its own sector content is identical before and after.
-   - Runs with EA = 0, no bank switch, polls the I2C buffer itself (or a main-loop step), pokes FFEA[6] between every erase / page (hardware reset at 1171.8 ms; one erase <= 200 ms).
+   - Runs with EA = 0, no bank switch, polls the I2C buffer itself (or a main-loop step), pokes FFEA[6] between every erase / page (hardware reset at 585.9 ms; one erase <= 200 ms, frozen counter during the halt).
    - One unprotect for a whole bank group (SDK WREN covers banks 0-7 in one SR value), raw FF7B page writes, one re-protect at the end; not `ScalerFlashWrite` per page (83 ms x 3584 pages worst = 300 s).
    - Never rewrite the sector holding its own running copy: run from bank X, rewrite banks != X; then switch to an already updated bank Y (updater at the same address there) and rewrite X; bank 0 common last from bank Y's copy.
 3. Transport (host-driven, resumable).
@@ -93,7 +93,7 @@ Layers, in build order. None exists today.
 
 Rejected:
 - A/B images in flash: 14 of 16 banks used, 2 MiB needed for the Realtek USER partition + relocatable banks [section 3].
-- Staging the whole image in XRAM: 8 KB XRAM total, 1541 B free.
+- Staging the whole image in XRAM: 8 KB XRAM total, 559 B free in fragments (`docs/flash-sector-churn.md`).
 - Running the updater from XRAM: no code path (section 2).
 
 ## 6. Risks
@@ -103,7 +103,7 @@ Rejected:
 | power cut during erase / program of a code sector | mixed image, dark unit (the #156 / #167 / #177 pattern) | boot stub + valid marker; `boot_last`; ISP over HDMI DDC recovers every case |
 | power cut while bank 0 sector 0 (reset vector) is erased: window <= 200 ms + 16 x 3 ms | no code runs at all | sector 0 immutable (layer 1); else ISP recovery |
 | erased sector holds code that is running or an ISR target | CPU reads 0xFF, runaway | EA = 0, updater pinned, never erase own bank's common while running from it |
-| WDT reset mid-update | partial image | pokes between ops; erase 200 ms < 1171.8 ms hard reset; resume from the session record |
+| WDT reset mid-update | partial image | pokes between ops; erase 200 ms < 585.9 ms hard reset; resume from the session record |
 | unprotect state left on after failure | stray writes | re-protect in every exit path; SR check (0x9C) in the T tests |
 | SR write endurance (2 WRSR per SDK call) | wear | one WRSR pair per bank group, not per page (#151) |
 | DDC/CI slave unresponsive during a halt | host NAK / timeout | page protocol with ack + resend [guess: slave NAKs during halt; measure] |
@@ -113,9 +113,9 @@ Rejected:
 
 ## 7. Size / XDATA estimate [guess until built]
 
-- XDATA: 1541 B free.
-  - page buffer 256 B + header / seq / state ~24 B + CRC-16 state ~4 B + session cursor ~8 B = ~300 B.
-  - Leaves ~1240 B of the free XDATA. Do not buffer a 4 KiB sector (impossible: free XDATA 1541 B).
+- XDATA: 559 B free of 7324 B, fragmented (largest hole `E580` 256 B, `E780` 202 B; `docs/flash-sector-churn.md`).
+  - page buffer 256 B (the E580 hole) + header / seq / state ~24 B + CRC state ~4 B + session cursor ~8 B = ~300 B; the small parts go in the E780 hole.
+  - Do not buffer a 4 KiB sector (impossible: free XDATA 559 B).
 - IRAM: ~10 B direct (22 B free, `mcu-8051.md`); stack: updater is a leaf loop, one extra frame.
 - Code: updater (erase, page program via FF7B, readback, CRC-16 table-less ~100 B, state machine) ~1.5-2.5 KB; transport command ~0.5 KB; recovery stub 2-4 KB (target well under 16 KiB, #102). Updater in common = 14 bank copies of the same sector content only when it lands in a sector; pinned slot costs one common sector per bank (host flasher writes it only when it changes).
 - Time (firmware side, datasheet maxima): full image 224 erases x 200 ms = 44.8 s + 3584 pages x 3 ms = 10.8 s ~ 56 s, plus transfer (rate unknown; ~2 KB/s over DDC/CI would be ~7.5 min) [measure]. Incremental sticky edits are 1-14 sectors (`docs/flash-layout.md`).

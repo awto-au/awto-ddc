@@ -1,0 +1,357 @@
+"""Flash-over-video frame format (awto-ddc#403 stage 1): image -> frame -> simulated DDR capture -> decode -> identical bytes.
+
+Simulated DDR: frame row 2L -> chip A line L (x mirrored), row 2L+1 -> chip B line L; stored = LUT inverse of the sent value + noise.
+retry counts used here are test values, not decisions (#403 Q2).
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import video_flash_decode as D
+import video_flash_encode as E
+import video_flash_fmt as F
+
+TEST_TRIES = 8
+POL_B = D.Policy(TEST_TRIES, ("b",))
+POL_BA = D.Policy(TEST_TRIES, ("b", "a"))
+
+
+def make_image(sectors=12, seed=7, blank_pages=((2, 3), (5, 0))):
+    rng = np.random.default_rng(seed)
+    img = bytearray(rng.integers(0, 256, sectors * F.SECTOR, dtype=np.uint8).tobytes())
+    img[6 * F.SECTOR:7 * F.SECTOR] = bytes([0xFF]) * F.SECTOR            # a blank sector: not sent
+    for s, p in blank_pages:
+        img[s * F.SECTOR + p * F.PAGE:s * F.SECTOR + (p + 1) * F.PAGE] = bytes([0xFF]) * F.PAGE
+    return bytes(img)
+
+
+def capture(frame: np.ndarray, noise: int = 0, seed: int = 3, curve=None):
+    """(chip A, chip B) memory-order stored bytes from the 4K frame as the capture sees it (rotate 180: memory p = frame x 3839 - p)."""
+    import json
+    t = json.loads(F.TABLE.read_text())
+    lut = np.zeros(256, np.int32)               # sent -> stored: nearest table entry (the table lists one sent value per stored value)
+    sent = np.array(t["sent"])
+    for v in range(256):
+        lut[v] = t["stored"][int(np.abs(sent - v).argmin())]
+    st = lut[frame]
+    rng = np.random.default_rng(seed)
+    if noise:
+        centre = st
+        ext = (centre <= F.LEVEL_BASE) | (centre >= F.LEVEL_BASE + F.LEVEL_STEP * 15)     # extreme levels: no dither
+        st = np.where(ext, st, st + rng.integers(-noise, noise + 1, st.shape))
+    if curve is not None:
+        st = curve(st)
+    st = np.clip(st, 0, 255).astype(np.uint8)
+    a = st[0::2][:, ::-1, :].reshape(-1)
+    b = st[1::2][:, ::-1, :].reshape(-1)
+    return a.copy(), b.copy()
+
+
+class PortDdr:
+    """Per-port memory, optional port A burst drops (read timeout)."""
+
+    def __init__(self, a, b, drop_a=0.0, seed=1):
+        self.m, self.drop, self.rng = {"a": a, "b": b}, drop_a, np.random.default_rng(seed)
+
+    def read_burst(self, port, burst):
+        if port == "a" and self.rng.random() < self.drop:
+            return None
+        return F.swap_halves(self.m[port][burst * 16:burst * 16 + 16].tobytes())
+
+
+@pytest.fixture(scope="module")
+def sent():
+    img = make_image()
+    p = E.plan(img, session=0x1234)
+    lv = E.memory_levels(p, seed=5)
+    fr = E.frame_from_levels(lv)
+    return img, p, lv, fr
+
+
+@pytest.fixture(scope="module")
+def cap(sent):
+    return capture(sent[3], noise=1)
+
+
+def sectors_sent(img):
+    return {i for i in range(len(img) // F.SECTOR) if i != 6}
+
+
+def test_record_geometry():
+    assert F.REC_B == 272 and F.REC_SYM == 544 and F.REC_BURSTS * 8 == F.REC_B
+    r = F.pack_record(F.SYNC_PAGE, 0x123, bytes(range(256)))
+    assert len(r) == F.REC_B and F.unpack_record(r, F.SYNC_PAGE) == (0x123, bytes(range(256)))
+    assert F.copy_stride(7) % 3 == 0 and F.copy_stride(7) * 7 <= F.CAP_BURSTS
+    for c in range(7):
+        assert F.copy_base(c) * 16 % 48 == 0
+
+
+def test_full_image_fits_seven_copies():
+    """2917 non-blank pages / 202 sectors as in the design: one copy uses about 90 % of its stride (not 12.8 % of the chip: stride = 1/7 of it)."""
+    rng = np.random.default_rng(1)
+    img = bytearray(bytes([0xFF]) * (224 * F.SECTOR))
+    pages = 0
+    for s in range(202):
+        n = min(16, 2917 - pages - (201 - s))            # 2917 pages over 202 sectors, at least one page each
+        for p in range(n):
+            img[s * F.SECTOR + p * F.PAGE:s * F.SECTOR + (p + 1) * F.PAGE] = rng.integers(0, 255, F.PAGE, dtype=np.uint8).tobytes()
+        pages += n
+    assert pages == 2917
+    p = E.plan(bytes(img))
+    assert len(p.header.sectors) == 202
+    assert len(p.records) * F.REC_BURSTS + F.LADDER_BURSTS <= F.copy_stride()
+
+
+def test_frame_geometry_and_levels(sent):
+    _, _, lv, fr = sent
+    m = lv.reshape(F.LINES, F.W, 3)
+    sentv = F.level_sent()
+    assert np.array_equal(fr[0::2][:, ::-1, :], sentv[m])
+    assert np.array_equal(fr[1::2], fr[0::2])
+    import json
+    t = json.loads(F.TABLE.read_text())
+    stored = dict(zip(t["sent"], t["stored"], strict=True))
+    st = [stored[int(v)] for v in sentv]
+    assert st == list(F.level_centres()) and min(st) >= 16 and max(st) <= 234     # inside limited range, off both edges
+
+
+def test_roundtrip_exact(sent, cap):
+    img, p, _, _ = sent
+    r = D.decode(PortDdr(*cap), POL_B)
+    assert r.ok, D.summary(r)
+    assert set(r.sectors) == sectors_sent(img)
+    out = r.image(size=len(img))
+    assert out == img.replace(img[6 * F.SECTOR:7 * F.SECTOR], bytes([0xFF]) * F.SECTOR)
+    assert r.header.session == 0x1234 and r.header.pages == len(p.header.page_tags())
+    assert all(a[0].why == "ok" and a[0].copy == 0 for a in r.attempts.values())      # clean frame: copy 0 every time
+
+
+def test_monotone_curve_still_decodes(sent):
+    """A sink that applies a monotone curve (not the measured LUT): the ladder recalibrates."""
+    img, _, _, fr = sent
+    a, b = capture(fr, noise=1, curve=lambda s: 255 * (s / 255.0) ** 1.15)
+    r = D.decode(PortDdr(a, b), POL_B)
+    assert r.ok, D.summary(r)
+    assert r.image(size=len(img))[:F.SECTOR] == img[:F.SECTOR]
+
+
+def test_port_a_drops(sent, cap):
+    """25 % of port A bursts time out; reads retried."""
+    img, _, _, _ = sent
+    r = D.decode(PortDdr(*cap, drop_a=0.25), D.Policy(TEST_TRIES, ("a",)))
+    assert r.ok, D.summary(r)
+    assert r.image(size=len(img))[:F.SECTOR] == img[:F.SECTOR]
+
+
+def test_noise_within_calibration(sent):
+    _, _, _, fr = sent
+    a, b = capture(fr, noise=3)                       # ladder +-3 and data +-3 stay inside the +-7 margin (midpoint error adds)
+    assert D.decode(PortDdr(a, b), POL_B).ok
+
+
+def test_noise_beyond_margin_is_refused_not_wrong(sent):
+    """+-9 (ladder and data) flips symbols: records fail their CRC in every copy; nothing wrong is returned."""
+    _, _, _, fr = sent
+    a, b = capture(fr, noise=9)
+    r = D.decode(PortDdr(a, b), POL_B)
+    assert not r.ok
+    assert all(F.crc32(d) is not None for d in r.pages.values())
+    for t, d in r.pages.items():                      # whatever was accepted is byte-identical to the source
+        assert d == sent[0][t * F.PAGE:(t + 1) * F.PAGE]
+
+
+def flip(mem, burst, off=0):
+    mem[burst * 16 + off] = mem[burst * 16 + off] + 30 if mem[burst * 16 + off] < 200 else mem[burst * 16 + off] - 30
+
+
+def test_corrupt_record_falls_back_to_next_copy(sent, cap):
+    img, p, _, _ = sent
+    a, b = cap[0].copy(), cap[1].copy()
+    k = p.header.hdr_records + 5
+    flip(b, F.record_burst(0, k) + 10, 3)             # payload symbol of record k, port B copy 0
+    flip(b, F.record_burst(1, k) + 20, 9)             # and copy 1
+    r = D.decode(PortDdr(a, b), POL_B)
+    assert r.ok, D.summary(r)
+    assert [x.why for x in r.attempts[k]] == ["crc", "crc", "ok"] and r.attempts[k][-1].copy == 2
+    assert r.image(size=len(img))[:F.SECTOR * 2] == img[:F.SECTOR * 2]
+
+
+def test_other_port_is_used_before_next_copy_if_listed(sent, cap):
+    _, p, _, _ = sent
+    a, b = cap[0].copy(), cap[1].copy()
+    k = p.header.hdr_records + 2
+    flip(b, F.record_burst(0, k) + 4, 0)
+    r = D.decode(PortDdr(a, b), D.Policy(TEST_TRIES, ("b", "a")))
+    assert r.ok
+    assert [(x.port, x.copy, x.why) for x in r.attempts[k]][:2] == [("b", 0, "crc"), ("b", 1, "ok")]
+
+
+def test_all_copies_corrupt_is_reported(sent, cap):
+    _, p, _, _ = sent
+    a, b = cap[0].copy(), cap[1].copy()
+    k = p.header.hdr_records + 7
+    tag = p.header.page_tags()[7]
+    for c in range(F.COPIES):
+        flip(b, F.record_burst(c, k) + 7, 5)
+    r = D.decode(PortDdr(a, b), POL_B)
+    assert not r.ok and r.lost == [k]
+    assert tag not in r.pages                          # a failing record never reaches the output
+    assert (tag // F.PAGES_PER_SECTOR) not in r.sectors
+    with pytest.raises(ValueError):
+        r.image()
+    r2 = D.decode(PortDdr(a, b), POL_BA)               # port A has clean copies
+    assert r2.ok
+
+
+def test_sector_crc_catches_wrong_sector_table(sent, cap):
+    """Page records all verify but the sector CRC in the header disagrees: refused (bad_sectors)."""
+    img, _, _, _ = sent
+    p = E.plan(img)
+    s, m, c = p.header.sectors[0]
+    p.header.sectors[0] = (s, m, c ^ 1)
+    blob = p.header.pack().ljust(p.header.hdr_records * F.PAGE, b"\0")
+    p.records[:p.header.hdr_records] = [F.pack_record(F.SYNC_HDR, k, blob[k * F.PAGE:(k + 1) * F.PAGE]) for k in range(p.header.hdr_records)]
+    a, b = capture(E.frame_from_levels(E.memory_levels(p, 5)), noise=1)
+    r = D.decode(PortDdr(a, b), POL_B)
+    assert not r.ok and r.bad_sectors == [s] and s not in r.sectors
+
+
+def test_header_all_copies_corrupt(sent, cap):
+    a, b = cap[0].copy(), cap[1].copy()
+    for c in range(F.COPIES):
+        flip(b, F.record_burst(c, 0) + 3, 1)
+    r = D.decode(PortDdr(a, b), POL_B)
+    assert not r.ok and r.header is None and r.errors
+
+
+def test_bad_ladder_skips_copy(sent, cap):
+    a, b = cap[0].copy(), cap[1].copy()
+    b[F.copy_base(0) * 16:F.copy_base(0) * 16 + 48] = 100         # flat ladder: not ascending
+    r = D.decode(PortDdr(a, b), POL_B)
+    assert r.ok
+    assert r.attempts[0][0].why == "ladder not ascending" and r.attempts[0][-1].copy == 1
+
+
+def test_wrong_copy_count_refused(sent, cap):
+    r = D.decode(PortDdr(*cap), D.Policy(TEST_TRIES, ("b",), 5))
+    assert not r.ok
+
+
+def test_incremental_sector_list(sent):
+    img, _, _, _ = sent
+    base = bytearray(img)
+    base[3 * F.SECTOR + 100] ^= 0xFF
+    base[9 * F.SECTOR] ^= 0x55
+    p = E.plan(img, base=bytes(base))
+    assert sorted(s for s, _, _ in p.header.sectors) == [3, 9]
+    a, b = capture(E.frame_from_levels(E.memory_levels(p, 5)), noise=1)
+    r = D.decode(PortDdr(a, b), POL_B)
+    assert r.ok and set(r.sectors) == {3, 9}
+    assert r.image(base=bytes(base)) == img                     # sent sectors over the old image = the new image
+    assert E.plan(img, sectors=[4, 1]).header.sectors[0][0] in (1, 4)
+
+
+def test_write_order_is_boot_last():
+    img = np.random.default_rng(2).integers(0, 255, 40 * F.SECTOR, dtype=np.uint8).tobytes()
+    p = E.plan(img, sectors=[0, 1, 16, 17, 31])
+    assert [s for s, _, _ in p.header.sectors] == [31, 16, 17, 0, 1]      # banked of banks 1.. first, bank 0 common (reset vector) last
+
+
+def test_cli_roundtrip(tmp_path, sent, cap):
+    img = sent[0]
+    (tmp_path / "mem.bin").write_bytes(cap[1].tobytes())
+    sys.argv = ["x", "--dump", str(tmp_path / "mem.bin"), "--burst-tries", "3", "--ports", "b", "--out", str(tmp_path / "out.bin")]
+    assert D.main() == 0
+    out = (tmp_path / "out.bin").read_bytes()
+    assert len(out) == 12 * F.SECTOR and out[:6 * F.SECTOR] == img[:6 * F.SECTOR] and out[7 * F.SECTOR:] == img[7 * F.SECTOR:]
+
+
+def test_reads_file_ddr(sent, cap):
+    """ddr_capture_check reads-file shape: addr in 8 B units, halves swapped; unsampled bursts are timeouts."""
+    b = cap[1]
+    reads = [{"addr": 2 * k, "hex": F.swap_halves(b[k * 16:k * 16 + 16].tobytes()).hex()} for k in range(F.copy_base(2) + 3)]
+    r = D.decode(D.ReadsDdr(reads), POL_B)
+    assert r.ok                                         # copies 0..1 are in the sampled range
+
+
+# ---- C model of the firmware decode loop (tests/video_flash_dec.c) against the Python reference
+@pytest.fixture(scope="module")
+def cmodel(tmp_path_factory):
+    import shutil
+    import subprocess
+    if shutil.which("gcc") is None:
+        pytest.skip("gcc missing")
+    out = tmp_path_factory.mktemp("vf") / "vfm"
+    r = subprocess.run(["gcc", "-O1", "-Wall", "-Wextra", "-I", str(ROOT / "tests"), "-o", str(out), str(ROOT / "tests/video_flash_model.c")], capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stderr
+    return out
+
+
+def run_c(exe, mem, tmp_path, copy):
+    import subprocess
+    f = tmp_path / "mem.bin"
+    f.write_bytes(mem.tobytes())
+    r = subprocess.run([str(exe), str(f), str(copy), str(F.COPIES)], capture_output=True, text=True, timeout=120, check=False)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.splitlines()
+
+
+def test_c_model_matches_reference(cmodel, sent, cap, tmp_path):
+    """Per record and copy: same status class and byte-identical page as the Python reader; corrupted records fail the same way."""
+    _, p, _, _ = sent
+    b = cap[1].copy()
+    nh = p.header.hdr_records
+    flip(b, F.record_burst(0, nh + 3) + 12, 2)                      # payload nibble of page record 3: CRC
+    b[(F.record_burst(0, nh + 4)) * 16 + 2] = 0                      # sync/tag bytes of record 4: crc catches it first
+    lines = run_c(cmodel, b, tmp_path, 0)
+    assert lines[0] == "L 0"
+    rd = D.Reader(PortDdr(cap[0], b), POL_B)
+    code = {0: "ok", 2: "crc", 3: "sync", 4: "tag", 1: "burst timeout"}
+    recs = [ln.split() for ln in lines[1:]]
+    assert len(recs) == len(p.records)
+    for ln in recs:
+        k, st = int(ln[1]), int(ln[2])
+        sync = F.SYNC_HDR if k < nh else F.SYNC_PAGE
+        py = rd.record("b", 0, k, sync)
+        if st == 0:
+            assert not isinstance(py, str) and py[0] == int(ln[3]) and (k < nh or py[1].hex() == ln[4])
+        else:
+            assert isinstance(py, str) and py == code[st]
+    assert {int(x[1]) for x in recs if x[2] != "0"} == {nh + 3, nh + 4}
+
+
+def test_c_model_bad_ladder(cmodel, sent, cap, tmp_path):
+    b = cap[1].copy()
+    b[F.copy_base(1) * 16:F.copy_base(1) * 16 + 48] = 77
+    assert run_c(cmodel, b, tmp_path, 1) == ["L 5"]
+
+
+def test_crc_table_header_current():
+    """tests/video_flash_crctab.h = the CRC-32 table split per byte (generated text, kept honest here)."""
+    t = []
+    for i in range(256):
+        c = i
+        for _ in range(8):
+            c = (c >> 1) ^ 0xEDB88320 if c & 1 else c >> 1
+        t.append(c)
+    out = "/* generated by tests/test_video_flash.py::test_crc_table_header_current: CRC-32/ISO-HDLC table split per byte (big-endian bytes 0 = MSB). Do not edit. */\n"
+    for k in range(4):
+        out += f"static const u8 CD vf_t{k}[256] = {{\n"
+        for r in range(0, 256, 16):
+            out += "    " + ", ".join(f"0x{(t[i] >> (24 - 8 * k)) & 255:02X}" for i in range(r, r + 16)) + ",\n"
+        out += "};\n"
+    assert (ROOT / "tests/video_flash_crctab.h").read_text() == out
+
+
+def test_dw8051_cost_probe():
+    """The firmware-shaped loop builds with the firmware flags and decodes a clean record on the DW8051 core (sdcc + fw_sim core)."""
+    import shutil
+    if shutil.which("makebin") is None or not Path("/usr/local/bin/sdcc").exists():
+        pytest.skip("sdcc / makebin missing")
+    import video_flash_fw_cost as C
+    sys.argv = ["x"]
+    assert C.main() == 0
