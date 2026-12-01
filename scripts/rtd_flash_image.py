@@ -73,9 +73,12 @@ DUMPS = Path.home() / "vendors/realtek/analysis/dumps"
 
 
 def unit_log(serial: str, s: str) -> None:
-    """ISP enter/exit into the per-monitor log Dan watches (dev.py writes the rest there)."""
-    with (F.repo_root() / f"tmp/logs/unit-{serial}.log").open("a") as f:
-        f.write(f"{isostamp.now()} [rtd_flash_image] {s}\n")
+    """ISP enter/exit into the per-monitor log Dan watches (dev.py writes the rest there); a write error never stops ISP (#82)"""
+    try:
+        with (F.repo_root() / f"tmp/logs/unit-{serial}.log").open("a") as f:
+            f.write(f"{isostamp.now()} [rtd_flash_image] {s}\n")
+    except OSError as e:
+        log(f"WARN: unit log not written ({e!r}): {s}")
 
 
 def log(s):
@@ -643,7 +646,15 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
     nudge()
     for i in diff:
         state.sectors[i] = None
-    state.save(image=tag, image_size=len(img), source="write-in-progress", commit=commit)
+    state.save(image=tag, image_size=len(img), source="write-in-progress", commit=commit)   # mandatory: before the first erase
+
+    def checkpoint(**kw) -> None:
+        """saves after that: the file on disk already has every diff sector unknown, so a failed save (ENOSPC) only loses
+        verified hashes (the rerun reads them back); it never stops a run with erased sectors still to write (#82, #96)"""
+        try:
+            state.save(**kw)
+        except OSError as e:
+            log(f"WARN: flash-state manifest not saved ({e!r}); on disk the written sectors stay unknown, the rerun reads them")
     global INCOMPLETE
     INCOMPLETE = True                                 # from the first erase until the final CRC: never reset into this
     t0 = time.monotonic()
@@ -732,10 +743,10 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
                 log(f"0x{s:06x}: {dt:.1f} s > {SLOW_SECTOR_S} s: host I2C on bit-bang? nudging GMBUS")
                 nudge()
             if k % S.SAVE_EVERY == S.SAVE_EVERY - 1 or k == len(diff) - 1:
-                state.save()
+                checkpoint()
                 log(f"written+verified {k + 1}/{len(diff)} sectors ({time.monotonic() - t0:.0f}s)")
             if per_sector and guard.stop and k + 1 < len(diff) and (i in blast or i not in bmember):
-                state.save()
+                checkpoint()
                 log(f"STOP (signal) at a sector boundary: {k + 1}/{len(diff)} written, none erased-unwritten "
                     f"(manifest saved; rerun continues)")
                 if reprot is not None:
@@ -761,13 +772,13 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
         if dm:
             write_manifest(isp, img, crc_ok, nudge)      # LAST: valid word after everything else verified
     except BaseException:
-        state.save(source="write-failed")
+        checkpoint(source="write-failed")               # a save error must not replace the original one
         raise
     finally:
         guard.__exit__()
     if guard.stop:
         log("stop request deferred to the end of the run (erase-all mode: erased sectors must be written first)")
-    state.save(image=tag, image_size=len(img), source="write", commit=commit)
+    checkpoint(image=tag, image_size=len(img), source="write", commit=commit)
     INCOMPLETE = False
     log(f"burst failures redone in byte mode: {getattr(isp, 'burst_fails', 0)}; ISP recoveries {RECOVERIES}; "
         f"aux-fast pages {getattr(isp, 'aux_pages', 0)}, done-polls {getattr(isp, 'aux_polls', 0)}")

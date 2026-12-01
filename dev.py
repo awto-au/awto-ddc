@@ -131,11 +131,11 @@ def _stamp() -> str:
 
 def log(msg: str, level: str = "INFO") -> None:
     line = f"{_stamp()}  {level:<5} [dev.py] {msg}"
-    if _USE_COLOR:
-        sys.stderr.write(f"{_COLOR.get(level, '')}{line}{_RESET}\n")
-    else:
-        sys.stderr.write(line + "\n")
-    sys.stderr.flush()
+    try:
+        sys.stderr.write(f"{_COLOR.get(level, '')}{line}{_RESET}\n" if _USE_COLOR else line + "\n")
+        sys.stderr.flush()
+    except (OSError, ValueError):           # the shell that ran dev.py is gone: the log files below still fill (#96)
+        pass
     try:
         LOGS.mkdir(parents=True, exist_ok=True)
         for p in (LOG, *([_UNIT_LOG] if _UNIT_LOG else [])):
@@ -786,15 +786,24 @@ def _py(script: str, *args, env: dict | None = None, shield: bool = False) -> in
             p = subprocess.Popen(cmd, cwd=REPO, env={**full_env, "PYTHONUNBUFFERED": "1"},
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             lines = p.stdout
-        if _UNIT_LOG is None:
-            for line in lines:
-                out(line)
-        else:                               # tee the tool's output into the unit log, line by line
-            with _UNIT_LOG.open("a", encoding="utf-8") as fh:
-                for line in lines:
-                    out(line)
-                    fh.write(f"{_stamp()}  {script}: {_ANSI.sub('', line)}")
-                    fh.flush()
+        with contextlib.ExitStack() as stack:   # tee the tool's output into the unit log, line by line
+            def tee_fail(e: OSError) -> None:
+                out(f"{_stamp()}  WARN  [dev.py] unit log {_UNIT_LOG} not written ({e!r}); tee stopped, the run goes on\n")
+            fh = None
+            if _UNIT_LOG is not None:
+                try:
+                    fh = stack.enter_context(_UNIT_LOG.open("a", encoding="utf-8"))
+                except OSError as e:
+                    tee_fail(e)
+            for line in lines:              # always drained to the end: leaving early (ENOSPC on the tee) would run fast_bus's
+                out(line)                   # restore while the child is still in ISP (#96)
+                if fh is not None:
+                    try:
+                        fh.write(f"{_stamp()}  {script}: {_ANSI.sub('', line)}")
+                        fh.flush()
+                    except OSError as e:
+                        fh = None
+                        tee_fail(e)
         rc = p.wait()
     finally:
         for s, h in old.items():
@@ -974,6 +983,7 @@ def _flash_direct(extra: list[str]) -> int:
         identity = "dev.py caller: bus resolved for this unit before the flash (or by its own relay cycle)"
         log(f"flash: bus {bus} given by caller ({identity}); rtd_flash_image checks the EDID serial, silent EDID accepted")
     bus = int(bus or _bus(u))
+    _debug_link_off(bus)                    # before the DDC/CI snapshot, alert and warning screen; refuses with nothing changed
     keep = _settings_snapshot(u, bus)       # #219: stored settings by name, restored after the flash if a registry change reset them
     kind = i2cbus.bus_kind(bus, u.get("bus_kind"))
     wmode = wmode if isinstance(wmode, str) else u.get("write_mode", "burst")
@@ -1027,6 +1037,20 @@ def _flash_direct(extra: list[str]) -> int:
         _unit_settings(u, bus, rec_now["map"])
         _host_time_now(_n, own_flash=True)
     return rc
+
+
+def _debug_link_off(bus: int) -> None:
+    """#96: a debug link left on (0x35 owns the DDC) silences DDC/CI for the flash's snapshot / alert / screen / unit settings;
+    turned off before the flash, SystemExit (nothing changed) if it stays on. Silent 0x35 (default, blank flash, ISP-held): no-op."""
+    import dbg_link
+    try:
+        if not dbg_link.dbg_ok(bus):
+            return
+    except i2cbus.NoHardware:               # test run without --hw: no bus, no link
+        return
+    log(f"flash: debug link is on (0x35 answers on bus {bus}); turning it off before the flash", "WARN")
+    if not dbg_link.off(bus):
+        raise SystemExit(f"flash: debug link on bus {bus} did not turn off (tmp/logs/dbg_link.log); nothing done")
 
 
 HOST_TIME_WAIT_S = 5    # unit answers DDC/CI ~1.5 s after its reset; 5 s = the repo's monitor-wait limit; expiry: one log line
@@ -1793,6 +1817,7 @@ def cmd_recover(extra: list[str]) -> int:
     if not any_image:
         check_image_identity(u, p)
     check_gated(p, ungated)                 # refuse before the relay too
+    disk_guard.require_free("recover")      # and before the ISP reset / relay cycle (#96)
     try:
         bus = _bus(u)                       # unit still answering: identity proven by EDID, before the cycle
     except SystemExit:

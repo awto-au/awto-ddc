@@ -13,6 +13,7 @@ import json
 import os
 import random
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -137,9 +138,22 @@ class FlashState:
              "image_size": self.image_size, "time": self.time, "git_commit": self.commit,
              "source": self.source, "sectors": self.sectors}
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(d, indent=0))
-        os.replace(tmp, self.path)           # atomic: a kill never leaves a half-written manifest
+        # atomic replace + fsync of file and dir: the pre-erase "unknown" state survives a host crash too (#96); own tmp name per call
+        fd, name = tempfile.mkstemp(prefix=self.path.name + ".", suffix=".tmp", dir=self.path.parent)
+        tmp = Path(name)
+        try:
+            with os.fdopen(fd, "w") as out:
+                out.write(json.dumps(d, indent=0))
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(tmp, self.path)
+            dfd = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 @dataclass
