@@ -547,3 +547,12 @@ def test_ladder_like_and_probe_plan():
     pl = K.probe_plan()
     assert {(p, c) for p, _, c in pl} == {(p, c) for p in "ab" for c in (0, 1)}
     assert all(0 <= b < F.CAP_BURSTS for _, b, _ in pl)
+
+
+def test_parse_vf_matches_the_firmware_struct():
+    """StAwtoVf (fw/test/video_flash.c): ucGo ucSeq ucState ucWhy, then eight big-endian words; the sim script reads the same 20 bytes."""
+    import video_flash_check as K
+    b = bytes([0, 7, 2, 0]) + b"".join(v.to_bytes(2, "big") for v in (3, 48, 1, 0, 3, 0, 5, 321))
+    assert K.parse_vf(b) == {"go": 0, "seq": 7, "state": 2, "why": 0, "sectors": 3, "pages": 48, "alt": 1, "lost": 0, "sec_ok": 3, "sec_bad": 0,
+                             "retry": 5, "ms": 321}
+    assert len(b) == K.VF_BYTES

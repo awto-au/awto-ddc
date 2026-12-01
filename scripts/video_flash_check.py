@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Flash-over-video stage 2 (awto-ddc#403): show a stage-1 encoded frame on the unit, read a sample back from DDR, decode it on the host.
 
-usage: ./dev.py video-flash [--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S]   hardware: frame on screen, freeze, read, restore
+usage: ./dev.py video-flash [--unit N] fw [--image BIN] [--sectors 1,2,3|all]   stage 3: the unit's own pre-validate of the frozen frame (test cmd 0x12, writes nothing)
+       ./dev.py video-flash [--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S]   hardware: frame on screen, freeze, read, restore
        ./dev.py video-flash check [READS.json]                                                  offline: decode + compare a saved read set
 - No flash write, no firmware change: frame mode 0x0C, the host window, capture freeze (P5_27 / P45_27 bit2), MCU_DC reads (ddr_capture_check).
 - Frame = incremental sector list of IMAGE (default: the unit's flashed image), 7 copies, 16 levels, filler everywhere else.
@@ -475,14 +476,84 @@ def send(a) -> int:
     return 0 if analyse(json.loads(READS.read_text())) else 1
 
 
+VF_FIELDS = ("go", "seq", "state", "why", "sectors", "pages", "alt", "lost", "sec_ok", "sec_bad", "retry", "ms")
+VF_WHY = {0: "ok", 1: "capture not frozen", 2: "header refused", 3: "record(s) lost", 4: "sector CRC mismatch", 5: "stall", 6: "no ladder at DDR line 0 or 1079"}
+VF_BYTES = 20                            # StAwtoVf (fw/test/video_flash.c): 4 bytes, then 8 big-endian words
+VF_TC = 0x12                             # AWTO_TC_VFLASH
+VF_ST_RUN = 1
+FW_REC_S = 0.0044                        # per record on the unit: ~3.1 ms decode + sector CRC (fw_sim, design section 12) + 1.3 ms MCU_DC read (#267)
+FW_MARGIN = 1.25
+FW_FIXED_S = 3.0                         # orientation probe, header, struct polls (~60 ms each over NVIDIA I2C-over-AUX), restore
+
+
+def parse_vf(b: bytes) -> dict:
+    """g_stAwtoVf as the firmware lays it out (big endian words)."""
+    return dict(zip(VF_FIELDS, [*b[:4], *(int.from_bytes(b[o:o + 2], "big") for o in range(4, VF_BYTES, 2))], strict=True))
+
+
+def fwrun(a) -> int:
+    """Stage 3 on the unit: flash frame on screen, capture frozen, the firmware's own pre-validate (test cmd 0x12, nothing written to flash), result struct read back."""
+    import ddr_capture_check as C
+    import ddr_frame_test as T
+    import ddr_freeze_test as FT
+    import sync_log as SL
+    T.LOG = LOG
+    img_path = Path(a.image)
+    img = img_path.read_bytes()
+    sectors = None if a.sectors == "all" else [int(x, 0) for x in a.sectors.split(",")]
+    plan = E.plan(img, sectors, None, SESSION, F.COPIES)
+    E.write_frame(E.frame_from_levels(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
+    n_rec = len(plan.records) + len(plan.header.sectors)              # + one header re-read per sector
+    hold = round(PRE_READ_S + FW_REC_S * n_rec * FW_MARGIN + FW_FIXED_S, 1)
+    say(f"fw pre-validate: {len(plan.header.sectors)} sectors, {plan.header.pages} page records; hold limit {hold} s "
+        f"({PRE_READ_S} + {FW_REC_S} s x {n_rec} records x {FW_MARGIN} + {FW_FIXED_S})")
+    addr = SL.sym(Path(a.map), "g_stAwtoVf")
+    d = T.Dbg(a.unit, a.bus)
+    n_log = len(host_lines())
+    proc = t_on = None
+    res: dict = {}
+    try:
+        FT.frame_mode(d.io)
+        t_on = time.monotonic()
+        proc = C.pattern_start(FT, a.connector)
+        while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in host_lines()[n_log:]):
+            pass
+        t = time.monotonic()
+        while time.monotonic() - t < LAND_S:
+            pass
+        FT.freeze(d.io, True)
+        seq0 = parse_vf(d.block(addr, VF_BYTES))["seq"]
+        FT.pwr(d.io, FT.TESTCMD, VF_TC)
+        t_cmd = time.monotonic()
+        while time.monotonic() - t_on < hold:
+            res = parse_vf(d.block(addr, VF_BYTES))
+            if res["seq"] != seq0 and res["state"] != VF_ST_RUN:
+                break
+        res["host_s"] = round(time.monotonic() - t_cmd, 2)
+    finally:
+        if proc is not None:
+            FT.finish(d, proc, t_on)
+        else:
+            FT.freeze(d.io, False)
+            FT.cmd(d.io, FT.TC_SDK)
+        d.io.close()
+    n_sec = len(plan.header.sectors)
+    ok = (res.get("state") == 2 and res["why"] == 0 and res["sectors"] == n_sec and res["pages"] == plan.header.pages
+          and res["sec_ok"] == n_sec and res["lost"] == 0)
+    say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')}); expected {n_sec} sectors, {plan.header.pages} pages")
+    say(f"VERDICT {'FIRMWARE PRE-VALIDATE OK: every record CRC and every sector CRC matched, nothing written' if ok else 'FIRMWARE PRE-VALIDATE NOT OK'}")
+    return 0 if ok else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("send", "check", "probe"))
+    ap.add_argument("what", choices=("send", "check", "probe", "fw"))
     ap.add_argument("reads", nargs="?")
     ap.add_argument("--unit", type=int, default=3)
     ap.add_argument("--bus", type=int)
     ap.add_argument("--connector", default="DP-3")
     ap.add_argument("--image")
+    ap.add_argument("--map", help="fw: map of the running image (g_stAwtoVf)")
     ap.add_argument("--sectors", default=",".join(map(str, SECTORS_DEFAULT)))
     ap.add_argument("--flip", choices=("auto", "on", "off"), default="auto", help="memory line L holds encoded line 1079 - L: per port and per run (#405); auto = look for the ladder of copy 0")
     ap.add_argument("--cap-s", type=float, help="screen hold; default 4.5 s, or computed from the plan with --record")
@@ -493,6 +564,8 @@ def main() -> int:
     a = ap.parse_args()
     if a.what == "check":
         return 0 if analyse(json.loads(Path(a.reads or READS).read_text())) else 1
+    if a.what == "fw":
+        return fwrun(a)
     return probe(a) if a.what == "probe" else send(a)
 
 
