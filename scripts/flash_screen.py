@@ -6,8 +6,9 @@ usage: flash_screen.py show --bus N          start the screen in the running fir
   Library (rtd_flash_image.py): show(bus), tick(isp, n, info) per sector, clear(isp) before the exit reset. Every call is best effort:
   a failure is logged and never fails the flash.
   The firmware (fw/test/flash_screen.c) draws the screen; the OSD circuit keeps it while the MCU is held in ISP; this module rewrites map words
-  (char commands) over the ISP F4/F5 window (rtd_osd.Osd): the text rows only, the cells that changed, at most once per THROTTLE_S (5 s);
-  a change of the error counts and the last sector draw at once. The Pac-Man is never rewritten.
+  (char commands) over the ISP F4/F5 window (rtd_osd.Osd): the text rows only, the cells that changed, as runs of consecutive words.
+  When: first update always; then at most once per THROTTLE_S and only while the updates after the first stay within SCREEN_SHARE of
+  the time since it (#404); a change of the error counts and the last sector draw at once. The Pac-Man is never rewritten.
   Layout = scripts/gen_flash_screen.py. Text rows: 1 bank / sector / percent, 2 interface (env AWTO_FLASH_IFACE, set by dev.py), 3 errors.
   Display Rotate 180 (marker file): logical cell c is written at cells - 1 - c; the firmware already turned the glyphs.
 Log: ./tmp/logs/flash_screen.log
@@ -37,6 +38,15 @@ VCP_PAGED_ID, VCP_PAGED_VAL = 0xE0, 0xE1
 ROW_DISP_ROTATE = 32            # registry row id of disp_rotate
 DRAW_WAIT_S = 0.6               # firmware draws in one main-loop pass: ~330 cells + 90 glyphs of data port writes (~0.1 s) after the DDC write; 6 x
 THROTTLE_S = 5.0                # text rows redraw at most once per 5 s on every bus (Dan 2026-11-20); errors and the last sector draw at once
+SCREEN_SHARE = 0.05             # proposal #404 (Dan's value): updates after the first cost <= 5 % of the time since it; slow buses update less often
+# ISP messages per update (rtd_osd.Osd, each register = F4 index + F5 value): page select + write option, per run address MSB + LSB + data index,
+# per cell B0 B1 B2. tests/test_flash_screen.py counts them on the port model
+SETUP_MSGS = 4
+RUN_MSGS = 5
+CELL_MSGS = 3
+RUN_BRIDGE = RUN_MSGS // CELL_MSGS  # unchanged cells rewritten to join two runs: cheaper than a new run up to this gap
+GLYPH_BLANK = 0                 # the firmware draws the text rows blank (FsCellId), so the first update writes the text only
+UNKNOWN = -1                    # map word state after a failed write: rewritten next time
 ENV_IFACE = "AWTO_FLASH_IFACE"
 ENV_OFF = "AWTO_FLASH_SCREEN_OFF"   # =1: never show (a flash from an image whose screen layout differs from this script)
 # Values mirrored from fw/test/flash_screen.c (tests/test_flash_screen.py checks them)
@@ -46,10 +56,8 @@ BG, YELLOW, WHITE = 1, 2, 3
 CHAR_WORD = L.ROWS + 1          # first char command word (row commands 0..ROWS-1, end word ROWS)
 CELLS = L.COLS * L.ROWS
 
-_prev: dict[int, int] = {}      # logical cell -> glyph id last written (this process)
-_next_at = 0.0                  # monotonic time of the next allowed redraw
-_errs: tuple = ()               # (bad, recov) at the last redraw
-_rot = 0
+COLOR = (WHITE << FG_SHIFT) | BG
+_paint = None                   # Painter of this flash session (first tick creates it, clear() drops it)
 
 
 def _marker() -> Path:
@@ -130,36 +138,154 @@ def _cells(info: dict) -> dict[int, int]:
     return out
 
 
-def _put(o, cell: int, gid: int) -> None:
-    phys = CELLS - 1 - cell if _rot else cell
-    o.write_word(CHAR_WORD + phys, CHAR_B0, gid, (WHITE << FG_SHIFT) | BG)
+class Painter:
+    """Text-row writer of one flash session: what the OSD map holds, runs of changed cells, and the time budget (#404)."""
+
+    def __init__(self, rot: int = 0, clock=time.monotonic, share: float = SCREEN_SHARE, log=say):
+        self.rot, self.clock, self.share, self.log = rot, clock, share, log
+        self.held: dict[int, int] = {}      # physical cell -> glyph id the map holds (absent = blank, as the firmware drew it)
+        self.errs: tuple = ()               # (bad, recov) at the last update
+        self.first_end = None               # clock at the end of the first update
+        self.last_end = 0.0
+        self.first_s = 0.0                  # cost of the first update (the whole text)
+        self.spent = 0.0                    # cost of the updates after the first
+        self.msg_s = 0.0                    # seconds per ISP message, measured by the last update
+        self.updates = self.msgs = 0
+
+    def plan(self, info: dict) -> tuple[list[tuple[int, list[int]]], int]:
+        """Runs (first physical cell, glyph ids) covering the changed cells, and their ISP message count."""
+        want = {(CELLS - 1 - c if self.rot else c): g for c, g in _cells(info).items()}
+        runs: list[tuple[int, list[int]]] = []
+        for p in sorted(p for p, g in want.items() if self.held.get(p, GLYPH_BLANK) != g):
+            if runs:
+                start, ids = runs[-1]
+                gap = range(start + len(ids), p)
+                if len(gap) <= RUN_BRIDGE and all(q in want for q in gap):
+                    ids.extend(want[q] for q in gap)
+                    ids.append(want[p])
+                    continue
+            runs.append((p, [want[p]]))
+        msgs = SETUP_MSGS + sum(RUN_MSGS + CELL_MSGS * len(ids) for _, ids in runs) if runs else 0
+        return runs, msgs
+
+    def write(self, o, runs) -> None:
+        import rtd_osd as O
+        o.set_opt(O.SRAM_FONT)
+        for start, ids in runs:
+            cells = range(start, start + len(ids))
+            for p in cells:
+                self.held[p] = UNKNOWN                     # a failure part-way leaves these unknown: rewritten next time
+            o.write_words(CHAR_WORD + start, [(CHAR_B0, g, COLOR) for g in ids])
+            self.held.update(zip(cells, ids))
+
+    def due(self, info: dict, now: float, msgs: int) -> bool:
+        """First update, last sector, changed error counts: always. Else THROTTLE_S since the last one and the updates after the
+        first within SCREEN_SHARE of the time since it, this one included (its cost = messages x the measured message time)."""
+        if self.first_end is None or info["sec"] >= info["nsec"] or (info["bad"], info["recov"]) != self.errs:
+            return True
+        return now - self.last_end >= THROTTLE_S and self.spent + msgs * self.msg_s <= self.share * (now - self.first_end)
+
+    def tick(self, o, info: dict) -> bool:
+        """One sector's chance to update; True = written."""
+        now = self.clock()
+        if self.first_end is not None and now - self.last_end < THROTTLE_S and info["sec"] < info["nsec"] \
+                and (info["bad"], info["recov"]) == self.errs:
+            return False                                    # cheap exit before planning: most sectors end here
+        runs, msgs = self.plan(info)
+        if not runs or not self.due(info, now, msgs):
+            return False
+        self.write(o, runs)
+        end = self.clock()
+        cost = end - now
+        self.msg_s = cost / msgs
+        if self.first_end is None:
+            self.first_end, self.first_s = end, cost
+        else:
+            self.spent += cost
+        self.last_end, self.errs = end, (info["bad"], info["recov"])
+        self.updates += 1
+        self.msgs += msgs
+        share = self.spent / (end - self.first_end) if end > self.first_end else 0.0
+        self.log(f"update {self.updates} at sector {info['sec']}/{info['nsec']}: {sum(len(i) for _, i in runs)} cells in {len(runs)} runs, "
+                 f"{msgs} msgs, {cost:.2f} s; first {self.first_s:.1f} s + later {self.spent:.1f} s = {share * 100:.1f} % of the time since the first")
+        return True
+
+    def summary(self) -> str:
+        return f"{self.updates} updates, {self.msgs} msgs, first {self.first_s:.1f} s + later {self.spent:.1f} s = {self.first_s + self.spent:.1f} s"
 
 
-def due(info: dict, now: float) -> bool:
-    """Redraw when the THROTTLE_S deadline passed, the error counts changed, or this is the last sector (100 %)."""
-    return now >= _next_at or (info["bad"], info["recov"]) != _errs or info["sec"] >= info["nsec"]
+class SimClock:
+    """Fake monotonic clock: the port model and the simulated flash work advance it."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class PortModel:
+    """Fake ISP that decodes the F4 / F5 OSD port writes as the scaler does (docs/osd/glyph-load.md: word address MSB / LSB, data port,
+    address auto-increment per 3-byte word) and charges msg_s per message on the clock. Words land in `words`."""
+
+    def __init__(self, clock: SimClock | None = None, msg_s: float = 0.0):
+        import rtd_osd as O
+        self.O, self.clock, self.msg_s = O, clock, msg_s
+        self.words: dict[int, tuple] = {}
+        self.msgs, self.idx, self.page, self.addr, self.buf = 0, 0, None, 0, []
+
+    def write(self, reg: int, val: int) -> None:
+        O = self.O
+        self.msgs += 1
+        if self.clock is not None:
+            self.clock.now += self.msg_s
+        if reg == 0xF4:
+            self.idx = val
+            return
+        if self.idx == O.PAGE_SEL:
+            self.page = val
+        elif self.page != 0:
+            return
+        elif self.idx == O.OSD_ADR_MSB:
+            self.addr, self.buf = (self.addr & 0xFF) | (val & 0x7F) << 8, []
+        elif self.idx == O.OSD_ADR_LSB:
+            self.addr, self.buf = (self.addr & 0x7F00) | val, []
+        elif self.idx == O.OSD_DATA:
+            self.buf.append(val)
+            if len(self.buf) == CELL_MSGS:                 # one data byte per message: B0 B1 B2 = one word
+                self.words[self.addr], self.addr, self.buf = tuple(self.buf), self.addr + 1, []
+
+    def read(self, reg: int) -> int:
+        return 0
+
+
+def simulate(nsec: int, work_s: float, msg_s: float, info_at, share: float = SCREEN_SHARE) -> Painter:
+    """A flash of nsec sectors, work_s seconds of flash work spread evenly, msg_s per ISP message: the real tick path on the port model.
+    info_at(k, t) = the progress dict after sector k (0-based) at t s. Returns the painter (first_s, spent, updates, msgs)."""
+    clk = SimClock()
+    port = PortModel(clk, msg_s)
+    p = Painter(0, clk, share, log=lambda _s: None)
+    o = _osd(port)
+    for k in range(nsec):
+        clk.now += work_s / nsec
+        p.tick(o, info_at(k, clk.now))
+    return p
+
+
+def shown() -> bool:
+    """The screen is up for this bus (show() succeeded): the flasher counts its cost in the projection."""
+    return os.environ.get(ENV_OFF) != "1" and _marker().exists()
 
 
 def tick(isp, n: int, info: dict) -> None:
-    """Update the text rows for sector n (changed cells only), at most once per THROTTLE_S; errors and the last sector at once."""
-    global _rot, _next_at, _errs
+    """Update the text rows for sector n: the changed cells, when the time budget allows (Painter.due)."""
+    global _paint
     if not _marker().exists():
         return
-    now = time.monotonic()
-    if _prev and not due(info, now):
-        return
     try:
-        import rtd_osd as O
-        if not _prev:
-            _rot = json.loads(_marker().read_text()).get("rot", 0)
-        o = _osd(isp)
-        o.set_opt(O.SRAM_FONT)
-        for cell, gid in _cells(info).items():
-            if _prev.get(cell) != gid:
-                _put(o, cell, gid)
-                _prev[cell] = gid
-        _errs = (info["bad"], info["recov"])
-        _next_at = now + THROTTLE_S
+        if _paint is None:
+            _paint = Painter(json.loads(_marker().read_text()).get("rot", 0))
+        _paint.tick(_osd(isp), info)
     except Exception as e:                                  # noqa: BLE001 - best effort: never fail a flash for the picture
         import traceback
         say(f"tick {n}: {e!r}: " + " <- ".join(f"{f.name}:{f.lineno}" for f in reversed(traceback.extract_tb(e.__traceback__)[-5:])))
@@ -167,12 +293,13 @@ def tick(isp, n: int, info: dict) -> None:
 
 def clear(isp) -> None:
     """OSD circuit off before the exit reset: the new firmware starts with an empty OSD."""
-    global _next_at, _errs
+    global _paint
     if not _marker().exists():
         return
     _marker().unlink(missing_ok=True)
-    _prev.clear()
-    _next_at, _errs = 0.0, ()
+    if _paint is not None:
+        say(f"screen: {_paint.summary()}")
+    _paint = None
     try:
         _osd(isp).osd_enable(False)
         say("clear: OSD off")

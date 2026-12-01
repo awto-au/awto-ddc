@@ -106,11 +106,16 @@ class Osd:
 
     def write_word(self, a: int, b0: int, b1: int, b2: int) -> None:
         """Write Byte0..2 of OSD word `a` (bytesel/sram_sel must be set already)."""
+        self.write_words(a, [(b0, b1, b2)])
+
+    def write_words(self, a: int, words) -> None:
+        """Consecutive OSD words from `a`: one address set, then the data stream (address auto-increments per word [hw], docs/osd/glyph-load.md)."""
         self.set_addr(a)
         self.select_page(0)
         self.isp.write(0xF4, OSD_DATA)
-        for b in (b0, b1, b2):
-            self.isp.write(0xF5, b)
+        for w in words:
+            for b in w:
+                self.isp.write(0xF5, b)
 
     def read_word(self, a: int, byte: int) -> int:
         """Read one byte plane (0..2): bytesel selects the plane; data port read."""

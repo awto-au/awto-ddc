@@ -18,7 +18,11 @@ Status 2026-11-18. Seen on unit 3 (Dan: "looked great").
 ## How it works
 
 - Firmware: `fw/test/flash_screen.c` draws the screen (window 0 red, 30 x 11 tiles scaled 64 / 6 = 10.67, 1-bit glyphs); `fw/test/saver.c` serves VCP 0xEB in the main loop; sound: tone player in `fw/audio/audio.c`, track `alert` (316327d4).
-- The OSD circuit keeps drawing while the MCU is held in ISP. The flasher (`scripts/rtd_flash_image.py`) calls `flash_screen.tick(isp, k, info)` per sector: it rewrites only changed char commands over the ISP F4 / F5 window (`rtd_osd.Osd`): text rows only, at most once per `THROTTLE_S` = 5 s (monotonic deadline, all buses); a change of the burst-failure / recovery counts and the last sector draw at once.
+- The OSD circuit keeps drawing while the MCU is held in ISP. The flasher (`scripts/rtd_flash_image.py`) calls `flash_screen.tick(isp, k, info)` per sector: it rewrites only changed char commands over the ISP F4 / F5 window (`rtd_osd.Osd`), text rows only (#404):
+  - what: the changed cells as runs of consecutive map words (one address set per run, auto-increment); 1-cell gaps bridged (3 messages < a new run's 5); the first update writes only the text (the firmware drew the rows blank).
+  - when: first update always; then at most once per `THROTTLE_S` = 5 s and only while the updates after the first stay within `SCREEN_SHARE` = 5 % (proposal, Dan's value) of the time since it, the next update's cost = its messages x the message time the last update measured. Fast buses stay at 5 s; slow ones update less often.
+  - a change of the burst-failure / recovery counts and the last sector draw at once.
+  - the pre-erase projection (`rtd_flash_image.project_s`) adds the screen: `flash_screen.simulate` runs the same budget on a port model at the measured write time.
 - Layout source `scripts/gen_flash_screen.py` (-> `fw/test/flash_screen_data.inc`); host `scripts/flash_screen.py`; `tests/test_flash_screen.py` keeps them equal.
 - Rotate 180: the firmware turns map and glyphs, the host writes the mirrored cell (`docs/osd/rotation.md`); the marker file `tmp/flash_screen.<bus>.shown` (per bus: flashes of several units run in parallel) carries the rotate flag from `show` to the flasher process.
 - Picture of old vs new, upright and Rotate 180, in the sim: `python scripts/flash_screen_pic.py OLD.bin NEW.bin` (`tmp/flash_screen_pic.png`). Rotate 180: text and Pac-Man turned, mouth to the left, as the panel is mounted.
@@ -47,6 +51,21 @@ Status 2026-11-18. Seen on unit 3 (Dan: "looked great").
 - DP AUX: a second `new` run did not show the screen (firmware not yet answering VCP 0xEB after the previous flash), so it is not counted; its 60.1 s equals the off runs.
 - The bucket under-reports on DP AUX: old was +7.8 s over off with 1.9 s in the bucket (OSD writes slow the ISP traffic around them as well).
 - Rotate 180 (unit 3): disp_rotate stayed 180 after every flash.
+
+### Time budget (#404, model 2026-12-02, no hardware run)
+
+- Measured: 2026-12-02 full flash of unit 3 over NVIDIA I2C-over-AUX (240 sectors, flash-speed 8e0703fb, 21 ms per ISP message, before the #408 pause): 540.2 s total, screen bucket 169.5 s (31 %); first update ~25 s (sector 1: 28.1 s), ~100 updates at ~1.44 s.
+- Model: `tests/test_flash_screen.py::test_estimate_nvidia_full_flash` (`-s` prints it): 370.7 s of flash work (540.2 - 169.5) spread over 240 sectors, port model charging a fixed time per message. Old per-update cost in the model 1.45 s = measured.
+
+| per message | old (per cell, 5 s) | new 5 % | new 10 % | new, 5 s only |
+|---|---|---|---|---|
+| 21 ms (2026-12-02) | 169.5 measured | 27.6 s (first 7.7, 15 updates) | 48.9 s (35) | 75.1 s (61) |
+| 41 ms (+ #408 pause) | ~330 (169.5 x 41 / 21) | 36.2 s (first 15.1, 8 updates) | 57.3 s (16) | 148.5 s (61) |
+
+- Messages: first update 368 (was 1204: every text cell, 8 messages each); later ~56 per update at the 5 s period (was ~71), ~75 at 5 % (more digits change between updates); a lone changed digit stays 8 messages (5 run + 3 cell).
+- Next lever, not done (hardware unverified): B1-only writes (`bytesel`, docs/osd/path-cost.md row 5) = 1 message per cell instead of 3.
+- Sim picture (`flash_screen_pic.py`): Rotate 180 half not turned by the firmware in the sim, on main as well (#409).
+- Intel ~2 ms per message: same update sectors as the 5 s period alone (test).
 
 ## 1 MHz ISP
 

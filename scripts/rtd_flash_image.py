@@ -109,6 +109,7 @@ class RunState:
     image: int = 0                                  # sectors in the image
     blocks: int = 0                                 # 64 KiB block erases planned (#393)
     erased: int = 0                                 # erase operations (retries and redone sectors count again)
+    screen_s: float = 0.0                           # projected warning screen time (flash_screen.simulate), 0 when not shown
 
     @property
     def mixed(self) -> bool:
@@ -465,6 +466,13 @@ def _phase(i: int) -> str:
     return ("BOOT" if i < per else "COMMON") if common else ("BANK0" if i < per else "BANKED")
 
 
+def _screen_info(diff: list[int], k: int, t: float, bad: int = 0, recov: int = 0) -> dict:
+    """Warning screen progress after sector diff[k] at t s (flash_screen.rows_text); also the projection's simulated run."""
+    s = diff[k] * SECTOR
+    return {"phase": _phase(diff[k]), "bank": s // BANK, "nbank": FLASH // BANK - 1, "addr": s, "sec": k + 1, "nsec": len(diff),
+            "pct": (k + 1) * 100 // len(diff), "bad": bad, "recov": recov, "t": t, "skip": RUN.skipped, "nimg": RUN.image}
+
+
 def boot_last(diff: list[int]) -> list[int]:
     """Order for a stop mid-run: banked sectors of banks 1.. first, then bank 0's banked part (DDR/startup init,
     the image bank layout, region 0), then common of banks 1.., bank 0's common (reset vector 0x0000) very last.
@@ -521,15 +529,20 @@ def dry_page(isp, addr: int, crc_ok: bool) -> float:
 
 
 def project_s(isp, img: bytes, diff: list[int], crc_ok: bool) -> float:
-    """Projected seconds to write `diff`: per non-blank page the timed dry page, per sector the fixed messages + tSE."""
+    """Projected seconds to write `diff`: per non-blank page the timed dry page, per sector the fixed messages + tSE,
+    plus the warning screen (its time budget run on the port model at the measured write time, #404)."""
     tp = dry_page(isp, max(diff) * SECTOR + SECTOR - PAGE, crc_ok)
     tw, tr = _msg_cost(isp)
     pages = sum(img[i * SECTOR + o:i * SECTOR + o + PAGE] != b"\xff" * PAGE for i in diff for o in range(0, SECTOR, PAGE))
     mw, mr = SECTOR_MSGS_AUX if getattr(isp, "aux_fast", False) else SECTOR_MSGS
     fixed = mw * tw + mr * tr + ERASE_S
-    total = pages * tp + len(diff) * fixed
+    work = pages * tp + len(diff) * fixed
+    scr = FSCR.simulate(len(diff), work, tw, lambda k, t: _screen_info(diff, k, t)) if FSCR.shown() else None
+    RUN.screen_s = scr.first_s + scr.spent if scr else 0.0
+    total = work + RUN.screen_s
     log(f"projection ({getattr(isp, 'write_mode', '?')}): dry page {tp * 1e3:.1f} ms, write {tw * 1e3:.2f} ms, "
-        f"read {tr * 1e3:.2f} ms -> {pages} pages + {len(diff)} sectors = {total / 60:.1f} min")
+        f"read {tr * 1e3:.2f} ms -> {pages} pages + {len(diff)} sectors = {work / 60:.1f} min"
+        + (f" + screen {RUN.screen_s:.0f} s ({scr.summary()})" if scr else " (no screen)") + f" = {total / 60:.1f} min")
     return total
 
 
@@ -734,10 +747,7 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
             state.sectors[i] = hashes[i]
             RUN.written = k + 1
             with phase("screen"):                       # #232: progress text on the warning screen, best effort
-                FSCR.tick(isp, k, {"phase": _phase(i), "bank": s // BANK, "nbank": FLASH // BANK - 1, "addr": s, "sec": k + 1,
-                                   "nsec": len(diff), "pct": (k + 1) * 100 // len(diff), "bad": getattr(isp, "burst_fails", 0),
-                                   "recov": sum(RECOVERIES.values()), "t": time.monotonic() - t0, "skip": RUN.skipped,
-                                   "nimg": RUN.image})
+                FSCR.tick(isp, k, _screen_info(diff, k, time.monotonic() - t0, getattr(isp, "burst_fails", 0), sum(RECOVERIES.values())))
             dt = time.monotonic() - ts
             if dt > SLOW_SECTOR_S:
                 log(f"0x{s:06x}: {dt:.1f} s > {SLOW_SECTOR_S} s: host I2C on bit-bang? nudging GMBUS")
@@ -754,7 +764,8 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
                 return 9
             if k + 1 == PROJECT_AFTER and len(diff) > PROJECT_AFTER:
                 # no time stop once writing: a stop here leaves a mixed image (#177); the budget ran before the first erase
-                act = (time.monotonic() - t0) / PROJECT_AFTER * len(diff) / 60
+                # screen time out of the rate (its first update is the whole text), its projected total added back
+                act = ((time.monotonic() - t0 - PH.get("screen", 0.0)) / PROJECT_AFTER * len(diff) + RUN.screen_s) / 60
                 over = max_min and act > max_min
                 log(f"{'WARN: ' if over else ''}after {PROJECT_AFTER} sectors: {act:.1f} min projected for {len(diff)}"
                     + (f" (budget {max_min:g} min); continuing, a stop would leave a mixed image" if over else ""))

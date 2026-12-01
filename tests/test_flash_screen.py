@@ -1,4 +1,5 @@
 """scripts/flash_screen.py and scripts/gen_flash_screen.py mirror constants of fw/test/flash_screen.c (#232): they must agree."""
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -51,22 +52,26 @@ def test_text_rows_fit():
 
 
 INFO = {"phase": "BANKED", "bank": 0, "nbank": 15, "addr": 0, "sec": 1, "nsec": 10, "pct": 10, "bad": 0, "recov": 0, "t": 1.0}
+SECTOR, BANK = 0x1000, 0x10000                              # rtd_flash_image geometry: 4 KiB sector, 64 KiB code bank
+IFACE = "DP-AUX 100 KHZ BURST"
+NVIDIA_MSG_S = 0.041                                        # #404: 21 ms per ISP message + the 20 ms per-message pause (#406 / #408)
+INTEL_MSG_S = 0.002                                         # Intel GMBUS, per the #404 brief
+FULL_NSEC = 240                                             # 2026-12-02 full flash of unit 3 (#404)
+NVIDIA_WORK_S = 540.2 - 169.5                               # its total minus its screen bucket
+INTEL_WORK_S = 23.7                                         # Intel 1 MHz full flash with the screen off (docs/flash-screen.md)
 
 
-@pytest.fixture
-def rig(monkeypatch, tmp_path):
-    clock = [100.0]
-    monkeypatch.setattr(FS.time, "monotonic", lambda: clock[0])
-    marker = tmp_path / "shown"
-    marker.write_text('{"rot": 0}')
-    monkeypatch.setattr(FS, "_marker", lambda: marker)
-    monkeypatch.setattr(FS, "_prev", {})
-    monkeypatch.setattr(FS, "_next_at", 0.0)
-    monkeypatch.setattr(FS, "_errs", ())
-    puts = []
-    monkeypatch.setattr(FS, "_put", lambda o, cell, gid: puts.append((cell, gid)))
-    monkeypatch.setattr(FS, "_osd", lambda isp: type("O", (), {"set_opt": lambda self, x: None})())
-    return clock, puts
+def info_at(nsec):
+    def f(k, t):
+        s = k * SECTOR
+        return {"phase": "BANKED", "bank": s // BANK, "nbank": 15, "addr": s, "sec": k + 1, "nsec": nsec, "pct": (k + 1) * 100 // nsec,
+                "bad": 0, "recov": 0, "t": t, "skip": 0, "nimg": nsec, "iface": IFACE}
+    return f
+
+
+def cell_of(word: int, rot: int) -> int:
+    p = word - FS.CHAR_WORD
+    return FS.CELLS - 1 - p if rot else p
 
 
 def test_pacman_static_and_smaller():
@@ -74,43 +79,145 @@ def test_pacman_static_and_smaller():
     assert L.GLYPHS == L.PM_OPEN + L.PM_COLS * L.PM_ROWS               # one frame, no closed-mouth tiles
 
 
-def test_host_never_writes_pacman_cells(rig):
-    clock, puts = rig
+def test_blank_glyph_is_the_firmware_fill():
+    assert L.FONT_CHARS[FS.GLYPH_BLANK] == " "
+    assert re.search(r"AWTO_FS_ROW_TITLE\)\s*\?.*:\s*0;", (ROOT / "fw/test/flash_screen.c").read_text())   # FsCellId: text rows = glyph 0
+
+
+@pytest.mark.parametrize("rot", [0, 1])
+def test_port_model_holds_the_text_after_updates(rot):
+    """Runs of words land where per-cell writes did: the map equals the text rows (blank where no text), never a Pac-Man cell."""
+    clk = FS.SimClock()
+    port = FS.PortModel(clk, NVIDIA_MSG_S)
+    p = FS.Painter(rot, clk, log=lambda _s: None)
+    o = FS._osd(port)
+    f = info_at(30)
     pm = {(L.PM_ROW0 + r) * L.COLS + L.PM_COL0 + c for r in range(L.PM_ROWS) for c in range(L.PM_COLS)}
-    for k in range(5):
-        FS.tick(None, k, {**INFO, "sec": k + 1, "pct": k})
-        clock[0] += 1.1
-    assert puts and not pm & {c for c, _ in puts} and all(g < L.PM_OPEN for _, g in puts)
+    for k in range(30):
+        clk.now += 3.0
+        info = f(k, clk.now)
+        if p.tick(o, info):
+            cells = FS._cells(info)
+            for word, (b0, g, col) in port.words.items():
+                c = cell_of(word, rot)
+                assert c not in pm and (b0, col) == (FS.CHAR_B0, FS.COLOR) and g == cells[c], (k, c)
+            assert {c for c, g in cells.items() if g != FS.GLYPH_BLANK} <= {cell_of(w, rot) for w in port.words}
 
 
-def test_text_throttled_to_THROTTLE_S(rig):
-    clock, puts = rig
-    FS.tick(None, 0, INFO)
-    first = len(puts)
-    assert first > 0
-    for k in range(1, 6):                                   # sectors 0.1 s apart (first draw at t = 0): nothing drawn
-        clock[0] += 0.1
-        FS.tick(None, k, {**INFO, "sec": k + 1, "pct": 20, "t": 2.0})
-    assert len(puts) == first
+def test_message_count_matches_the_port():
+    clk = FS.SimClock()
+    port = FS.PortModel(clk, 0.0)
+    p = FS.Painter(1, clk, log=lambda _s: None)
+    f = info_at(40)
+    for k in range(40):
+        clk.now += FS.THROTTLE_S
+        before = port.msgs
+        runs, msgs = p.plan(f(k, clk.now))
+        assert p.tick(FS._osd(port), f(k, clk.now)) == bool(runs)
+        assert port.msgs - before == msgs
+
+
+def test_runs_bridge_one_cell_gaps():
+    p = FS.Painter(0, log=lambda _s: None)
+    runs, _ = p.plan({**INFO, "iface": IFACE})
+    p.held.update({s + i: g for s, ids in runs for i, g in enumerate(ids)})
+    runs, msgs = p.plan({**INFO, "sec": 2, "addr": 0x1000, "pct": 20, "iface": IFACE})   # ADDR 00000 -> 01000, SEC 1 -> 2, 10% -> 20%
+    gaps = [b - (a + len(ia)) for (a, ia), (b, _) in itertools.pairwise(runs)]
+    assert all(g > FS.RUN_BRIDGE for g in gaps)
+    assert msgs == FS.SETUP_MSGS + sum(FS.RUN_MSGS + FS.CELL_MSGS * len(ids) for _, ids in runs)
+
+
+def _times(nsec, work_s, msg_s, share=FS.SCREEN_SHARE):
+    """simulate with the update times recorded: (painter, [(sec, clock) of each update])."""
+    secs = []
+    clk = FS.SimClock()
+    port = FS.PortModel(clk, msg_s)
+    p = FS.Painter(0, clk, share, log=lambda _s: None)
+    f = info_at(nsec)
+    for k in range(nsec):
+        clk.now += work_s / nsec
+        if p.tick(FS._osd(port), f(k, clk.now)):
+            secs.append((k + 1, clk.now))
+    return p, secs
+
+
+def test_slow_bus_within_budget_first_and_last_drawn():
+    p, ups = _times(FULL_NSEC - 1, NVIDIA_WORK_S, NVIDIA_MSG_S)         # all but the forced last update: within the budget
+    assert ups[0][0] == 1 and len(ups) > 2
+    assert p.spent <= FS.SCREEN_SHARE * (ups[-1][1] - p.first_end)
+    _, period_only = _times(FULL_NSEC, NVIDIA_WORK_S, NVIDIA_MSG_S, share=float("inf"))
+    assert len(ups) < len(period_only) / 4                              # budget-limited, not period-limited
+    p, ups = _times(FULL_NSEC, NVIDIA_WORK_S, NVIDIA_MSG_S)
+    assert ups[0][0] == 1 and ups[-1][0] == FULL_NSEC                  # first and last update always
+
+
+def test_fast_bus_unchanged_every_THROTTLE_S():
     assert FS.THROTTLE_S == 5.0
-    clock[0] += FS.THROTTLE_S                               # deadline reached
-    FS.tick(None, 6, {**INFO, "sec": 7, "pct": 70})
-    assert len(puts) > first
+    _, ups = _times(224, INTEL_WORK_S, INTEL_MSG_S)
+    _, period_only = _times(224, INTEL_WORK_S, INTEL_MSG_S, share=float("inf"))   # no budget = the THROTTLE_S period alone
+    assert [s for s, _ in ups] == [s for s, _ in period_only]
+    assert ups[0][0] == 1 and ups[-1][0] == 224 and len(ups) >= INTEL_WORK_S // FS.THROTTLE_S
 
 
-def test_errors_draw_immediately(rig):
-    clock, puts = rig
-    FS.tick(None, 0, INFO)
-    n = len(puts)
-    clock[0] += 0.1
-    FS.tick(None, 1, {**INFO, "sec": 2, "bad": 1})
-    assert len(puts) > n
+def test_errors_and_last_sector_draw_at_once():
+    clk = FS.SimClock()
+    port = FS.PortModel(clk, NVIDIA_MSG_S)
+    p = FS.Painter(0, clk, log=lambda _s: None)
+    o = FS._osd(port)
+    f = info_at(10)
+    assert p.tick(o, f(0, 1.0))
+    clk.now += 0.1
+    assert not p.tick(o, f(1, 1.1))
+    assert p.tick(o, {**f(2, 1.2), "bad": 1})
+    clk.now += 0.1
+    assert p.tick(o, f(9, 1.3) | {"bad": 1})
 
 
-def test_last_sector_draws_immediately(rig):
-    clock, puts = rig
-    FS.tick(None, 0, INFO)
-    n = len(puts)
-    clock[0] += 0.1
-    FS.tick(None, 9, {**INFO, "sec": 10, "pct": 100})
-    assert len(puts) > n
+def test_tick_best_effort_and_clear(monkeypatch, tmp_path):
+    marker = tmp_path / "shown"
+    marker.write_text('{"rot": 1}')
+    monkeypatch.setattr(FS, "_marker", lambda: marker)
+    monkeypatch.setattr(FS, "_paint", None)
+    monkeypatch.setattr(FS, "say", lambda _s: None)
+    port = FS.PortModel()
+    FS.tick(port, 0, {**INFO, "iface": IFACE})
+    assert FS._paint is not None and FS._paint.rot == 1 and port.words
+    FS.tick(None, 1, {**INFO, "sec": 10, "pct": 100})                   # a broken bus: logged, no raise
+    FS.clear(port)
+    assert FS._paint is None and not marker.exists()
+
+
+@pytest.mark.parametrize("shown", [False, True])
+def test_projection_adds_the_screen_budget(monkeypatch, shown):
+    import rtd_flash_image as I
+    monkeypatch.setattr(I, "dry_page", lambda *a: 0.1)
+    monkeypatch.setattr(I, "_msg_cost", lambda isp: (NVIDIA_MSG_S, 2 * NVIDIA_MSG_S))
+    monkeypatch.setattr(I.FSCR, "shown", lambda: shown)
+    monkeypatch.setattr(I, "log", lambda _s: None)
+    monkeypatch.setattr(I.RUN, "screen_s", -1.0)                       # restored after the test (RUN is the flasher's global)
+    img =b"\x00" * (FULL_NSEC * SECTOR)
+    total = I.project_s(None, img, list(range(FULL_NSEC)), True)
+    if not shown:
+        assert I.RUN.screen_s == 0.0
+        return
+    work = total - I.RUN.screen_s
+    p = FS.simulate(FULL_NSEC, work, NVIDIA_MSG_S, lambda k, t: I._screen_info(list(range(FULL_NSEC)), k, t))
+    assert I.RUN.screen_s == pytest.approx(p.first_s + p.spent) and I.RUN.screen_s > 0
+    assert p.spent <= FS.SCREEN_SHARE * work * 1.1                       # the budget, + the forced last update
+
+
+def test_estimate_nvidia_full_flash(monkeypatch):
+    """Model numbers for the 2026-12-02 NVIDIA full flash (docs/flash-screen.md): printed for the doc (-s), bounded here.
+    'old' = the per-cell writes before #404 (8 messages a cell, every text cell on the first update, period only)."""
+    with monkeypatch.context() as m:
+        m.setattr(FS, "RUN_BRIDGE", -1)
+        m.setattr(FS, "GLYPH_BLANK", UNSEEN := -2)
+        assert UNSEEN not in L.ids("")
+        for msg_s in (0.021, NVIDIA_MSG_S):
+            print(f"old, msg {msg_s * 1e3:.0f} ms: {FS.simulate(FULL_NSEC, NVIDIA_WORK_S, msg_s, info_at(FULL_NSEC), float('inf')).summary()}")
+    for msg_s in (0.021, NVIDIA_MSG_S):
+        for share in (FS.SCREEN_SHARE, 0.10, float("inf")):
+            p = FS.simulate(FULL_NSEC, NVIDIA_WORK_S, msg_s, info_at(FULL_NSEC), share)
+            print(f"msg {msg_s * 1e3:.0f} ms share {share}: {p.summary()}")
+        p = FS.simulate(FULL_NSEC, NVIDIA_WORK_S, msg_s, info_at(FULL_NSEC))
+        assert p.first_s + p.spent < 169.5 / 3

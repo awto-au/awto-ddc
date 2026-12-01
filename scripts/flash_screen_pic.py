@@ -2,8 +2,8 @@
 """Flash warning screen picture, two images side by side (upright and Rotate 180), rendered in the firmware sim (#232).
 
 usage: flash_screen_pic.py OLD.bin NEW.bin [--out PNG]
-  Per image: boot, Rotate 0 / 180 (settings row 32), VCP 0xEB = 5 (firmware draws), then the host's text rows are put into the OSD map with
-  flash_screen._put (as tick() writes them over ISP, same Rotate 180 mirroring). Left = OLD, right = NEW; upright row above, Rotate 180 below.
+  Per image: boot, Rotate 0 / 180 (settings row 32), VCP 0xEB = 5 (firmware draws), then the host's first text update (flash_screen.Painter,
+  the ISP writes decoded by flash_screen.PortModel, same Rotate 180 mirroring) goes into the OSD map. Left = OLD, right = NEW; upright row above, Rotate 180 below.
 Log: ./tmp/logs/flash_screen_pic.log
 """
 import argparse
@@ -29,14 +29,6 @@ INFO = {"phase": "BANKED", "bank": 6, "nbank": 15, "addr": 0x6F000, "sec": 112, 
         "bad": 0, "recov": 0, "t": 61.0}
 
 
-class Fake:
-    def __init__(self, st):
-        self.st = st
-
-    def write_word(self, word, b0, b1, b2):
-        self.st.font[word] = [b0, b1, b2]
-
-
 def say(s: str) -> None:
     _log_line(s, LOG)
 
@@ -52,10 +44,10 @@ def shot(binp: Path, rot: int) -> Image.Image:
     ddc.set(FS.VCP_SAVER, FS.VCP_FLASH_SCREEN)
     sess.bus.wait(DRAW_S)
     st = sess.snap()
-    FS._rot = rot
-    fake = Fake(st)
-    for cell, gid in FS._cells(INFO).items():
-        FS._put(fake, cell, gid)
+    port = FS.PortModel()
+    FS.Painter(rot, log=say).tick(FS._osd(port), INFO)        # first update: the writes tick() sends over ISP, decoded by the port model
+    for word, b in port.words.items():
+        st.font[word] = list(b)
     img = R.render_snap(st, "black", SCALE)
     sess.bus.close()
     return img
