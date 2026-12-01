@@ -490,6 +490,7 @@ VF_WHY = {0: "ok", 1: "capture not frozen", 2: "header refused", 3: "record(s) l
 VF_WR_BYTES = 35                         # StAwtoVf with the stage 4 / 7 fields
 VF_TC_IMAGE, VF_TC_ENGINE = 0x14, 0x15   # AWTO_TC_VFIMAGE / AWTO_TC_VFENGINE
 IMG_END = 0xE0000                        # video_flash.c VF_IMG_END: banks 0-13
+ISP_READS_MAX = 4                        # isp-read: sector reads until two in a row agree
 POLL_S = 0.25                            # struct poll period (one poll ~30-60 ms over NVIDIA I2C-over-AUX)
 POLL_IMAGE_S = 2.0                       # stage 7: the debug slave is deaf for the whole engine phase (EA = 0): poll sparsely
 PAGE_B = 256
@@ -656,7 +657,12 @@ def _isp_read(a, RS, sector: int, want: bytes) -> int:
             return 3
         jid = isp.common(RS.T_READ, 0x9F, nr=3).to_bytes(3, "big")
         sr = isp.status()
-        cur = isp.read_flash(sector, F.SECTOR)
+        got = [isp.read_flash(sector, F.SECTOR) for _ in range(2)]
+        while got[-1] != got[-2] and len(got) < ISP_READS_MAX:          # NVIDIA I2C-over-AUX: a 64 B chunk now and then reads as zeros (2026-12-02)
+            got.append(isp.read_flash(sector, F.SECTOR))
+        cur = got[-1]
+        if got[-1] != got[-2]:
+            say(f"isp-read: {len(got)} reads, no two in a row equal")
     finally:
         try:
             isp.write(0xEE, 0x02)                # scaler reset: leaves ISP (as rtd_flash_sector); a dropped transfer is expected
@@ -665,7 +671,7 @@ def _isp_read(a, RS, sector: int, want: bytes) -> int:
     nd = sum(x != y for x, y in zip(cur, want, strict=True))
     nb = sum(x != F.BLANK for x in cur)
     say(f"{isostamp.now()} isp-read {sector:#x}: JEDEC {jid.hex()}, status register {sr:#04x}, {nb} non-blank bytes, vs {a.expect}: {nd} bytes differ, "
-        f"CRC32 {F.crc32(cur):#010x} (want {F.crc32(want):#010x}), {time.monotonic() - t0:.1f} s incl. ISP entry; scaler reset sent")
+        f"CRC32 {F.crc32(cur):#010x} (want {F.crc32(want):#010x}), {len(got)} reads (two in a row equal), {time.monotonic() - t0:.1f} s incl. ISP entry; scaler reset sent")
     ok = nd == 0 and (a.expect == "blank" or (sr & SR_PROTECTED) == SR_PROTECTED)
     say(f"VERDICT {'ISP READ-BACK EQUAL to ' + a.expect if ok else 'ISP READ-BACK DIFFERS from ' + a.expect}")
     return 0 if ok else 1
