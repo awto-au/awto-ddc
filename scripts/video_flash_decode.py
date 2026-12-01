@@ -33,6 +33,13 @@ def say(s: str) -> None:
     _log_line(s, LOG)
 
 
+def port_remap(remap, port):
+    """The burst remap of one port: remap may be None, one callable for every port, or a dict port -> callable / None."""
+    if isinstance(remap, dict):
+        remap = remap.get(port)
+    return remap or (lambda b: b)
+
+
 class Ddr(Protocol):
     def read_burst(self, port: str, burst: int) -> bytes | None:
         """16 B as the MCU_DC read returns them (halves swapped), None = read-flag timeout."""
@@ -53,9 +60,15 @@ class ReadsDdr:
     A read with a "port" key answers only that port; without one it answers both (chip B repeats chip A)."""
 
     def __init__(self, reads: list[dict], remap=None):
-        """remap: DDR burst -> encoded burst (an involution, e.g. a vertical line flip); None = identity."""
-        m = remap or (lambda b: b)
-        self.d = {(r.get("port"), m(r["addr"] // 2)): bytes.fromhex(r["hex"]) for r in reads if r.get("hex")}
+        """remap: DDR burst -> encoded burst (an involution, e.g. a vertical line flip); None = identity.
+        Or a dict port -> that (a port missing = identity): the two chips can be flipped differently (#405)."""
+        m = lambda r: port_remap(remap, r.get("port"))(r["addr"] // 2)
+        self.d = {(r.get("port"), m(r)): bytes.fromhex(r["hex"]) for r in reads if r.get("hex")}
+        self.tried = {(r.get("port"), m(r)) for r in reads}     # includes real read-flag timeouts (hex null)
+
+    def attempted(self, port: str, burst: int) -> bool:
+        """False = the burst was never read in this run (not a timeout; #405 copy 1 was simply not sampled)."""
+        return (port, burst) in self.tried or (None, burst) in self.tried
 
     def read_burst(self, port: str, burst: int) -> bytes | None:
         return self.d.get((port, burst)) or self.d.get((None, burst))
@@ -117,7 +130,11 @@ class Reader:
         if k not in self.thr:
             at = F.copy_base(c, self.pol.copies)
             raw = [self._burst(port, at + i) for i in range(F.LADDER_BURSTS)]
-            self.thr[k] = "ladder read timeout" if None in raw else F.thresholds(np.frombuffer(b"".join(raw), np.uint8))
+            if None in raw:
+                seen = getattr(self.ddr, "attempted", lambda p, b: True)
+                self.thr[k] = "ladder read timeout" if any(seen(port, at + i) for i in range(F.LADDER_BURSTS)) else "ladder not read"
+            else:
+                self.thr[k] = F.thresholds(np.frombuffer(b"".join(raw), np.uint8))
         return self.thr[k]
 
     def record(self, port: str, c: int, k: int, sync: bytes) -> tuple[int, bytes] | str:
@@ -129,7 +146,8 @@ class Reader:
         for i in range(F.REC_BURSTS):
             g = self._burst(port, at + i)
             if g is None:
-                return "burst timeout"
+                seen = getattr(self.ddr, "attempted", lambda p, b: True)
+                return "burst timeout" if seen(port, at + i) else "burst not read"
             raw.append(g)
         stored = np.frombuffer(b"".join(raw), np.uint8)
         lv = F.decode_symbols(stored, (at * F.BURST_SYM) % 3, thr)

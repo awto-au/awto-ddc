@@ -39,11 +39,17 @@ READ_STOP_MARGIN_S = 0.3                 # last read starts this long before the
 SESSION = 0x403
 BURST_TRIES = 8                          # Dan, #403 Q2 (2026-12-02): re-reads per spot before the port is given up
 BURST_S = 0.36                           # measured 0.355 s per MCU_DC read over NVIDIA I2C-over-AUX (2026-12-02, two runs)
+ORIENT_S = 3.5                           # orientation detection: 8 reads x 0.36 s + slack
 PRE_READ_S = 0.9                         # window start -> freeze, measured
 HOLD_MARGIN_COPY_S = 10.0                # whole copy 0: room for port B timeouts / retries (each 50 ms, up to 8 per burst)
 HOLD_MARGIN_S = 1.0                      # slack after the last planned read (room for 2 port A bursts)
 HEAD_BURSTS = 7                          # 112 symbols = sync + tag + first payload bytes of header record 0
 FILLER_SEED = 1
+
+
+def host_lines() -> list[str]:
+    """host_pattern.py log lines; [] before the first run in a fresh worktree (the file does not exist yet)."""
+    return HOST_LOG.read_text().splitlines() if HOST_LOG.exists() else []
 
 
 def say(s: str) -> None:
@@ -74,6 +80,21 @@ def flip_burst(b: int) -> int:
     """Encoded burst <-> DDR burst when memory line L holds encoded line 1079 - L, same pixel (unit 3 on NVIDIA DP, 2026-12-02: reads at DDR 0..9 =
     encoded line 1079). An involution."""
     return (F.LINES - 1 - b // LINE_BURSTS) * LINE_BURSTS + b % LINE_BURSTS
+
+
+def remap_of(flip) -> dict:
+    """reads-file `flip`: a bool for both ports (older runs) or {"a": bool, "b": bool}. The orientation is a property of each chip in each run (#405)."""
+    f = flip if isinstance(flip, dict) else {"a": bool(flip), "b": bool(flip)}
+    return {p: flip_burst if f.get(p) else None for p in ("a", "b")}
+
+
+def ladder_like(raw_hex: str | None) -> bool:
+    """First ladder burst (levels 0..5, B G R each) of a read: five ascending plateaus of three bytes. Filler, black and a desktop never look like it."""
+    if not raw_hex:
+        return False
+    g = np.frombuffer(F.swap_halves(bytes.fromhex(raw_hex)), np.uint8).astype(int)
+    pl = [g[3 * i:3 * i + 3] for i in range(5)]
+    return all(int(x.max() - x.min()) <= 3 for x in pl) and all(int(pl[i + 1].min() - pl[i].max()) >= 8 for i in range(4))
 
 
 def burst_levels(lv: np.ndarray, b: int) -> np.ndarray:
@@ -145,7 +166,8 @@ def symbol_errors(reads: list[dict], lv: np.ndarray, copies: int, remap=None) ->
     for r in reads:
         if not r.get("hex"):
             continue
-        b, port = (remap or (lambda x: x))(r["addr"] // 2), r.get("port", "b")
+        port = r.get("port", "b")
+        b = D.port_remap(remap, port)(r["addr"] // 2)
         c = min(b // F.copy_stride(copies), copies - 1)
         k = (port, c)
         if k not in thr_cache:
@@ -184,8 +206,9 @@ def analyse(j: dict) -> bool:
     plan = E.plan(img, j["sectors"], None, j["session"], copies)
     lv = E.memory_levels(plan, j["seed"])
     reads = j["reads"]
-    remap = flip_burst if j.get("flip") else None
-    say(f"orientation: {'memory line L = encoded line 1079 - L (flip)' if remap else 'memory line L = encoded line L'}")
+    remap = remap_of(j.get("flip"))
+    say("orientation per port (flip = memory line L holds encoded line 1079 - L): "
+        + ", ".join(f"{p.upper()} {'flip' if D.port_remap(remap, p) is flip_burst else 'plain'}" for p in ("b", "a")))
     got = [r for r in reads if r.get("hex")]
     say(f"reads {len(reads)}: with data {len(got)}, read-flag timeouts {len(reads) - len(got)} "
         f"(port B {sum(1 for r in reads if r.get('port') == 'b' and not r.get('hex'))}, port A {sum(1 for r in reads if r.get('port') == 'a' and not r.get('hex'))}); "
@@ -202,7 +225,7 @@ def analyse(j: dict) -> bool:
             say(f"#405 port {port.upper()}: {len(rp)} reads, {sum(1 for r in rp if not r.get('hex'))} timeouts, "
                 f"beat offset of mismatching bursts (units of 8 B, 0 = as modelled, none = no neighbour fits) {dict(offsets[port])}, "
                 f"first read {rp[0].get('t')} s, last {rp[-1].get('t')} s after window start")
-    say("#405 read order (port, burst, t s, ok): " + " ".join(f"{r.get('port', 'b')}{(remap or (lambda x: x))(r['addr'] // 2)}@{r.get('t')}{'' if r.get('hex') else '!'}" for r in reads))
+    say("#405 read order (port, burst, t s, ok): " + " ".join(f"{r.get('port', 'b')}{D.port_remap(remap, r.get('port', 'b'))(r['addr'] // 2)}@{r.get('t')}{'' if r.get('hex') else '!'}" for r in reads))
     res = D.decode(D.ReadsDdr(reads, remap), D.Policy(1, ("b", "a"), copies))
     say(D.summary(res))
     for k, att in sorted(res.attempts.items()):
@@ -215,10 +238,12 @@ def analyse(j: dict) -> bool:
             (rec_ok if x.why == "ok" else rec_bad)[x.port] += 1
     say(f"#405 record attempts per port: good B {rec_ok['b']} A {rec_ok['a']}; failed B {rec_bad['b']} A {rec_bad['a']} (a copy with no reads counts as failed)")
     exact = res.header is not None and all(res.sectors.get(s) == img[s * F.SECTOR:(s + 1) * F.SECTOR] for s in j["sectors"])
-    c1 = D.Reader(D.ReadsDdr(reads, remap), D.Policy(1, ("b",), copies)).record("b", 1, 0, F.SYNC_HDR)
-    c0 = D.Reader(D.ReadsDdr(reads, remap), D.Policy(1, ("b",), copies)).record("b", 0, 0, F.SYNC_HDR)
-    same = not isinstance(c1, str) and not isinstance(c0, str) and c0 == c1
-    say(f"copy 1 header record: {'CRC ok, equal to copy 0' if same else 'not usable: ' + str(c1 if isinstance(c1, str) else 'differs from copy 0')}")
+    first = None
+    for port in ("b", "a"):
+        for c in range(2):
+            r = D.Reader(D.ReadsDdr(reads, remap), D.Policy(1, (port,), copies)).record(port, c, 0, F.SYNC_HDR)
+            say(f"header record 0, port {port.upper()} copy {c}: " + (r if isinstance(r, str) else "CRC ok" + ("" if first is None or r == first else ", DIFFERS from the first good one")))
+            first = first if first is not None or isinstance(r, str) else r
     port_a_vs_b(reads, say)
     rec_ok = record_check(j, plan, img, reads, remap, say) if j.get("record") is not None else None
     ok = res.ok and exact
@@ -233,6 +258,96 @@ def analyse(j: dict) -> bool:
     else:
         say("VERDICT NOT decoded byte-exact")
     return ok
+
+
+def detect_flips(read, mode: str = "auto") -> dict:
+    """{"a": bool|None, "b": ...}: True = memory line L holds encoded line 1079 - L on that chip. The orientation differs per chip and per run (#405:
+    run 1 B plain / A flipped, run 2 B flipped / A plain), so each port is asked: the ladder of copy 0 is at DDR line 0 (plain) or 1079 (flip). 4 reads per port (each line twice: a read can return the previous burst).
+    read(port, ddr_burst) -> 16 B or None."""
+    if mode != "auto":
+        return {"a": mode == "on", "b": mode == "on"}
+    out: dict = {}
+    for port in ("b", "a"):
+        hit = {fl: all(ladder_like((lambda g: g.hex() if g else None)(read(port, flip_burst(0) if fl else 0))) for _ in range(2)) for fl in (False, True)}
+        out[port] = True if hit[True] and not hit[False] else False if hit[False] and not hit[True] else None
+    return out
+
+
+# ---------------------------------------------------------------- port A / B line probe (#405)
+def probe_plan(copies: int = F.COPIES, which: tuple[int, ...] = (0, 1)) -> list[tuple[str, int, int]]:
+    """(port, DDR burst, copy) = first ladder burst of each copy at every DDR line it could be on: its encoded line e, 1079 - e, and +-1 of both,
+    on both ports. Raw DDR bursts, no flip applied."""
+    out = []
+    for c in which:
+        base = F.copy_base(c, copies)
+        e, off = base // LINE_BURSTS, base % LINE_BURSTS
+        lines = sorted({x for ln in (e, F.LINES - 1 - e) for x in (ln - 1, ln, ln + 1) if 0 <= x < F.LINES})
+        out += [(p, ln * LINE_BURSTS + off, c) for p in ("b", "a") for ln in lines]
+    return out
+
+
+def classify(raw_hex: str | None) -> str:
+    """Nearest-level decode of a ladder burst 0 read (halves swapped): which copy-ladder / filler it is."""
+    if not raw_hex:
+        return "timeout"
+    got = np.frombuffer(F.swap_halves(bytes.fromhex(raw_hex)), np.uint8).astype(int)
+    lv = np.abs(got[:, None] - F.level_centres()[None, :]).argmin(1)
+    if ladder_like(raw_hex):
+        return "LADDER"
+    if len(set(lv.tolist())) == 1:
+        return f"flat level {int(lv[0])}"
+    return "other " + "".join(f"{int(x):x}" for x in lv)
+
+
+def probe(a) -> int:
+    """Hardware: frame on screen, freeze, read the probe_plan (both ports, candidate lines), report where each copy's ladder is on each port."""
+    import ddr_capture_check as C
+    import ddr_frame_test as T
+    import ddr_freeze_test as FT
+    T.LOG = LOG
+    img = Path(a.image).read_bytes()
+    plan = E.plan(img, [int(x, 0) for x in a.sectors.split(",")], None, SESSION, F.COPIES)
+    E.write_frame(E.frame_from_levels(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
+    todo = probe_plan(F.COPIES) * a.repeat
+    say(f"probe: {len(todo)} reads, ports b/a, copies 0,1, candidate lines e, 1079-e, +-1")
+    d = T.Dbg(a.unit, a.bus)
+    rdr = {}
+    out = []
+    proc = t_on = None
+    try:
+        FT.frame_mode(d.io)
+        snap = C.snapshot(d)
+        say(f"CAP_M1_ROTATION {snap.get('CAP_M1_ROTATION')}, CAP_M2_ROTATION {snap.get('CAP_M2_ROTATION')}")
+        rdr = {"b": C.Reader(d, "b"), "a": C.Reader(d, "a")}
+        n_log = len(host_lines())
+        t_on = time.monotonic()
+        proc = C.pattern_start(FT, a.connector)
+        while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in host_lines()[n_log:]):
+            pass
+        t = time.monotonic()
+        while time.monotonic() - t < LAND_S:
+            pass
+        FT.freeze(d.io, True)
+        t_frz = time.monotonic() - t_on
+        for port, b, c in todo:
+            t0 = time.monotonic()
+            g = rdr[port].read(2 * b)
+            out.append({"port": port, "addr": 2 * b, "copy": c, "line": b // LINE_BURSTS, "hex": g.hex() if g else None,
+                        "t": round(time.monotonic() - t_on, 3), "ms": round(1000 * (time.monotonic() - t0))})
+        say(f"probe reads {len(out)} in {time.monotonic() - t_on - t_frz:.1f} s after the freeze")
+    finally:
+        if proc is not None:
+            FT.finish(d, proc, t_on)
+        else:
+            FT.freeze(d.io, False)
+            FT.cmd(d.io, FT.TC_SDK)
+        d.io.close()
+    for r in out:
+        r["what"] = classify(r["hex"])
+        say(f"  copy {r['copy']} port {r['port'].upper()} DDR line {r['line']:4d} burst {r['addr'] // 2}: {r['what']} ({r['ms']} ms)")
+    (ROOT / "tmp/logs/video_flash_probe.json").write_text(json.dumps({"snap": snap, "reads": out}))
+    say(f"#405 probe: {len(out)} reads, {sum(1 for r in out if not r['hex'])} timeouts (A {sum(1 for r in out if r['port'] == 'a' and not r['hex'])}, B {sum(1 for r in out if r['port'] == 'b' and not r['hex'])})")
+    return 0
 
 
 # ---------------------------------------------------------------- hardware session
@@ -251,9 +366,11 @@ def send(a) -> int:
     E.write_frame(E.frame_from_levels(lv), C.FRAME_FILE)
     h = plan.header
     steps = sample_plan(plan, F.COPIES, a.record, a.copy0)
-    n_plan = sum(n for _, _, n in steps)
+    both_plan = [(p_, lab, first, n) for p_, c in (("a", 0), ("a", 1), ("b", 1))
+                 for lab, first, n in ((f"c{c} ladder", F.copy_base(c, F.COPIES), F.LADDER_BURSTS), (f"c{c} rec 0", F.record_burst(c, 0, F.COPIES), F.REC_BURSTS))]
+    n_plan = sum(n for _, _, n in steps) + (sum(n for *_, n in both_plan) if a.both else 0)
     if a.cap_s is None:
-        a.cap_s = SCREEN_CAP_S if a.record is None and not a.copy0 else round(PRE_READ_S + n_plan * BURST_S + (HOLD_MARGIN_S if not a.copy0 else HOLD_MARGIN_COPY_S), 1)
+        a.cap_s = SCREEN_CAP_S if a.record is None and not a.copy0 else round(PRE_READ_S + ORIENT_S + n_plan * BURST_S + (HOLD_MARGIN_S if not a.copy0 else HOLD_MARGIN_COPY_S), 1)
     say(f"hold: {a.cap_s} s on screen ({PRE_READ_S} + {n_plan} bursts x {BURST_S} + margin)")
     say(f"frame: {img_path.name}, sectors {[s for s, _, _ in h.sectors]} (write order), {h.pages} page records + {h.hdr_records} header record(s), "
         f"{F.COPIES} copies, filler seed {FILLER_SEED}; file {C.FRAME_FILE}; read plan {sum(n for _, _, n in steps)} bursts on port B")
@@ -265,10 +382,12 @@ def send(a) -> int:
     snap = {}
     screen_s = read_s = 0.0
 
+    flips: dict = {}
+
     def rd(port: str, b: int) -> dict:
         if port not in rdr:
             rdr[port] = C.Reader(d, port)
-        ddr_b = flip_burst(b) if a.flip else b
+        ddr_b = flip_burst(b) if flips.get(port) else b
         g = rdr[port].read(2 * ddr_b)
         return {"port": port, "addr": 2 * ddr_b, "hex": g.hex() if g else None, "t": round(time.monotonic() - t_on, 3)}
 
@@ -276,12 +395,12 @@ def send(a) -> int:
         FT.frame_mode(d.io)
         snap = C.snapshot(d)
         rdr["b"] = C.Reader(d, "b")
-        n_log = len(HOST_LOG.read_text().splitlines()) if HOST_LOG.exists() else 0
+        n_log = len(host_lines())
         t_on = time.monotonic()
         proc = C.pattern_start(FT, a.connector)
         c0 = F.copy_base(0, F.COPIES)
         # no DDC traffic until the window has drawn: with the NVIDIA AUX bus busy the first draw did not come in 4.7 s (idle: 0.2-0.35 s)
-        while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in HOST_LOG.read_text().splitlines()[n_log:]):
+        while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in host_lines()[n_log:]):
             pass
         marks["draw_logged_s"] = round(time.monotonic() - t_on, 2)
         t = time.monotonic()
@@ -291,6 +410,11 @@ def send(a) -> int:
         FT.freeze(d.io, True)
         t_frz = time.monotonic() - t_on
         say(f"freeze on at {t_frz:.2f} s after window start")
+        rdr["a"] = C.Reader(d, "a")
+        flips = detect_flips(lambda p, b: rdr[p].read(2 * b), a.flip)
+        say(f"orientation detected (ladder of copy 0 at DDR line 0 = plain, at line 1079 = flip): {flips}")
+        if None in flips.values():
+            raise RuntimeError(f"orientation of a port not found: {flips}")
         stop = False
         a_ladder: list[dict] = []
         for label, first, n in steps:
@@ -314,7 +438,20 @@ def send(a) -> int:
                     a_ladder = [rd("a", c0 + i) for i in range(F.LADDER_BURSTS)]
                     reads += a_ladder
                 reads += [rd("a", b) for b in range(first, first + n)]
-        if not stop and not a_ladder:
+        for port, label, first, n in both_plan if a.both else []:
+            for b in range(first, first + n):
+                if time.monotonic() - t_on > a.cap_s - READ_STOP_MARGIN_S:
+                    say(f"screen cap reached inside '{label}' port {port.upper()}")
+                    stop = True
+                    break
+                for _try in range(BURST_TRIES):
+                    r = rd(port, b)
+                    reads.append(r)
+                    if r["hex"]:
+                        break
+            if stop:
+                break
+        if not stop and not a_ladder and not a.both:
             extra = range(c0, c0 + F.LADDER_BURSTS) if a.record is None and not a.copy0 else range(steps[1][1], steps[1][1] + 3)
             for b in extra:                                   # record mode: first bursts of the record on port A, for the #405 comparison
                 if time.monotonic() - t_on <= a.cap_s - READ_STOP_MARGIN_S:
@@ -329,7 +466,7 @@ def send(a) -> int:
             FT.freeze(d.io, False)
             FT.cmd(d.io, FT.TC_SDK)
         d.io.close()
-        READS.write_text(json.dumps({"image": str(img_path), "sectors": sectors, "session": SESSION, "seed": FILLER_SEED, "copies": F.COPIES, "flip": a.flip, "copy0": a.copy0, "record": a.record, "cap_s": a.cap_s,
+        READS.write_text(json.dumps({"image": str(img_path), "sectors": sectors, "session": SESSION, "seed": FILLER_SEED, "copies": F.COPIES, "flip": flips, "copy0": a.copy0, "record": a.record, "cap_s": a.cap_s,
                                      "unit": a.unit, "markers": marks, "read_s": read_s, "screen_s": screen_s, "regs": snap, "reads": reads}))
         say(f"reads saved: {READS}")
     return 0 if analyse(json.loads(READS.read_text())) else 1
@@ -337,21 +474,23 @@ def send(a) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("send", "check"))
+    ap.add_argument("what", choices=("send", "check", "probe"))
     ap.add_argument("reads", nargs="?")
     ap.add_argument("--unit", type=int, default=3)
     ap.add_argument("--bus", type=int)
     ap.add_argument("--connector", default="DP-3")
     ap.add_argument("--image")
     ap.add_argument("--sectors", default=",".join(map(str, SECTORS_DEFAULT)))
-    ap.add_argument("--flip", action=argparse.BooleanOptionalAction, default=True, help="memory line L holds encoded line 1079 - L (measured on unit 3 / NVIDIA, 2026-12-02)")
+    ap.add_argument("--flip", choices=("auto", "on", "off"), default="auto", help="memory line L holds encoded line 1079 - L: per port and per run (#405); auto = look for the ladder of copy 0")
     ap.add_argument("--cap-s", type=float, help="screen hold; default 4.5 s, or computed from the plan with --record")
     ap.add_argument("--copy0", action="store_true", help="read all of copy 0 (ladder + every record) on port B, hold computed (Dan lifted the cap 2026-12-02)")
+    ap.add_argument("--both", action="store_true", help="after the plan: ladder + header record 0 of copy 0 and 1 on port A and of copy 1 on port B (#405: every copy/port combination readable?)")
+    ap.add_argument("--repeat", type=int, default=1, help="probe: repeat the line plan N times (does a line change during one hold?)")
     ap.add_argument("--record", type=int, help="read one whole record of copy 0 (k = 0 header, 1.. pages) instead of the sample: needs a ~15 s hold")
     a = ap.parse_args()
     if a.what == "check":
         return 0 if analyse(json.loads(Path(a.reads or READS).read_text())) else 1
-    return send(a)
+    return probe(a) if a.what == "probe" else send(a)
 
 
 if __name__ == "__main__":

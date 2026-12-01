@@ -483,3 +483,67 @@ def test_flat_filler_decodes_the_same_and_is_never_accepted_as_a_record(sent):
             if F.record_burst(c, k) + F.REC_BURSTS <= F.CAP_BURSTS:
                 r = rd.record("b", c, k, F.SYNC_PAGE)
                 assert isinstance(r, str), (c, k)
+
+
+# ---- #405: orientation is per chip and per run; "ladder read timeout" must not be reported for bursts that were never read
+def capture_oriented(frame, flip_a, flip_b, seed=3):
+    """Full-range capture as capture_full_range, but each chip's line order chosen separately (unit 3, 2026-12-02: run 1 B plain / A flipped, run 2 B flipped / A plain)."""
+    st = frame.astype(np.int32)
+    rng = np.random.default_rng(seed)
+    ext = (st <= 9) | (st >= 253)
+    st = np.clip(np.where(ext, st, st + rng.integers(-1, 2, st.shape)), 0, 255).astype(np.uint8)
+
+    def chip(x, fl):
+        m = x[:, ::-1, :].reshape(F.LINES, -1)
+        return (m[::-1] if fl else m).reshape(-1).copy()
+    return chip(st[0::2], flip_a), chip(st[1::2], flip_b)
+
+
+@pytest.mark.parametrize("fa,fb", [(True, False), (False, True), (True, True), (False, False)])
+def test_detect_flips_and_decode_on_both_ports(sent, tmp_path, fa, fb):
+    import video_flash_check as K
+    K.LOG = tmp_path / "k.log"
+    img = sent[0]
+    f = tmp_path / "img.bin"
+    f.write_bytes(img)
+    p = E.plan(img, [1], None, 0x403)
+    a, b = capture_oriented(E.frame_from_levels(E.memory_levels(p, 1)), fa, fb)
+    mem = {"a": a, "b": b}
+    rd = lambda port, burst: F.swap_halves(mem[port][burst * 16:burst * 16 + 16].tobytes())
+    flips = K.detect_flips(rd)
+    assert flips == {"a": fa, "b": fb}
+    reads = []
+    for port in ("b", "a"):
+        for _, first, cnt in K.sample_plan(p, F.COPIES, None, True):
+            for k in range(first, first + cnt):
+                d = K.flip_burst(k) if flips[port] else k
+                reads.append({"port": port, "addr": 2 * d, "hex": rd(port, d).hex(), "t": 0})
+    j = {"image": str(f), "sectors": [1], "session": 0x403, "seed": 1, "copies": F.COPIES, "flip": flips, "reads": reads}
+    for ports in (("b",), ("a",)):                                  # each port alone must give the sector (the fallback port really exists)
+        res = D.decode(D.ReadsDdr(reads, K.remap_of(flips)), D.Policy(1, ports, F.COPIES))
+        assert res.ok, ports
+    assert K.analyse(j)
+    wrong = {"a": not fa, "b": not fb}                                  # the old tool: one flip for both ports
+    res = D.decode(D.ReadsDdr(reads, K.remap_of(wrong)), D.Policy(1, ("a",), F.COPIES))
+    assert not res.ok
+
+
+def test_unread_copy_is_not_reported_as_timeout(sent):
+    """awto-ddc#405 oddity 2: copy 1 was never sampled; the report said 'ladder read timeout'."""
+    reads = [{"port": "b", "addr": 2 * k, "hex": bytes(16).hex()} for k in range(3)]
+    rd = D.Reader(D.ReadsDdr(reads), D.Policy(1, ("b",), F.COPIES))
+    assert rd.record("b", 1, 0, F.SYNC_HDR) == "ladder not read"
+    reads.append({"port": "b", "addr": 2 * F.copy_base(1), "hex": None})            # a real read-flag timeout stays a timeout
+    rd = D.Reader(D.ReadsDdr(reads), D.Policy(1, ("b",), F.COPIES))
+    assert rd.record("b", 1, 0, F.SYNC_HDR) == "ladder read timeout"
+
+
+def test_ladder_like_and_probe_plan():
+    import video_flash_check as K
+    cen = F.level_centres()
+    lad = bytes(int(cen[i // 3]) for i in range(16))
+    assert K.ladder_like(F.swap_halves(lad).hex())
+    assert not K.ladder_like(F.swap_halves(bytes([121] * 16)).hex()) and not K.ladder_like(None)
+    pl = K.probe_plan()
+    assert {(p, c) for p, _, c in pl} == {(p, c) for p in "ab" for c in (0, 1)}
+    assert all(0 <= b < F.CAP_BURSTS for _, b, _ in pl)

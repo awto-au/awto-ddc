@@ -67,6 +67,7 @@ DP carries rows 3-5, 18, 19, 22, 25 and 26 as well (same scaler path after the r
   - `analyse`: re-runs the compare offline from the reads file.
 - Memory (chip A, port A) = block 1 only: 1080 lines x 3840 px x B,G,R, pitch 1440 units, base 0; memory line L = frame row 2L, pixel p = frame x 3839 - p (rotate-180 capture, `CAP_M1_ROTATION` 3).
 - Odd rows go to chip B via M2 (E/O mode, `ddr-map.md`): [HW] port B line L = frame row 2L+1, 92/92 exact (#348 test 1).
+- [HW 2026-12-02, #405, unit 3 NVIDIA DP-3, 4K60 Rotate 180, frame mode 0x0C] line order is a property of each chip in each run: (B plain, A flipped), (B flipped, A plain) and (plain, plain) were all seen; stable within one hold (25 s). Both chips hold the encoded frame (odd rows repeat even rows). `video_flash_check` finds it per port (ladder of copy 0 at DDR line 0 = plain, 1079 = flipped) and reads each port at its own address. All 4 combinations B/A x copy 0/1 gave header record 0 CRC ok, 148 reads, 0 timeouts, beat offset 0.
 - Memory lines >= 1080 are not written (stale); usable 12 441 600 B per frame (3840 x 1080 x 3).
 - Stored byte = per-channel monotonic LUT of the sent byte (16 + floor(e x 219 / 255) +-1): the host sent limited range (`Broadcast RGB` = Automatic on i915).
 - Level encoding (`scripts/ddr_levels.py`, `ddr_levels.json`, 217 levels, 31 B per 32 levels, 12 052 792 B per frame = 96.9 % of 12 441 600): 291 of 291 sampled bursts exact (2026-11-25, `./dev.py ddr-capture run-levels`).
