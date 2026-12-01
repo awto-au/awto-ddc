@@ -1040,7 +1040,7 @@ def _unit_settings(u: dict, bus: int, m: Path) -> None:
 
 # whole-flash budget (rtd_flash_image --max-min), projected from a timed dry page BEFORE the first erase; over = refuse
 # with the unit unchanged, so a low value costs a rerun, never a unit. Never stops a run once writing (#177)
-FLASH_BUDGET_MIN = 20
+FLASH_BUDGET_MIN = 40   # Dan 2026-12-02: NVIDIA I2C-over-AUX full flash projects 37 min (#380)
 
 
 def _log_unit_state(u: dict, bus: int, img: Path, rc: int) -> bool:
