@@ -344,3 +344,93 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 3. `./dev.py video-flash --unit 3 fw --sectors 1,2,3`: frame mode 0x0C, flash frame on the screen, freeze, test cmd 0x12, poll `g_stAwtoVf`, restore; expect state 2, sectors 3, pages 48, sectors ok 3, lost 0; screen time ~3-5 s (hold limit is computed and printed). Sync lines: `./dev.py diag --sync` (`flash frame check` rows).
 4. Optional second run, whole image: `--sectors all` (3 201 page records, ~14 s of flash frame on screen).
 5. Restore: the tool unfreezes, sets test cmd 0x0D (SDK memory mode) and clears the console; confirm health 13 / 13, `disp_rotate` 180, port B / A untouched. Reflash of the normal image is not needed (the test command is inert unless called).
+
+## 14. Stand-alone recovery in bank 14 + boot stub in sector 0 (Dan 2026-12-02, offline size study)
+
+Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone recovery firmware in bank 14; afterwards the unit rewrites its whole image over video by itself, also with a broken main firmware. The flash frame does not reach the panel: no eDP TX, panel timing, backlight or OSD; one fixed input mode only. Replaces the section 9 claim "boot-time video recovery not feasible / 80-100 KB" (that figure was as-built incl. panel).
+
+### Method (measured, not guessed)
+- `scripts/vf_recovery_size.py`: call graph from the build's per-module asm (`tmp/sdcc-port/asm`, `sdcc_bank.Module` call sites, direct `lcall` / `ljmp` only; function pointers not followed), sizes from the linked `bank_layout.tsv`, consts referenced by kept code (log strings excluded).
+- Per group: roots -> transitive callees minus a cut list (logs / sync / diag, settings, TMDS / CEC / HDCP / audio, panel / display side, user / system layers, DP PHY compliance-test mode); cut edges logged. Bytes count once, in the first group that reaches them.
+- Builds: groups 1-7 from `AWT26110003-d2b07133-be` (= main firmware + stage 3); updater + flash write from the stage 4 work-in-progress build `3bf74893+` (worktree `awto-ddc-vfwrite`, uncommitted; its attribution between the two groups moves with edits, the sum does not). Log: `tmp/logs/vf_recovery_size.log`.
+- Register-replay bound (`--dump`): RW bytes != regdb reset in a live dump of unit 2 on DisplayPort-1 (`tmp/regs/live/AWT26110002-C-20261119-004617.json`, 2026-11-19): DDR controller + PHY 284, DP D1 MAC / stream / AUX 112, DP PHY pages 1D + 7A 81, capture (VGIP / sync 24, CAP_* 10, format conversion 7) 41 = 518 B -> <= 1.6 KB as (address, value) triples. Upper bound: status / counters included.
+
+### Fixed input mode: 3840x2160 59.94 Hz, RGB 8 bpc, SST, HBR2 x 4 lanes on D1
+- The mode unit 3 already runs (rest mode) and the only mode whose capture layout is verified [HW]: E/O split, 1080 lines per chip, line order per chip from the ladder (sections 11-12, #405). Frame format v1 (3a) stays unchanged.
+- Host does nothing: the recovery presents the same EDID (copy of `tEDID_TABLE_D1`) and the same DPCD caps as the main firmware, so after HPD NVIDIA retrains HBR2 x 4 and restores the configured mode, like every post-flash reset today. No `gdctl` / layout change.
+- Not chosen: 4K30 (HBR x 4) or 1080p60 (HBR x 2): lower rate eases equalisation but needs a host modeset (layout change) and a different capture layout (1080p E/O mapping unverified, #350). Training code size is the same for one rate either way.
+- If NVIDIA falls back to a lower rate after a failed training, the recovery has no stream: it re-asserts HPD and waits; the host tool reports "no recovery link".
+
+### Sizes (bytes)
+| group | as built (code + tables) | one fixed mode [estimate] | what a one-mode version cuts |
+|---|---|---|---|
+| services: timer, delay, poll, WDT, LED | 1 655 | 1 300 | soft-WDT record (`AwtoSwRec` 176, WDT record keeping) |
+| chip init: MCU, M2PLL clock, pinshare, DDC + EDID RAM | 4 967 + 888 | 1 800 + 300 | `ScalerPinshareAdjustConfig` 1 148 (all pins) -> HPD / LED / WP# / DDC pins; timer-event infra -> 1 ms tick; 3 EDID tables -> D1 only (296) |
+| DDR: DDR PLL + DDR2 PHY / DC init | 7 732 + 21 | 3 000 | PLL maths for any frequency (`SetMPLLFreq` 1 445, `SetDDR2PLLFreq` 886, `PLLOutputCtrl` 914, `WritePhase` 579, `CalcWrlvlConfig` 558) -> fixed values; PHY / DC sequence and lock waits kept; replay bound 284 B |
+| DP RX bring-up: AUX, DPCD, PHY, MAC, HPD | 9 024 | 2 000 | `ScalerSyncDpMeasureCountInitial` 3 613 (counts for RBR / HBR / HBR2 x 2 widths) -> constants; `ChangeDpcdVersion` 1 152 -> one DPCD 1.2 table; timer events -> polls |
+| DP RX link training (EXINT0) | 18 066 | 18 066 (kept as SDK); 9-11 K if specialised | 1 / 2 / 4-lane switch bodies and RBR / HBR / HBR2 branches in `Tp1/Tp2 SetPhy / Check / LaneCheck` (`RL6449_Series_DPRx1_INT.c:106-297, 444-630, 895-922`) |
+| DP RX stream: pre-detect, stable detect, MSA, stream clock | 28 347 | 6 000-8 000 | `InterlaceCheck` 3 365 -> 0; `StreamClkRegenerate` 4 196 -> one N.F code (~0.8 K); `RebuildPhy` 4 865 -> one rate (~1.8 K); `DisplayFormatSetting` 1 802 + `GetBStoVSDelay` 1 165 + `AdjustVsyncDelay` 759 -> replay; 64-bit maths (`rnd_shl`, `mul64`, `ar_muldiv` 1 365) -> 0 |
+| capture: VGIP, FmtCnv, M1 / M2 capture, FRC input | 25 465 | 2 500 | scaling up / down 7 106 -> 0 (1:1); measure ~6.5 K -> MSA values + one check; `FRCInputCtrl` 2 340, VGIP, memory-step maths -> replay (41 B bound) + enable / freeze |
+| updater + flash write (stage 4 build) | 14 124 + 4 953 | 8 100 + 1 208 | flash-type detection / ID (1 440), multi-chip WREN / WRDis code + tables (~2.9 K + 3 745) -> MX25L8006E only; report / sync lines (~1 K); +0.5 K whole-image sector loop and guard |
+| runtime library, HOME, GSINIT, XINIT, vectors (#403 sector-0 facts) | 2 188 | 2 000 | no banking trampoline |
+| recovery main / state machine (new) | - | 1 500 [guess] | bring-up order, HPD retry, frame poll, exit |
+| **total** | **117 430** | **~48 800** (~39-41 K with specialised training) | |
+
+### Verdict: fits with these cuts
+- Bank 14 = 65 536 B. The recovery is single-bank: it never switches banks for code, so it has no replicated common; its 0x0000-0x27FF holds its own vectors, startup and code. Usable 65 528 B (8 B landing for the stub's bank switch, below).
+- As built (SDK code minus logs / panel / other inputs): 117 430 B -> does NOT fit one bank (two banks with their own common = 120 832 B: no margin).
+- One fixed mode, DP link training kept as SDK code unchanged: ~48.8 K -> fits, ~16 K margin. Specialising training to HBR2 x 4 too: ~40 K, not needed for size; keeping the training as-is lowers the NVIDIA risk.
+- Everything mode-dependent becomes a register replay (bound 1.6 K) taken from a live dump of the working main firmware in the fixed mode, plus the SDK sequences that wait for locks (DDR PLL / PHY, DP CDR, stream clock).
+- Cannot tell without building: callees reached only through function pointers; SDK globals / XDATA the training code expects from the main-loop state machine; exact replay count.
+
+### Boot stub (sector 0 of bank 0)
+- Reset: banking off (`MCU_FFFC` `sw_mode` reset 0, `PBANK_SWITCH` 0xFFFF reset 0x00 [regdb]), fetch from flash 0x00000 [likely: units 1-3 boot our vectors]; our startup turns banking on (`fw/sdcc/crt_rtd_startup.asm:23-33`). WDT on from reset, N = 1: reset at 585.9 ms (`docs/watchdog.md:12,18`).
+- Flow:
+  1. WDT clear (FFEA bit 6); FFFC |= 0x1F (XRAM, XFR, Pbank switch), as the startup does.
+  2. Boot record in no-init XDATA (magic, recovery request, consecutive-WDT-reset count; survives a WDT reset like the #138 snapshot, not AC off).
+  3. Request set (main firmware armed an update) -> recovery.
+  4. Manifest commit page (0xFDF00 `AWOK` + CRC32 over 0xFD000-0xFD3FF, `docs/flash-registry.md:28`) via the flash data port FF78-FF7C (MOVC reaches only the 64 KiB mapped at reset; bank 15 needs the port): ~2.6 ms [calc, 2.5 us/B]. Invalid (update unfinished, ISP aborted) -> recovery.
+  5. WDT-reset count >= 3 (Dan's Q10 answer) -> recovery; the main firmware clears the count once healthy.
+  6. Recovery header word in bank 14 bad -> run main anyway (ISP rescue if that fails).
+  7. Else `ljmp` main reset slot 0x1000.
+- To recovery: `mov dptr,#0xFFFF; mov a,#14; movx @dptr,a` at a fixed address; the next fetch comes from bank 14, which holds `ljmp recovery_start` at that address (the 8 B landing).
+- Size [estimate]: reset 3 + 10 vector slots 80 + WDT / FFFC 20 + flash-port read 80 + CRC32 nibble table 64 + loop 60 + boot record 50 + decisions 60 = ~420 B; 0.5-0.7 KB with margin. Initialises nothing else (SP 0x07 at reset is enough for 2 call levels; crystal clock; flash-port reads at reset clock [measure]).
+- Coexistence with the replicated common: sector 0 = identical frozen bytes in every bank; vectors `ljmp 0x1000 + 3n` into per-build slots in sector 1 (+2 cycles = 23 ns per interrupt, section 9). Everything else leaves sector 0: HOME, GSINIT, XINIT, runtime library (2 105 B) and the 1 904 B of hot chunks.
+- Layout cost: ~4 KB moves into common, which has ~1 KB free (last non-FF 0x23F8 of 0x2800) -> `common_end` 0x2800 -> 0x3800: +4 KiB in each of the 14 main banks = 56 KiB of ~395 KB free banked space (section 9 case A). Freezing the runtime library in sector 0 too (case B) saves ~1.8 KB per bank but a compiler / library change then needs ISP, and common still needs the +4 KiB step: not worth it.
+- Bank 14 leaves the main image: today 33 931 B of main code + EDID tables + the stage 3/4 updater; bank 6 alone has 51 732 B free (`.build.json` 6530720e). Main image = banks 0-13; bank 14 = recovery (own build, ISP only); bank 15 = data / manifest.
+- Migration, once per unit by ISP: sector 0 + common sectors of 14 banks + bank 14 (16 sectors) + manifest = ~59 sectors [calc]; HDMI ~7.5 s (126 ms / sector), NVIDIA minutes (#380).
+
+### Recovery flow
+- Bring-up: chip init -> DDR -> DP AUX / DPCD / EDID RAM -> HPD -> training in EXINT0 -> stream / MSA check (must equal the fixed mode) -> capture replay -> poll DDR for the ladder at line 0 / 1079 on port B (stage 3 code) -> freeze -> pre-validate every record (Q2: 8 reads, 8 tries, next copy, abort before any erase on any loss) -> per sector: device CRC equal = skip, else erase / program / verify with the address guard (never sector 0 of any bank, never bank 14) -> manifest last -> clear request -> WDT reset into the stub.
+- Status: power LED colours (stage 4 pattern). Panel dark (no eDP TX).
+- One updater: the main firmware only arms (sets the request, WDT reset); the stage 3/4 decode and flash code moves into the recovery. The visible flash frame of option (a) is lost (panel dark). Keeping a second copy in the main firmware for visible updates is possible (same source compiled twice): Q11.
+
+### Host side
+- Frame format v1 (3a) unchanged; the header lists every image sector with its CRC32 (no device state is known in recovery); the recovery skips equal sectors itself (diff scan ~2.2 s, section 6). Full image ~3 201 pages fits one frame (7 copies).
+- Mode: as above, no host action on NVIDIA; the host tool shows the frame 1:1 on the unit's output with the existing host window (`./dev.py video-flash send`).
+- Handshake: none needed in v1 (no I2C slave in the recovery): the recovery polls for a valid header. Done = the main firmware answers DDC/CI again (version VCP). Optional: a status / GO byte on the 0x35 debug slave (EXINT1 + DDC channel init, ~0.5-1 KB [guess]) keeps the stage 3 handshake: Q13.
+- Time: ~50 s full image (accepted) + recovery boot (DDR + DP training) [measure].
+
+### Risks
+1. DP training without the SDK's main-loop state machine on NVIDIA: training (EXINT0) stays SDK code; dropped are `SysDpRxHandler`, HPD handler timer events, capability switch, fake-LT protect, PHY CTS. Open: NVIDIA link maintenance (IRQ_HPD, status reads), the `RebuildPhy` resume path, retrain cadence after HPD. Measure at V1.
+2. Watchdog: stub clears within 585.9 ms; recovery feeds inside DDR / DP waits; erase halt 200 ms + WRSR 40 ms within the 820 ms gap budget (`docs/watchdog.md:57-58`).
+3. Bank 14 corrupt: ISP only (HDMI DDC always; DP only while a firmware brings DP up, section 10). Stub checks a header word each boot; a full CRC (~164 ms [calc]) only on the recovery path.
+4. Power loss: during a video update the manifest is invalid -> next power-up enters the recovery, the host re-sends, equal sectors are skipped. Sector 0 and bank 14 are never written by video; their rare ISP writes keep ISP rescue.
+5. A main firmware that hangs while feeding the WDT is not detected (no boot loop): needs a manual request (front-key combo at power-on is not in the stub v1).
+6. Boot record lost on AC off: counts restart at 0 (by design).
+7. HPD drop during the reboot into the recovery: same event as every post-flash reset today; host layout unchanged as long as EDID / DPCD match [measure at V1].
+
+### Staged plan (unit 3 only, each hardware step needs Dan's OK; HDMI ISP is the way back)
+- V0 offline: recovery build target (single-bank link: own vectors / startup, no banking, size gate <= 65 528 B); replay tables generated with regdb names; fw_sim: stub decision paths, DDR sequence, flash routines vs FlashDev. Main build: bank 14 excluded.
+- V1: read-only live dump of unit 3 in the fixed mode (replay source); move main code out of bank 14 (one main reflash); ISP-write the recovery into bank 14; enter it from the main firmware by test command (no stub yet). Measures: DDR, HPD, NVIDIA training at HBR2 x 4, mode kept without layout change, capture + pre-validate of a flash frame; exit by WDT reset into main.
+- V2: recovery writes the scratch sector (stage 4 equivalent).
+- V3: main layout change (sector 0 stub, vector slots, `common_end` 0x3800) + ISP install (~59 sectors); normal boot, request -> recovery -> main, invalid manifest -> recovery.
+- V4: full image over video from the recovery, main valid.
+- V5: broken main (manifest invalidated, one bad sector) -> recovery -> full image -> main boots.
+- V6: power-cut test only with Dan's OK (Q7).
+
+### Questions for Dan
+- Q11: one updater in the recovery (main only arms; panel dark during updates) or also keep the stage 3/4 updater in the main firmware for visible updates?
+- Q12: recovery entered by request with a valid main but no frame arrives: return to main after how long (or stay)?
+- Q13: add the 0x35 status / GO slave to the recovery (~0.5-1 KB)?
+- Q14: accept `common_end` 0x3800 (56 KiB of banked space) and bank 14 out of the main image?
