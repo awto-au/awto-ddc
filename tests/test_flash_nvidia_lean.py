@@ -5,7 +5,6 @@ Run: pytest tests/test_flash_nvidia_lean.py -q
 """
 from __future__ import annotations
 
-import errno
 import os
 import sys
 from pathlib import Path
@@ -166,3 +165,9 @@ def test_sector_fixed_messages_match_projection_constants():
     fixed = r.msgs - 4 + 7                                      # minus the page's 4 messages; + CRC verify (3 writes, 2 reads) not modelled
     w, rd = I.SECTOR_MSGS_AUX
     assert abs(fixed - (w + 2 * rd)) <= 8, (fixed, w + 2 * rd)
+
+
+def test_latency_probe_runs_on_the_fake_bus():
+    r = Counting()
+    r.enable_aux_fast(nvidia=True)
+    I.latency_probe(r, n=2)

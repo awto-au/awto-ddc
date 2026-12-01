@@ -528,6 +528,26 @@ def budget(isp, img: bytes, diff: list[int], o, crc_ok: bool) -> float | None:
     return None
 
 
+def latency_probe(isp, n: int = 10) -> None:
+    """Read-only-ish timing inside the ISP session (#380 lever g): per-message cost of a 0x4A register write (0x64, staging only),
+    index+read, bare read after the index (does the slave keep its pointer?), a 0x4B stage write. No erase, no program."""
+    def per(f):
+        t = time.monotonic()
+        for _ in range(n):
+            f()
+        return (time.monotonic() - t) / n * 1e3
+    log(f"latency probe ({n} each): write 0x4A 0x64 {per(lambda: isp.write(0x64, 0)):.1f} ms")
+    log(f"latency probe: index+read 0x6F {per(lambda: isp.read(0x6F)):.1f} ms")
+    log(f"latency probe: 0x4B stage write {per(lambda: isp.write_regs(0x64, [0, 0, 0])) if getattr(isp, 'aux_fast', False) else float('nan'):.1f} ms")
+    isp.write(0x6E, 0x05)                                          # RDSR opcode config, its own value
+    first = isp.read(0x6E)
+    t = time.monotonic()
+    bare = [i2cbus.run_ops(isp._xfer, F.ISP_ADDR, [1])[0][0] for _ in range(3)]
+    dt = (time.monotonic() - t) / 3 * 1e3
+    log(f"latency probe: bare read after index 0x6E: {[hex(b) for b in bare]} (indexed read {first:#x}), {dt:.1f} ms each; "
+        + ("pointer kept" if all(b == first for b in bare) else "pointer moves / not kept"))
+
+
 def _uncounted_erase(isp, addr, nudge) -> None:
     n = RUN.erased
     erase_with_retry(isp, addr, nudge)
@@ -889,6 +909,7 @@ def main() -> int:
     ap.add_argument("--tag", default="", help="image tag recorded in the manifest (default: image file stem)")
     ap.add_argument("--blank-check", action="store_true", help="CRC/readback blank check after every erase in the sector retry path "
                     "(default off: the post-program whole-sector CRC is the check)")
+    ap.add_argument("--latency-probe", action="store_true", help="log per-message latency in the ISP session before the flash (#380)")
     ap.add_argument("--no-device-manifest", action="store_true", help="do not write the on-device manifest (docs/flash-registry.md)")
     ap.add_argument("--direct", action="store_true", help="allow --write outside dev.py flash (both #167 failures were direct runs)")
     a = ap.parse_args()
@@ -954,6 +975,8 @@ def flash_main(a) -> int:
             log(f"refuse: JEDEC != {JEDEC_OK.hex()}"); return 4
         if kind == "dp-aux" and a.aux_fast == "auto" and a.write_mode == "burst":
             isp.enable_aux_fast(nvidia=True)     # NVIDIA I2C-over-AUX (#380): same 0x4B probe, 128 B messages, tPP wait
+        if a.latency_probe:
+            latency_probe(isp)
         return flash(isp, img, o, nudge=lambda: i2cbus.gmbus_nudge(a.bus))
     except ReadPathUnstable as e:
         log(f"refuse: {e}; nothing erased or programmed. Unit in power saving / low flash clock? "

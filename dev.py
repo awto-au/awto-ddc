@@ -941,6 +941,7 @@ def _flash_direct(extra: list[str]) -> int:
     bus = _opt(extra, "--bus")              # recover: bus proven by its own relay cycle (EDID silent while held)
     any_image = _flag(extra, "--any-image")
     ungated = _flag(extra, "--force-ungated")
+    passthru = [f for f in ("--blank-check", "--latency-probe") if _flag(extra, f)]    # #380
     extra = _image_arg(extra)
     if extra:
         img = Path(extra[0])
@@ -974,7 +975,7 @@ def _flash_direct(extra: list[str]) -> int:
             *([] if u.get("relay") else ["--per-sector"]),   # no relay: per sector, boot/common last (#71)
             "--max-min", max_min, *(["--bus-kind", kind] if kind != "unknown" else []),
             *(["--read-chunk", "256"] if not i2cbus.adapter_name(bus).startswith("i915") else []),
-            "--tag", tag, "--verify", verify, "--write-mode", wmode, "--aux-fast", aux_fast, *(["--full"] if full else []),
+            "--tag", tag, "--verify", verify, "--write-mode", wmode, "--aux-fast", aux_fast, *(["--full"] if full else []), *passthru,
             *(["--identity", identity] if identity else [])]
     # rc 5 = read gate refused before any erase: 1 MHz ISP reads corrupt in the low-power state (unit 3, D1
     # NOSIGNAL -> POWER_OFF, #71). rtd_flash_image's exit reset reboots the unit at full clock: retry 1 MHz once, then 100 kHz
