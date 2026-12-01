@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
             shutil.copy2(a.tree / "fw/awto/sync.tsv", dst)
     rtdfw = os.environ.get("AWTO_RTDFW_REPO") or str(a.tree / "fw/rtdfw")   # the registry this image was built from (live dir, else the pinned export): its host settings table
     if rtdfw:
-        subprocess.run([sys.executable, str(root / "scripts/settings_gen.py"), "--rtdfw", rtdfw, "--host-out",
+        subprocess.run([sys.executable, str(root / "scripts/settings_gen.py"), "--rtdfw", rtdfw, "--tree", str(a.tree), "--host-out",
                         str(root / "tmp/fw" / f"{a.serial}-{a.tag}-be.settings_table.py")], check=True)
     say(f"image tmp/fw/{a.serial}-{a.tag}-be.bin (compiler {got[:10]}, sdcccall {bj.get('sdcccall')})")
     try:                                                  # per-build size row + report (docs/size-log.md)

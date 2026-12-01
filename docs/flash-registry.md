@@ -36,6 +36,8 @@ Pre-flash alert tone honours mute (VCP 0x8D) and `AWTO_SOUND=off`: `docs/flash-s
 
 - Flash map (`docs/boot-logo.md`): code `0x00000-0x67000` of bank overlays (image = code_banks x 16 sectors, `fw/rl6449_memory.toml`), settings `0xFB000-0xFCFFF`; `0xFD000-0xFEFFF` erased on every unit (measured, `fw/rtdfw/awto/nvram/nvram.c`).
 - Live NVRAM store = SDK EEPROM emulation, bank 15 pages 11-12 = `0xFB000-0xFCFFF` (`fw/nvram/nv_gate.c`, `docs/nvram-settings.md`).
+  - Reserved for settings: outside every image, never erased by a flash. A flash changes stored settings only through a layout change in the new image.
+  - `scripts/settings_keep.py` (run by `dev.py flash`) reads a part (aux block / SDK fields) only when its layout differs between the two images' tables (`STORE` fingerprint + row signature) or it holds unsaved RAM changes; equal layouts: no snapshot, no restore (#404).
 - The retired record log (`nvram.c`, `NV_BASE 0xFD000`) is NEVER written by the firmware: `nv_store` / `nv_wipe` have no caller outside its own tests; the only access is `nv_find` in `settings.c` (`set_load_legacy`), a read at the first boot of the #151 layout when the SDK store is invalid.
 - That read scans 512 B slots for magic byte `0xA7` (+ format + Fletcher check). The manifest layout keeps `0xFF` at every 512 B slot boundary it could touch (`0x000` is `A`, `0x200` skipped), so no slot can look valid.
 - Result: 0xFD000 is usable; 0xFE000 stays free. `docs/self-flash.md` T1 moves to 0xFE000 only.

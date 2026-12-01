@@ -916,9 +916,9 @@ def _layout_watch() -> None:
     log(f"layout watcher started (pid {pr.pid}, tmp/logs/desk_layout.log)")
 
 
-def _settings_snapshot(u: dict, bus: int):
-    """Stored settings of the running image by name -> tmp/settings/<serial>-<stamp>.json (awto-ddc#219); None when there is no
-    running image to ask (a failure only warns: the flash goes on)."""
+def _settings_snapshot(u: dict, bus: int, img: Path):
+    """Stored settings of the running image by name -> tmp/settings/<serial>-<stamp>.json (awto-ddc#219); only the parts whose
+    layout differs from `img`'s (#404). None when there is no running image to ask (a failure only warns: the flash goes on)."""
     if u.get("test"):
         log("flash: test unit: settings snapshot/restore skipped (devices.json 'settings' re-applied after the flash)")
         return None
@@ -930,7 +930,8 @@ def _settings_snapshot(u: dict, bus: int):
     out = REPO / "tmp/settings" / f"{u['serial']}-{time.strftime('%Y%m%d-%H%M%S')}.json"
     tbl = cur.get("settings_table_py")
     rc = _py("settings_keep.py", "snapshot", "--bus", str(bus), "--serial", u["serial"], "--map", str(m),
-             *(["--table", str(tbl)] if tbl else []), "--out", str(out))
+             *(["--table", str(tbl)] if tbl else []), "--new-table", str(img.with_name(img.stem + ".settings_table.py")),
+             "--out", str(out))
     if rc:
         log("flash: settings snapshot failed; stored settings are not protected against a registry change in this flash", "WARN")
         return None
@@ -987,7 +988,7 @@ def _flash_direct(extra: list[str]) -> int:
         log(f"flash: bus {bus} given by caller ({identity}); rtd_flash_image checks the EDID serial, silent EDID accepted")
     bus = int(bus or _bus(u))
     _debug_link_off(bus)                    # before the DDC/CI snapshot, alert and warning screen; refuses with nothing changed
-    keep = _settings_snapshot(u, bus)       # #219: stored settings by name, restored after the flash if a registry change reset them
+    keep = _settings_snapshot(u, bus, img)  # #219: stored settings by name, restored after the flash if a registry change reset them
     kind = i2cbus.bus_kind(bus, u.get("bus_kind"))
     wmode = wmode if isinstance(wmode, str) else u.get("write_mode", "burst")
     if kind == "dp-aux" and wmode == "byte":
