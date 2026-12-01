@@ -125,8 +125,7 @@ u8 vf_record(u32 b, const u8 CD *sync, u16 XD *tag, u8 XD *pg)
 #define VF_COPIES               7
 #define VF_UNITS_PER_BURST      2
 #define VF_NO_COPY              0xFF
-#define VF_SECTOR_B             4096
-#define VF_PAGES_PER_SECTOR     16
+#define VF_PAGES_PER_4K     16
 #define VF_BLANK                0xFF
 #define VF_FORMAT               1
 #define VF_H_FORMAT             0                       // header blob offsets (docs/video-flash-design.md 3a)
@@ -151,9 +150,9 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
 #define VF_EV_PAGES_OK          2
 #define VF_EV_ALT               3
 #define VF_EV_LOST              4
-#define VF_EV_SEC_OK            5
-#define VF_EV_SEC_BAD           6
-#define VF_EV_MS                7
+#define VF_EV_VERIFIED            5
+#define VF_EV_MISMATCH           6
+#define VF_EV_TOOK                7
 #define VF_EV_REFUSED           8
 #define VF_EV_BURST_RETRY       9
 
@@ -337,7 +336,7 @@ static void VfFinish(void)
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_HEADER, g_stAwtoVf.usSectors);
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_PAGES_OK, g_stAwtoVf.usPagesOk);
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_SEC_OK, g_stAwtoVf.usSecOk);
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_VERIFIED, g_stAwtoVf.usSecOk);
         if(g_stAwtoVf.usAlt != 0)
         {
             AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ALT, g_stAwtoVf.usAlt);
@@ -352,10 +351,10 @@ static void VfFinish(void)
         }
         if(g_stAwtoVf.usSecBad != 0)
         {
-            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_SEC_BAD, g_stAwtoVf.usSecBad);
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MISMATCH, g_stAwtoVf.usSecBad);
         }
     }
-    AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MS, g_stAwtoVf.usMs);
+    AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_TOOK, g_stAwtoVf.usMs);
     s_ucVfState = VF_S_IDLE;
     g_stAwtoVf.ucSeq++;
 }
@@ -514,7 +513,7 @@ static void VfStepPage(void)                            // one page of the curre
 
     if(((s_usVfMask >> p) & 1) != 0)
     {
-        if(VfCopyRecord(s_usVfRec, tcVfSyncP, (u16)s_aucVfEnt[0] * VF_PAGES_PER_SECTOR + p) != 0)
+        if(VfCopyRecord(s_usVfRec, tcVfSyncP, (u16)s_aucVfEnt[0] * VF_PAGES_PER_4K + p) != 0)
         {
             VfCrcPage(g_aucAwtoVfPage, 0);
             g_stAwtoVf.usPagesOk++;
@@ -530,7 +529,7 @@ static void VfStepPage(void)                            // one page of the curre
         VfCrcPage(0, VF_PAGE_BLANK_FILL);
     }
     s_ucVfPage++;
-    if(s_ucVfPage == VF_PAGES_PER_SECTOR)
+    if(s_ucVfPage == VF_PAGES_PER_4K)
     {
         for(i = 0; i < VF_CRC_BYTES; i++)
         {
