@@ -131,6 +131,16 @@ void SysMachineFlashHeld(void)
 }
 
 //--------------------------------------------------
+// Description  : Prepare for flash (#404): both colours, held through ISP; the next boot's SysMachineLedBoot sets the state colour
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+void SysMachineLedFlash(void)
+{
+    AwtoLedSet(AWTO_LED_FLASH, s_ucSysState);
+}
+
+//--------------------------------------------------
 // Description  : The SDK rule for a mode change: every SDK handler has seen the last one (its change flag is clear)
 // Input Value  : None
 // Output Value : _TRUE = a mode change may happen now

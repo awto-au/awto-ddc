@@ -2,6 +2,7 @@
 """Keep a unit's stored settings across a flash (awto-ddc#219, #404): read only what the flash can change, restore it after.
 
 usage: settings_keep.py snapshot --bus B --serial S --map MAP [--table T] [--new-table T1] [--full] --out FILE
+       settings_keep.py prepare  --bus B --serial S --map MAP
        settings_keep.py restore  --bus B --serial S --map MAP [--table T] --snapshot FILE
   --table: the image's own host table (tmp/fw/<tag>.settings_table.py); snapshot: the running image, restore: the new one.
   --new-table: the image about to be flashed. Without it (or --full) every stored row is read.
@@ -9,8 +10,9 @@ usage: settings_keep.py snapshot --bus B --serial S --map MAP [--table T] [--new
   both images (compare()) keeps its bytes and meaning, so it is not read. Parts:
     aux: rows without an SDK field (settings.c aux block); same = same ordered (id, name, type, min, max, step) + STORE['aux'].
     sdk: rows on SDK store fields (nv_gate.c set_sdk_get); same = same (id, name, type, min, max) set + STORE['sdk'].
-  Read anyway: a part with unsaved RAM changes (g_stAwtoNv.ucMask), and panel time (RAM-only until another write, #151 I).
-  aux rows: one bulk XDATA read of settings.c val[] (block path, validated by the aux check byte); sdk rows: per row (mailbox).
+  aux rows: one bulk XDATA read of settings.c val[] (block path, validated by settings.c `row`); sdk rows: per row (mailbox).
+  prepare (dev.py flash, after the snapshot, before ISP): test cmd AWTO_TC_FLASH_PREP: the firmware saves every pending item
+           and panel time (unsaved RAM changes survive the flash), sets the LED to both colours, then counts g_ucAwtoFlashPrep.
   restore: per read row that still exists, a value the flash reset is written back, saved once; a row that held the OLD default
            follows a changed default (#358), also when its layout is unchanged (read after the flash, only those rows).
   dev.py flash runs both around every flash; a failure here only warns, it never fails the flash.
@@ -37,9 +39,12 @@ BOOT_WAIT_S = 5.0
 POLL_S = 0.5            # one mailbox probe (debug link on + schema read) per poll; the link probe itself waits ~0.5 s
 AUX_AREA = "XS_awto_settings_settings"      # settings.c XDATA statics in declaration order: val[SET_COUNT], row, rec[SET_AUX_MAX]
 ROW_BYTES = 19                              # sizeof(struct setting), awto/include/settings.h (SDCC: no padding)
-PANEL_ROWS = ("panel_hours", "panel_min")   # SDK TIME fields: RAM counter, stored only inside another write (nv_gate.c)
-NV_BITS = {"SYS": 0x01, "OSD": 0x02, "BRI": 0x04, "CT": 0x08, "SIX": 0x10, "PANEL": 0x20, "AUX": 0x40}   # RL6449_Project.h AWTO_NV_*
-SDK_DIRTY = 0x1F                            # SYS | OSD | BRI | CT | SIX
+TC_FLASH_PREP = 0x71                        # RL6449_Project.h AWTO_TC_FLASH_PREP
+NV_WHY_FLASH = 8                            # RL6449_Project.h AWTO_NV_WHY_FLASH
+LED_PINS = 0x60                             # P3.5 (bLED_ON) | P3.6 (bLED_STANDBY) in g_ucAwtoLedPins (MCU_FFE3)
+# prepare waits for: main loop reaching the test cmd (blocked <= 375 ms by an OSD draw, #60) + the flush (flash halt 80-600 ms,
+# #150) = 975 ms; x 1.25 -> 1.22 s. Expiry: logged with the elapsed time, the flash goes on (pending changes may be lost)
+PREP_LIMIT_S = 1.22
 TYPES = {"bool": 0, "enum": 1, "int": 2, "action": 3}   # settings_gen.TYPES
 
 
@@ -166,15 +171,6 @@ def read_aux_bulk(io, map_text: str, rows, be: bool, names) -> dict | None:
     return out
 
 
-def nv_mask(io, map_text: str) -> int | None:
-    """g_stAwtoNv.ucMask (dirty SDK items / aux block); None = unknown"""
-    import dbg_xdata
-    import nv_test
-    a = nv_test.sym(map_text, "g_stAwtoNv")
-    b = dbg_xdata.read_blocks(io, a, 2) if a is not None else None
-    return None if b is None or b[0] != ord("N") else b[1]
-
-
 def fast_box(C):
     class FastBox(C.Box):
         """The VCP mailbox with the 12 B box read in one block read (dbg_xdata 0x3C, 2 messages) instead of byte reads
@@ -230,7 +226,7 @@ def read_rows(io, box, map_text: str, rows, names, be: bool) -> dict:
     return out
 
 
-def session(a, map_path, fn):
+def session(a, map_path, fn, schema=True):
     """fn(io, box, map_text) inside a debug-link session; None while the unit does not answer"""
     import dbg_link
     import rtd_i2c_bridge as B
@@ -241,7 +237,8 @@ def session(a, map_path, fn):
             try:
                 mt = Path(map_path).read_text(errors="replace")
                 box = fast_box(C)(io, mt)
-                box.schema()
+                if schema:
+                    box.schema()
                 return fn(io, box, mt)
             finally:
                 io.close()
@@ -276,51 +273,82 @@ def plan(old: dict, now: dict, rows: dict, old_defs: dict | None = None, old_nam
 
 
 def snapshot(a, C) -> int:
-    import i2cbus
-    i2cbus.require_unit(a.bus, a.serial)
     t_start = time.monotonic()
     old = load_table(a.table) if a.table else {"ROWS": C.T.ROWS, "STORE": getattr(C.T, "STORE", None)}
     new = load_table(a.new_table) if a.new_table and Path(a.new_table).is_file() and not a.full else None
     lay = compare(old, new)
     rows = stored_rows(old["ROWS"])
     be = "-be" in Path(a.map).name
-
-    def pick(io, box, mt):
-        mask = None if a.full else nv_mask(io, mt)
-        names, why = [], list(lay["why"]) if not a.full else ["--full"]
-        if mask is None and not a.full:
-            why.append("dirty mask unknown")
-        dirty = 0x7F if mask is None else mask
-        if not lay["aux"] or dirty & NV_BITS["AUX"]:
-            names += [r["name"] for r in rows if not is_sdk(r)]
-            if lay["aux"]:
-                why.append("aux: unsaved change")
-        if not lay["sdk"] or dirty & SDK_DIRTY:
-            names += [r["name"] for r in rows if is_sdk(r)]
-            if lay["sdk"]:
-                why.append(f"sdk: unsaved change (mask 0x{dirty:02X})")
-        elif dirty & NV_BITS["PANEL"]:
-            names += [n for n in PANEL_ROWS if any(r["name"] == n for r in rows)]
-        return mask, names, why, (read_rows(io, box, mt, old["ROWS"], names, be) if names else {})
-
-    got = session(a, a.map, pick)
-    if got is None:
-        say(f"snapshot {a.serial}: the unit does not answer over the debug link; nothing saved")
-        return 1
-    mask, names, why, vals = got
-    mode = "skip" if not names else "read"
+    why = ["--full"] if a.full else lay["why"]
+    names = [r["name"] for r in rows if (not lay["aux"] if not is_sdk(r) else not lay["sdk"])]
+    vals = {}
+    if names:
+        import i2cbus
+        i2cbus.require_unit(a.bus, a.serial)
+        vals = session(a, a.map, lambda io, box, mt: read_rows(io, box, mt, old["ROWS"], names, be))
+        if vals is None:
+            say(f"snapshot {a.serial}: the unit does not answer over the debug link; nothing saved")
+            return 1
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    a.out.write_text(json.dumps({"serial": a.serial, "map": Path(a.map).name, "time": isostamp.now(), "mode": mode, "layout": lay,
-                                 "mask": mask, "values": vals, "defaults": {r["name"]: r["default"] for r in rows},
+    a.out.write_text(json.dumps({"serial": a.serial, "map": Path(a.map).name, "time": isostamp.now(), "mode": "read" if names else "skip",
+                                 "layout": lay, "values": vals, "defaults": {r["name"]: r["default"] for r in rows},
                                  "rows": [r["name"] for r in rows]}, indent=1))
     dt = time.monotonic() - t_start
     dflt = f"; default changed: {', '.join(lay['defaults'])} (checked after the flash)" if lay["defaults"] else ""
-    if lay["aux"] and lay["sdk"]:
-        say("settings layout unchanged: snapshot/restore skipped" + (f" (carried: {', '.join(names)})" if names else "")
-            + f"{dflt}; {dt:.1f} s -> {a.out}")
+    if not names:
+        say(f"settings layout unchanged: snapshot/restore skipped{dflt}; {dt:.1f} s -> {a.out}")
     else:
         say(f"snapshot {a.serial}: {len(vals)} of {len(rows)} stored rows of {Path(a.map).name} ({'; '.join(why)}){dflt}; "
             f"{dt:.1f} s -> {a.out}")
+    return 0
+
+
+def prep_run(io, box, mt: str, sim: bool = False) -> str | None:
+    """AWTO_TC_FLASH_PREP and wait for g_ucAwtoFlashPrep to change; None = done (pins / flush checked), else what failed"""
+    import dbg_xdata
+    import nv_test
+    from osd_test import TESTCMD_OFF
+    cnt, diag, nv = (nv_test.sym(mt, n) for n in ("g_ucAwtoFlashPrep", "isr_g_stAwtoDiag", "g_stAwtoNv"))
+    pins = nv_test.sym(mt, "g_ucAwtoLedPins")
+    if None in (cnt, diag, nv, pins):
+        return "image without the prepare command (g_ucAwtoFlashPrep / isr_g_stAwtoDiag / g_stAwtoNv / g_ucAwtoLedPins)"
+    c0 = dbg_xdata.read_blocks(io, cnt, 1)
+    n0 = dbg_xdata.read_blocks(io, nv, nv_test.NV_SIZE)
+    if c0 is None or n0 is None:
+        return "no answer before the command"
+    box.xwr(diag + TESTCMD_OFF, bytes([TC_FLASH_PREP]))
+    t0 = time.monotonic()
+    for _ in range(200 if sim else 1 << 30):
+        if sim:
+            io.wait(0.01)
+        c = dbg_xdata.read_blocks(io, cnt, 1)
+        if c is not None and c != c0:
+            break
+        if not sim and time.monotonic() - t0 > PREP_LIMIT_S:
+            return f"no done count after {time.monotonic() - t0:.2f} s (limit {PREP_LIMIT_S} s)"
+    else:
+        return "no done count in the sim budget"
+    dt = time.monotonic() - t0
+    d0, d = nv_test.decode(n0), nv_test.decode(dbg_xdata.read_blocks(io, nv, nv_test.NV_SIZE) or bytes(nv_test.NV_SIZE))
+    p = (dbg_xdata.read_blocks(io, pins, 1) or b"\0")[0]
+    say(f"  prepare: done in {dt * 1000:.0f} ms host time; flush why {d['why']}, items written +{d['item_wr'] - d0['item_wr']}, "
+        f"flash ops +{d['ops'] - d0['ops']}, mask 0x{d['mask']:02X}; LED pins 0x{p:02X}")
+    if d["why"] != NV_WHY_FLASH or d["flush"] == d0["flush"]:
+        return f"no prepare flush seen (why {d['why']}, flushes {d0['flush']} -> {d['flush']})"
+    if p & LED_PINS != LED_PINS:
+        return f"LED pins 0x{p:02X}: both colours not on"
+    return None
+
+
+def prepare(a) -> int:
+    import i2cbus
+    i2cbus.require_unit(a.bus, a.serial)
+    t0 = time.monotonic()
+    err = session(a, a.map, lambda io, box, mt: prep_run(io, box, mt) or "ok", schema=False)
+    if err != "ok":
+        say(f"prepare {a.serial}: FAILED: {err or 'no answer over the debug link'}; pending settings may be lost in this flash ({time.monotonic() - t0:.1f} s)")
+        return 1
+    say(f"prepare {a.serial}: NVRAM saved, LED both colours ({time.monotonic() - t0:.1f} s)")
     return 0
 
 
@@ -377,7 +405,7 @@ def restore(a, C) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["snapshot", "restore"])
+    ap.add_argument("cmd", choices=["snapshot", "prepare", "restore"])
     ap.add_argument("--bus", type=int, required=True)
     ap.add_argument("--serial", required=True)
     ap.add_argument("--map", required=True)
@@ -392,6 +420,8 @@ def main() -> int:
     if a.table:
         os.environ["AWTO_SETTINGS_TABLE"] = str(a.table.resolve())      # before settings_table is imported
     import settings_cli as C
+    if a.cmd == "prepare":
+        return prepare(a)
     return snapshot(a, C) if a.cmd == "snapshot" else restore(a, C)
 
 

@@ -15,8 +15,8 @@ import settings_keep as K
 ROWS = {"disp_rotate": {"name": "disp_rotate", "min": 0, "max": 1}, "osd_font": {"name": "osd_font", "min": 0, "max": 1},
         "console_mode": {"name": "console_mode", "min": 0, "max": 2}, "contrast": {"name": "contrast", "min": 0, "max": 100}}
 STORE = {"sdk": "s" * 16, "aux": "a" * 16}
-AUX_BASE, NV_BASE = 0xEDF0, 0xE000
-MAP = f"XS_awto_settings_settings=0x{AUX_BASE:x}\nD:   0000{NV_BASE:04X}  _g_stAwtoNv                     nv_gate\n"
+AUX_BASE = 0xEDF0
+MAP = f"XS_awto_settings_settings=0x{AUX_BASE:x}\n"
 
 
 def table():
@@ -128,14 +128,13 @@ def pack(rows, vals: dict) -> bytes:
     return bytes(out)
 
 
-def xdata(rows, vals: dict, saved: dict | None = None, mask: int = 0) -> dict:
+def xdata(rows, vals: dict, saved: dict | None = None) -> dict:
     """val[] (big-endian int16, every row), struct row, rec = the aux block as last saved"""
     r0 = rows[-1]                                       # settings.c `row`: the last row loaded
     st = bytes([r0["id"], K.TYPES[r0["type"]], 0, 0, 0]) + b"".join(r0[k].to_bytes(2, "big") for k in ("min", "max", "step", "default"))
     b = b"".join((vals.get(r["name"], 0) & 0xFFFF).to_bytes(2, "big") for r in rows) + st + bytes(K.ROW_BYTES - len(st))
     b += pack(rows, saved or vals)
     mem = {AUX_BASE + i: x for i, x in enumerate(b)}
-    mem.update({NV_BASE: ord("N"), NV_BASE + 1: mask})
     return mem
 
 
@@ -168,15 +167,20 @@ def test_bulk_read_refuses_a_wrong_layout_and_read_rows_falls_back_per_row():
 
 
 # ---- what a snapshot reads ----
-def run_snapshot(tmp_path, monkeypatch, t0, t1, mask=0, full=False):
+def run_snapshot(tmp_path, monkeypatch, t0, t1, full=False):
     rows = t0["ROWS"]
     vals = values(rows)
-    io, box = FakeIo(xdata(rows, vals, mask=mask)), FakeBox(vals)
+    io, box = FakeIo(xdata(rows, vals)), FakeBox(vals)
+    box.sessions = 0
     p0, p1 = tmp_path / "old.settings_table.py", tmp_path / "new.settings_table.py"
     for p, t in ((p0, t0), (p1, t1)):
         p.write_text(f"STORE = {t['STORE']!r}\nROWS = {t['ROWS']!r}\n")
     (tmp_path / "x-be.map").write_text(MAP)
-    monkeypatch.setattr(K, "session", lambda a, m, fn: fn(io, box, MAP))
+
+    def session(a, m, fn, schema=True):
+        box.sessions += 1
+        return fn(io, box, MAP)
+    monkeypatch.setattr(K, "session", session)
     monkeypatch.setattr(K, "LOG", tmp_path / "keep.log")
     import i2cbus
     monkeypatch.setattr(i2cbus, "require_unit", lambda *a, **k: None)
@@ -187,14 +191,8 @@ def run_snapshot(tmp_path, monkeypatch, t0, t1, mask=0, full=False):
 
 def test_unchanged_layout_skips_the_snapshot(tmp_path, monkeypatch):
     snap, box, log = run_snapshot(tmp_path, monkeypatch, table(), table())
-    assert snap["mode"] == "skip" and snap["values"] == {} and box.gets == []
+    assert snap["mode"] == "skip" and snap["values"] == {} and box.gets == [] and box.sessions == 0     # the bus is not touched
     assert "settings layout unchanged: snapshot/restore skipped" in log
-
-
-def test_unchanged_layout_carries_panel_time_and_unsaved_aux(tmp_path, monkeypatch):
-    snap, box, _ = run_snapshot(tmp_path, monkeypatch, table(), table(), mask=K.NV_BITS["PANEL"] | K.NV_BITS["AUX"])
-    aux = {r["name"] for r in K.stored_rows(table()["ROWS"]) if not K.is_sdk(r)}
-    assert box.gets == list(K.PANEL_ROWS) and aux <= set(snap["values"])
 
 
 def test_changed_default_only_reads_nothing_before_the_flash(tmp_path, monkeypatch):
@@ -232,7 +230,7 @@ def test_restore_after_skip_touches_only_changed_default_rows(tmp_path, monkeypa
             writes.append(("save",))
 
     box = Box({"contrast": old_def})
-    monkeypatch.setattr(K, "session", lambda a, m, fn: fn(FakeIo({}), box, MAP))
+    monkeypatch.setattr(K, "session", lambda a, m, fn, schema=True: fn(FakeIo({}), box, MAP))
     monkeypatch.setattr(K, "LOG", tmp_path / "keep.log")
     import i2cbus
     monkeypatch.setattr(i2cbus, "require_unit", lambda *a, **k: None)
@@ -255,5 +253,33 @@ def test_bulk_read_matches_the_mailbox_in_the_sim(fw_image):
         box = K.fast_box(C)(bus, mt, sim=True)
         by = {r["name"]: r for r in t["ROWS"]}
         assert bulk is not None and bulk == {n: box.get_row(by[n]) for n in aux}
+    finally:
+        bus.close()
+
+
+@pytest.mark.slow
+def test_prepare_saves_pending_settings_and_sets_the_led_in_the_sim(fw_image):
+    """#404 AWTO_TC_FLASH_PREP: a dirty aux row and panel time are written (mask clear, flush why 8), LED pins both on, done count"""
+    import dbg_xdata
+    import fw_sim
+    import nv_test
+    import settings_cli as C
+    mt = Path(fw_image.map).read_text(errors="replace")
+    if nv_test.sym(mt, "g_ucAwtoFlashPrep") is None:
+        pytest.skip("image without the prepare command")
+    t = K.load_table(fw_image.settings_table)
+    bus = fw_sim.SimBus(fw_image.bin, fw_image.map)
+    try:
+        box = K.fast_box(C)(bus, mt, sim=True)
+        r = next(r for r in t["ROWS"] if r["name"] == "osd_transparency" or (not K.is_sdk(r) and "nv" in r["flags"] and r["max"] > r["min"]))
+        box.set_row(r, r["max"] if box.get_row(r) != r["max"] else r["min"], True)    # dirty, the gate would wait >= 10 s
+        nv = nv_test.sym(mt, "g_stAwtoNv")
+        d0 = nv_test.decode(dbg_xdata.read_blocks(bus, nv, nv_test.NV_SIZE))
+        assert d0["mask"] & ~0x20 != 0
+        assert K.prep_run(bus, box, mt, sim=True) is None
+        d = nv_test.decode(dbg_xdata.read_blocks(bus, nv, nv_test.NV_SIZE))
+        assert d["mask"] == 0 and d["why"] == K.NV_WHY_FLASH and d["item_wr"] > d0["item_wr"]
+        assert bus.xdata(nv_test.sym(mt, "g_ucAwtoLedPins"))[0] & K.LED_PINS == K.LED_PINS
+        assert bus.xdata(nv_test.sym(mt, "isr_g_ucAwtoLedMode"))[0] == 3        # AWTO_LED_FLASH: the breathe ISR leaves the pins
     finally:
         bus.close()

@@ -11,10 +11,10 @@ import sys
 from pathlib import Path
 
 P3 = 0xB0
-ON, BREATHE, OFF = "on colour", "standby colour breathing", "off"
+ON, BREATHE, OFF, FLASH = "on colour", "standby colour breathing", "off", "both colours (flash in progress)"
 STATE_LED = {"AC ON": ON, "INITIAL": ON, "SEARCH": ON, "DISPLAY SETTING": ON, "ACTIVE": ON, "FAST SWITCH": ON, "HOLD L1": ON,
              "NO SUPPORT": ON, "NO SIGNAL": ON, "WAKE SEARCH": ON, "POWER SAVING": BREATHE, "OFF": OFF}
-MODE_LED = {0: OFF, 1: ON, 2: BREATHE}            # RL6449_Project.h AWTO_LED_OFF / ON / BREATHE
+MODE_LED = {0: OFF, 1: ON, 2: BREATHE, 3: FLASH}  # RL6449_Project.h AWTO_LED_OFF / ON / BREATHE / FLASH
 BREATHE_MIN_EDGES = 4                             # P3.6 edges in a breathing phase: the PWM runs (one ramp step = 16 ms)
 
 

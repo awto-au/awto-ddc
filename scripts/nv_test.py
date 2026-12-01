@@ -38,7 +38,7 @@ GATE_S = 12.5           # AWTO_NV_STABLE_MS 10 s (worst: ACTIVE just reached; SA
 FORCE_S = 75.0          # AWTO_NV_FORCE_MS 60 s x 1.25
 POWER_S = 1.0           # flush inside UserInterfacePowerSwitch: same main pass; one pass <= 0.5 s x 2
 DDC_POLL_S = 0.2        # a host polling DDC/CI (ddcutil getvcp loop) well under the 10 s idle window
-WHY = {0: "-", 1: "gate", 2: "forced", 3: "power", 4: "close", 5: "test", 6: "second BriCon/CT item"}
+WHY = {0: "-", 1: "gate", 2: "forced", 3: "power", 4: "close", 5: "test", 6: "second BriCon/CT item", 7: "DDC/CI save", 8: "prepare for flash"}
 WHY_GATE, WHY_POWER, WHY_CLOSE, WHY_DDC = 1, 3, 4, 7    # RL6449_Project.h AWTO_NV_WHY_*
 FLUSH_ARG0 = 0x30                                       # AWTO_NV_LOG_FLUSH(why) = FLUSH_ARG0 + why (sync.tsv D4 31..37)
 MASK = ((0x01, "SYS"), (0x02, "OSD"), (0x04, "BRI"), (0x08, "CT"), (0x10, "SIX"), (0x20, "PANEL"), (0x40, "AUX"))

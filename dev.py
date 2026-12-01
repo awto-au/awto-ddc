@@ -938,6 +938,16 @@ def _settings_snapshot(u: dict, bus: int, img: Path):
     return out
 
 
+def _flash_prepare(u: dict, bus: int) -> None:
+    """test cmd AWTO_TC_FLASH_PREP on the running image (#404); a failure only warns: the flash goes on"""
+    m = _flashed(u).get("map")
+    if not m:
+        log("flash: no prepare command (no map for the image on the unit): pending settings may be lost", "WARN")
+        return
+    if _py("settings_keep.py", "prepare", "--bus", str(bus), "--serial", u["serial"], "--map", str(m)):
+        log("flash: prepare failed (tmp/logs/settings_keep.log): pending settings may be lost, LED not set", "WARN")
+
+
 def _settings_restore(u: dict, bus: int, snap, m: Path, tbl: Path | None) -> None:
     rc = _py("settings_keep.py", "restore", "--bus", str(bus), "--serial", u["serial"], "--map", str(m),
              *(["--table", str(tbl)] if tbl else []), "--snapshot", str(snap))
@@ -996,6 +1006,7 @@ def _flash_direct(extra: list[str]) -> int:
         wmode = "burst"
     log(f"flash: bus {bus} kind {kind}, write mode {wmode}, budget {max_min} min (checked before the first erase)")
     _flash_warn(bus)
+    _flash_prepare(u, bus)                  # #404: pending NVRAM saved, LED both colours; the last firmware call before ISP
     # #52.12: from here the flash holds an unknown mix; the old tag/map must not be used by dbg/osd/health.
     # tag "" -> _fwmap/_diag find nothing; image stays so `recover` can retry it.
     before = flash_registry.snapshot(u["serial"])

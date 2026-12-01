@@ -3460,6 +3460,10 @@ void AwtoDiagTestCmd(void)
         extern void set_defaults(void);
         set_defaults();
     }
+    else if(ucCmd == AWTO_TC_FLASH_PREP)                // #404 before ISP: save everything pending, LED 'flash in progress'
+    {
+        AwtoNvFlashPrep();
+    }
     else if(ucCmd == 0x3D)                              // #151 test: one real item write now (inert aux row kvm_prefill toggled)
     {
         extern void AwtoNvTestWrite(void);

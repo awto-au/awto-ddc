@@ -176,7 +176,7 @@ static void AwtoNvWrite(BYTE ucWhy)
         RTDNVRamSaveSixColorData();
     }
     AwtoNvGroup(AWTO_NV_LOG_G_COLOUR);
-    if((s_ucNvMaskW & ~AWTO_NV_PANEL) != 0)
+    if(((s_ucNvMaskW & ~AWTO_NV_PANEL) != 0) || (ucWhy == AWTO_NV_WHY_FLASH))
     {
         RTDNVRamSavePanelUsedTimeData();            // #151 I (Dan 2026-11-20): rides along with another write, never alone (the SDK skips it when unchanged)
         AwtoNvGroup(AWTO_NV_LOG_G_PANEL);
@@ -197,7 +197,7 @@ static void AwtoNvWrite(BYTE ucWhy)
         AwtoNvGroup(AWTO_NV_LOG_G_AUX);
     }
     s_ucNvFlushing = 0;
-    if((s_ucNvMaskW & ~AWTO_NV_PANEL) == 0)
+    if(((s_ucNvMaskW & ~AWTO_NV_PANEL) == 0) && (ucWhy != AWTO_NV_WHY_FLASH))
     {
         g_stAwtoNv.ucMask |= (s_ucNvMaskW & AWTO_NV_PANEL);     // alone: stays RAM-only until another write
     }
@@ -213,6 +213,15 @@ void AwtoNvTestWrite(void)                          // test cmd 0x3D: a real ite
 void AwtoNvFlush(void)                              // UserInterfacePowerSwitch: power off, power saving (panel off)
 {
     AwtoNvWrite(AWTO_NV_WHY_POWER);
+}
+
+__xdata BYTE g_ucAwtoFlashPrep;
+
+void AwtoNvFlashPrep(void)                          // host before ISP (#404): every pending item + panel time, LED, then done
+{
+    AwtoNvWrite(AWTO_NV_WHY_FLASH);
+    SysMachineLedFlash();
+    g_ucAwtoFlashPrep++;
 }
 
 static __xdata WORD s_usNvEl;

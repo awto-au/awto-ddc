@@ -75,7 +75,7 @@
 #define AWTO_LED_OFF                                            0       // also the sync.tsv 1C arg
 #define AWTO_LED_ON                                             1
 #define AWTO_LED_BREATHE                                        2
-#define AWTO_LED_FLASH                                          3       // flash mode (#403 stage 4): video_flash.c drives the pins (AwtoLedFlash), ISR breathing off
+#define AWTO_LED_FLASH                                          3       // flash: ISR breathing off; video flash drives the pins (#403), prepare 0x71 = both on, held through ISP (#404)
 extern void AwtoLedFlash(unsigned char ucOn, unsigned char ucStby);    // flash mode only: pin levels, 1 = lit
 extern void SysMachineLedNow(void);             // the current state's colour again (flash mode exit)
 #define AWTO_LED_PINS(on, stby)                                 { isr_g_ucAwtoLedMode = AWTO_LED_FLASH; bLED_ON = ((on) != 0); bLED_STANDBY = ((stby) != 0); }   // flash mode only: the bank-14 engine (EA = 0, led.c may be mid-rewrite)
@@ -88,6 +88,7 @@ extern volatile __xdata unsigned char isr_g_ucAwtoLedUp;
 extern volatile __xdata unsigned char g_ucAwtoLedPins;  // P3 pin levels (MCU_FFE3, bus value) once per main-loop pass: debug-readable
 extern void AwtoLedSet(unsigned char ucMode, unsigned char ucState);    // SysMachineLed only
 extern void SysMachineLedBoot(void);
+extern void SysMachineLedFlash(void);                         // AWTO_LED_FLASH until the next boot (AwtoNvFlashPrep only)
 // Timer2 ticks each millisecond.  The accumulator produces 1 kHz pulse-density PWM;
 // brightness moves one step every 16 ms for an approximately 8.2 s breathe cycle.
 #define AWTO_LED_T2ISR()                                        do { \
@@ -148,6 +149,8 @@ extern __xdata unsigned char g_ucAwtoNvSwitch;                  // an input swit
 extern void AwtoNvLoad(void);                                   // AwtoSetInit: aux rows, stored input
 extern void AwtoNvService(void);                                // AwtoSetLoop: the flush gate
 extern void AwtoNvFlush(void);                                  // power-off / saving entry: write all dirty items now
+extern void AwtoNvFlashPrep(void);                              // test cmd AWTO_TC_FLASH_PREP: save all now, LED 'flash in progress', g_ucAwtoFlashPrep++
+extern __xdata unsigned char g_ucAwtoFlashPrep;                 // prepare-for-flash runs completed (the host waits for a change)
 extern void AwtoNvCommitSel(void);                              // source selector choice: input saved at the gate, card
 #define AWTO_NV_SYS                                             0x01
 #define AWTO_NV_OSD                                             0x02
@@ -178,6 +181,7 @@ extern void AwtoNvCommitSel(void);                              // source select
 #define AWTO_NV_WHY_TEST                                        5
 #define AWTO_NV_WHY_SNAP                                        6       // a second BriCon / ColorProc item while one waited
 #define AWTO_NV_WHY_DDC                                         7       // DDC/CI save current settings (MCCS 0x0C, VCP 0xE3 = 2)
+#define AWTO_NV_WHY_FLASH                                       8       // prepare for flash (AWTO_TC_FLASH_PREP): every dirty item and panel time (#404)
 // Flush result line (AWTO_SYNC_EV_NV, arg AWTO_NV_LOG_ARG(why), fmt nvw): value = deltas across the flush, saturating
 // [31:27] items written by group (AWTO_NV_LOG_G_*) | [26:25] erases | [24:19] programs | [18:9] bytes | [8:0] ms (AwtoMs tick)
 #define AWTO_NV_LOG_ARG(why)                                    (0x10 + (why))
@@ -1488,7 +1492,7 @@ extern void AwtoDdrNoteWrite(void);                 // g_aucAwtoNote -> its DDR 
 extern unsigned char AwtoDdrNoteRead(unsigned int usSeq, unsigned char ucBurst);    // 1 = burst ucBurst of that line is in the read buffer (AWTO_DDRN_BYTE)
 extern __xdata unsigned int g_usAwtoT2Base;         // 0xFFFF until Timer2 runs (ring stamps are WDT time then: AwtoSyncT2Start re-bases them)
 #define AWTO_TC_VFLASH                                          0x12    // test cmd: flash-in-video pre-validate of the frozen frame (fw/test/video_flash.c, #403): read-only, result g_stAwtoVf + sync lines
-#define AWTO_TC_VFWRITE                                         0x13    // test cmd: pre-validate + write the ONE scratch sector of the frozen frame (fw/test/video_flash.c, #403 stage 4); address-guarded
+#define AWTO_TC_VFWRITE                                        0x13    // test cmd: pre-validate + write the ONE scratch sector of the frozen frame (fw/test/video_flash.c, #403 stage 4); address-guarded
 #define AWTO_TC_VFIMAGE                                         0x14    // test cmd: pre-validate + write every listed image sector (banks 0-13) with the bank-14 engine, EA = 0 (#403 stage 7)
 #define AWTO_TC_VFENGINE                                        0x15    // test cmd: the scratch sector with the bank-14 engine (EA = 0), the stage 7 code on a harmless sector
 extern void AwtoVfWriteStart(unsigned char ucMode);     // 1 scratch SDK path, 2 image engine, 3 scratch engine (test cmd - AWTO_TC_VFWRITE + 1)
@@ -1501,6 +1505,7 @@ extern void SysMachineFlashHeld(void);              // main pass in flash mode: 
 #define AWTO_VF_EV_FM_KEY                                       0x13    // AWTO_SYNC_EV_VFLASH args used outside video_flash.c (sync.tsv BA rows)
 #define AWTO_VF_EV_FM_HELD                                      0x14
 #define AWTO_FLASH_MODE_IGNORE(arg, val)                        { if(g_ucAwtoFlashIgn != 0xFF) { g_ucAwtoFlashIgn++; } AwtoSyncPush(AWTO_SYNC_EV_VFLASH, (arg), (val)); }    // flash-in-video pre-validate (#403): arg VF_EV_* (fw/test/video_flash.c), value = count / ms
+#define AWTO_TC_FLASH_PREP                                      0x71    // test cmd: before ISP: NVRAM flush incl. panel time, LED both colours, done counter (#404)
 #define AWTO_TC_HOST_NOTE                                       0x35    // test cmd: the host wrote the slot (tag = g_usAwtoNoteN + 1) over 0x35: log it (#273)
 extern __xdata unsigned int g_usAwtoNoteN;
 extern __xdata unsigned char g_aucAwtoNote[AWTO_NOTE_SIZE];

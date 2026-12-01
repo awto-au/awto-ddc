@@ -97,6 +97,7 @@ D4	34	nvw	NVRAM flush (menu / selector close): %	flash
 D4	35	nvw	NVRAM flush (test cmd 0x3D): %	flash
 D4	36	nvw	NVRAM write outside the gate: %	warning
 D4	37	nvw	NVRAM flush (DDC/CI save settings): %	flash
+D4	38	nvw	NVRAM flush (prepare for flash): %	flash
 D4	0C	n	flash:type % found by the SDK (tFlashInformation index:24 = MX25L8006E, 254 = none)	flash
 D5	*	n	(the {AWTO_SYNC_REPEAT_LINES} lines above repeated % more times)
 D6	*	portx	wake by the SDK source detect, not our poll (poll state %)
@@ -161,6 +162,7 @@ C0	05	vport	picture lost on %
 1C	00	sname	LED:off (%)
 1C	01	sname	LED:on colour (%)
 1C	02	sname	LED:standby colour breathing (%)
+1C	03	sname	LED:both colours, flash in progress (%)
 90	14	-	judge:source unstable
 90	15	-	judge:timing change
 90	16	-	judge:interlace change

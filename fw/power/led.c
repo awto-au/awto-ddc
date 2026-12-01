@@ -18,9 +18,13 @@ void AwtoLedSet(unsigned char ucMode, unsigned char ucState)
     isr_g_ucAwtoLedLevel = 0;
     isr_g_ucAwtoLedTick = 0;
     isr_g_ucAwtoLedUp = 1;
-    if(ucMode == AWTO_LED_ON)
+    if((ucMode == AWTO_LED_ON) || (ucMode == AWTO_LED_FLASH))
     {
         bLED_ON = 1;
+    }
+    if(ucMode == AWTO_LED_FLASH)
+    {
+        bLED_STANDBY = 1;                           // both colours: flash in progress (#404)
     }
     isr_g_ucAwtoLedMode = ucMode;
     g_ucAwtoLedPins = MCU_FFE3_PORT3_PIN_REG;
