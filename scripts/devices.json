@@ -4,8 +4,8 @@
     "1": {
       "serial": "AWT26110001",
       "input": "HDMI",
-      "connector": "card2-HDMI-A-3",
-      "gdctl": "HDMI-3",
+      "connector": "card1-HDMI-A-1",
+      "gdctl": "HDMI-1",
       "bus_kind": "ddc",
       "write_mode": "burst",
       "be": true,
@@ -16,8 +16,8 @@
     "2": {
       "serial": "AWT26110002",
       "input": "DP",
-      "connector": "card2-DP-2",
-      "gdctl": "DP-2",
+      "connector": "card1-DP-1",
+      "gdctl": "DP-1",
       "bus_kind": "dp-aux",
       "write_mode": "burst",
       "be": true,
@@ -29,14 +29,14 @@
       "serial": "AWT26110003",
       "settings": {"disp_rotate": "180", "console_mode": "Always"},
       "input": "DP",
-      "connector": "card1-DP-1",
-      "gdctl": "DP-1",
+      "connector": "card1-DP-3",
+      "gdctl": "DP-3",
       "bus_kind": "dp-aux",
       "write_mode": "burst",
       "be": true,
       "relay": null,
       "test": true,
-      "note": "2026-11-28: Dan recabled: unit 3 now only on Intel card1-DP-1 (drm_dp_aux0: aux-fast flash 175 sectors in 52 s), enabled by gdctl (temporary) at 3840,0 above the Philips; its old HDMI-A-2 and NVIDIA DP-4 cables are gone (Philips 288E2 now on Intel HDMI-A-2 bus 11 + NVIDIA DP-3). 2026-11-20: Dan wired a DP cable to unit 3 too: NVIDIA card2-DP-4 (EDID serial AWT26110003), switched OFF in GNOME on purpose (layout is as Dan wants it): never enable it; free for KVM / input-switch tests via the monitor side (D1). 2026-11-13T12:00: KEEP Rotate 180 (Dan: 'leave it there for that monitor'), stored in NVRAM; a --full flash erases NVRAM -> set disp_rotate 180 again after any flash and check it. 2026-11-13T11:30: TEST UNIT from now on (Dan: 'all tests on the monitor at the top'); units 1 and 2 are working screens. The Sonoff so-th-1 relay still feeds unit 2, not unit 3: hass_power cycles of the test unit need Dan to move the relay. 2026-11-13T10:53: RECOVERED over Intel HDMI-A-2 bus 11 (unit 2's cable moved by Dan), image wb-p14ui-rec3, health ACTIVE 4K60; now on card1-HDMI-A-2. 2026-11-13T08:31: OFFLINE, half-flashed (wb-p14ui-one1 byte mode over DP AUX stopped at 5/214 sectors, scaler reset; DP-4 dark, no AUX/ISP answer). Replaced on DP-4/DP-2 by the Philips (Dan). Recovery: ISP over an HDMI DDC bus (unit 2's Intel HDMI-A-2 cable into unit 3's HDMI input), resume in burst mode. Issue: see #177. 2026-11-08T19:08: so-th-1 no longer feeds unit 3 (Dan: it feeds unit 2). 2026-11-08T14:00: Dan's working screen again, hands off (tests on unit 2 only, memory units-test-policy). 2026-11-08T11:42: recabled by Dan to NVIDIA DP-4 (AUX bus 21 by EDID scan); Intel DP-1 disconnected. 2026-11-06 10:41: Intel HDMI-A-2 (bus 11) + Intel DP-1; Sonoff so-th-1 confirmed by relay-off test"
+      "note": "2026-12-02: Dan: unit 3 back on DP, now NVIDIA card1-DP-3 (the Intel iGPU is off in the BIOS since 2026-11-30, #401): I2C-over-AUX, no drm_dp_aux, flash is slow (#380). Connector names changed with the NVIDIA card now card1: unit 1 card1-HDMI-A-1, unit 2 card1-DP-1, unit 3 card1-DP-3, Philips card1-DP-2. 2026-11-28: Dan recabled: unit 3 now only on Intel card1-DP-1 (drm_dp_aux0: aux-fast flash 175 sectors in 52 s), enabled by gdctl (temporary) at 3840,0 above the Philips; its old HDMI-A-2 and NVIDIA DP-4 cables are gone (Philips 288E2 now on Intel HDMI-A-2 bus 11 + NVIDIA DP-3). 2026-11-20: Dan wired a DP cable to unit 3 too: NVIDIA card2-DP-4 (EDID serial AWT26110003), switched OFF in GNOME on purpose (layout is as Dan wants it): never enable it; free for KVM / input-switch tests via the monitor side (D1). 2026-11-13T12:00: KEEP Rotate 180 (Dan: 'leave it there for that monitor'), stored in NVRAM; a --full flash erases NVRAM -> set disp_rotate 180 again after any flash and check it. 2026-11-13T11:30: TEST UNIT from now on (Dan: 'all tests on the monitor at the top'); units 1 and 2 are working screens. The Sonoff so-th-1 relay still feeds unit 2, not unit 3: hass_power cycles of the test unit need Dan to move the relay. 2026-11-13T10:53: RECOVERED over Intel HDMI-A-2 bus 11 (unit 2's cable moved by Dan), image wb-p14ui-rec3, health ACTIVE 4K60; now on card1-HDMI-A-2. 2026-11-13T08:31: OFFLINE, half-flashed (wb-p14ui-one1 byte mode over DP AUX stopped at 5/214 sectors, scaler reset; DP-4 dark, no AUX/ISP answer). Replaced on DP-4/DP-2 by the Philips (Dan). Recovery: ISP over an HDMI DDC bus (unit 2's Intel HDMI-A-2 cable into unit 3's HDMI input), resume in burst mode. Issue: see #177. 2026-11-08T19:08: so-th-1 no longer feeds unit 3 (Dan: it feeds unit 2). 2026-11-08T14:00: Dan's working screen again, hands off (tests on unit 2 only, memory units-test-policy). 2026-11-08T11:42: recabled by Dan to NVIDIA DP-4 (AUX bus 21 by EDID scan); Intel DP-1 disconnected. 2026-11-06 10:41: Intel HDMI-A-2 (bus 11) + Intel DP-1; Sonoff so-th-1 confirmed by relay-off test"
     }
   },
   "reference": {
