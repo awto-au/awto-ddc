@@ -104,6 +104,32 @@ void SysMachineLedBoot(void)
     SysMachineLed(AWTO_SYS_AC_ON);
 }
 
+void SysMachineLedNow(void)
+{
+    SysMachineLed(s_ucSysState);
+}
+
+//--------------------------------------------------
+// Description  : #403 flash mode: the machine is held; a power / mode target written while held is logged once (it runs after the write)
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+static __xdata BYTE s_ucSysFlashHeld;
+
+void SysMachineFlashHeld(void)
+{
+    BYTE ucP = (BYTE)((GET_TARGET_POWER_STATUS() << 4) | GET_MODE_RESET_TARGET());
+
+    if(ucP != s_ucSysFlashHeld)
+    {
+        s_ucSysFlashHeld = ucP;
+        if((GET_TARGET_POWER_STATUS() != _POWER_STATUS_NONE) || (GET_MODE_RESET_TARGET() != _MODE_ACTION_NO_RESET_MODE))
+        {
+            AWTO_FLASH_MODE_IGNORE(AWTO_VF_EV_FM_HELD, ucP);
+        }
+    }
+}
+
 //--------------------------------------------------
 // Description  : The SDK rule for a mode change: every SDK handler has seen the last one (its change flag is clear)
 // Input Value  : None
@@ -212,6 +238,15 @@ void SysMachineRequest(BYTE ucReq, BYTE ucBy)
 {
     BYTE ucOut = AWTO_SYS_OK;                   // the one local: XDATA is full (#162 step 3)
 
+    if(g_ucAwtoFlashMode != 0)                  // #403 flash mode: every power / mode / fast-path request dropped, logged
+    {
+        if(g_ucAwtoFlashIgn != 0xFF)
+        {
+            g_ucAwtoFlashIgn++;
+        }
+        AwtoSyncPush(AWTO_SW_EV_SYS_REQ, ucReq, ((WORD)ucBy << 8) | AWTO_SYS_FLASHMODE);
+        return;
+    }
     if(ucReq >= AWTO_SYS_REQ_FAST)              // fast path / hold: state only, the fast path owns the scaler work
     {
         ucOut = ((ucReq == AWTO_SYS_REQ_FAST) && ((s_ucSysState == AWTO_SYS_ACTIVE) || (s_ucSysState == AWTO_SYS_HOLD))) ? AWTO_SYS_FAST :

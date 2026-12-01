@@ -197,6 +197,13 @@
 #define AWTO_F_READ_INSTRUCTION_DRIVE_SI_FALL           0x10
 #define AWTO_F_READ_INSTRUCTION_LATCH_SO_RISE           0x20
 #define AWTO_F_READ_INSTRUCTION_SI_DLY_SEL              0x0C
+#define AWTO_R_ACCESS_FLASH_ADDR_0                      0xFF78
+#define AWTO_R_ACCESS_FLASH_ADDR_1                      0xFF79
+#define AWTO_R_ACCESS_FLASH_ADDR_2                      0xFF7A
+#define AWTO_R_ACCESS_FLASH_DATA_PORT                   0xFF7B
+#define AWTO_R_ACCESS_FLASH_DATA_CTRL                   0xFF7C
+#define AWTO_F_ACCESS_FLASH_DATA_CTRL_ACCESS_FLASH_ADDR_AUTO_INC 0x02
+#define AWTO_F_ACCESS_FLASH_DATA_CTRL_ACCESS_FLASH_EN   0x01
 #define AWTO_R_WATCHDOG_CNT2_VALUE                      0xFFAA
 #define AWTO_R_WATCHDOG_CNT23_VALUE                     0xFFAB
 #define AWTO_R_WATCHDOG_CNT3_VALUE                      0xFFAC
@@ -212,6 +219,7 @@
 #define AWTO_F_MCU_CLK_CONTROL_1_FLASH_CLK_DIV2         0x0F
 #define AWTO_R_WATCHDOG_TIMER                           0xFFEA
 #define AWTO_F_WATCHDOG_TIMER_CLR_WDT                   0x40
+#define AWTO_F_WATCHDOG_TIMER_SF_HLT_WDT_EN             0x20
 #define AWTO_F_MCU_CONTROL_MCU_CLK_SEL                  0x02
 
 #endif

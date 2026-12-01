@@ -118,3 +118,5 @@ date	commit	image	label	passes	cycles_pass	work	stub_entries	stub_cyc	instr_pass
 2026-11-27T19:25:18+11:00	f4c43723	AWT26110003-f4c43723-be	#362 after: MOV A,#data 2 cycles (databook Table 2-4), same image	12	184178	158342	54.0	2540	123284	410.6			583267								
 2026-11-27T19:25:19+11:00	f4c43723	AWT26110003-f4c43723-be	#362 after: MOV A,#data 2 cycles (databook Table 2-4), same image													0	300	19.5	0.75		
 2026-11-28T12:43:39+11:00	3a4e1e45	osd_model-4k-busy	#367 osd render (integrate)																	1.16	5.1/28
+2026-12-02T10:12:05+11:00	3bf74893	AWT26110003-d2b07133-be	#403 stage 4 idle cost: main d2b07133 vs video-flash-write (flash mode checks, write states)	12	172792	149774	55.1	2574	116320	418.9			579362		
+2026-12-02T10:13:24+11:00	3bf74893	AWT26110003-3bf74893+-be	#403 stage 4 idle cost: main d2b07133 vs video-flash-write (flash mode checks, write states)	12	172773	149774	55.1	2574	116302	418.9			583018		

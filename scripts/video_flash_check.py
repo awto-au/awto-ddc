@@ -2,6 +2,11 @@
 """Flash-over-video stage 2 (awto-ddc#403): show a stage-1 encoded frame on the unit, read a sample back from DDR, decode it on the host.
 
 usage: ./dev.py video-flash [--unit N] fw [--image BIN] [--sectors 1,2,3|all]   stage 3: the unit's own pre-validate of the frozen frame (test cmd 0x12, writes nothing)
+       ./dev.py video-flash [--unit N] write --sector 0xF8000                        stage 4: test pattern frame, the unit writes its scratch sector (test cmd 0x13),
+                                                                                    then an independent ISP read-back (isp-read) + compare; host displays woken first
+       ./dev.py video-flash [--unit N] isp-read --sector 0xF8000 [--expect blank|pattern]   ISP read of one sector + compare (MCU halted, scaler reset after)
+       ./dev.py video-flash [--unit N] write --engine                                same with the bank-14 engine (EA = 0, test cmd 0x15)
+       ./dev.py video-flash [--unit N] image                                          stage 7: the unit rewrites its running image (banks 0-13, boot_last) from the frame
        ./dev.py video-flash [--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S]   hardware: frame on screen, freeze, read, restore
        ./dev.py video-flash check [READS.json]                                                  offline: decode + compare a saved read set
 - No flash write, no firmware change: frame mode 0x0C, the host window, capture freeze (P5_27 / P45_27 bit2), MCU_DC reads (ddr_capture_check).
@@ -23,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sync_log as SL
 import video_flash_decode as D
 import video_flash_encode as E
 import video_flash_fmt as F
@@ -477,7 +483,24 @@ def send(a) -> int:
 
 
 VF_FIELDS = ("go", "seq", "state", "why", "sectors", "pages", "alt", "lost", "sec_ok", "sec_bad", "retry", "ms")
-VF_WHY = {0: "ok", 1: "capture not frozen", 2: "header refused", 3: "record(s) lost", 4: "sector CRC mismatch", 5: "stall", 6: "no ladder at DDR line 0 or 1079"}
+VF_WR_FIELDS = ("wr_sector", "wr_before", "wr_pages", "wr_bad", "wr_ms")
+VF_WHY = {0: "ok", 1: "capture not frozen", 2: "header refused", 3: "record(s) lost", 4: "sector CRC mismatch", 5: "stall", 6: "no ladder at DDR line 0 or 1079",
+          7: "address guard", 8: "record lost after the erase", 9: "erase not blank / WIP", 10: "read-back CRC", 11: "not one sector", 12: "protection not restored",
+          13: "flash-mode run limit", 14: "watchdog counts flash halts", 15: "flash chip is not MX25L8006E"}
+VF_WR_BYTES = 35                         # StAwtoVf with the stage 4 / 7 fields
+VF_TC_IMAGE, VF_TC_ENGINE = 0x14, 0x15   # AWTO_TC_VFIMAGE / AWTO_TC_VFENGINE
+IMG_END = 0xE0000                        # video_flash.c VF_IMG_END: banks 0-13
+POLL_S = 0.25                            # struct poll period (one poll ~30-60 ms over NVIDIA I2C-over-AUX)
+POLL_IMAGE_S = 2.0                       # stage 7: the debug slave is deaf for the whole engine phase (EA = 0): poll sparsely
+PAGE_B = 256
+SE_TYP_S, SE_MAX_S = 0.040, 0.200        # MX25L8006E Table (datasheet v1.6): tSE, tW, tBP typ / max
+TW_TYP_S, TW_MAX_S = 0.005, 0.040
+TBP_TYP_S, TBP_MAX_S = 9e-6, 50e-6
+VF_TC_WRITE = 0x13                       # AWTO_TC_VFWRITE
+WR_WORST_S = 3.2                         # one scratch-sector run at MX25L8006E maxima (tW 40 ms, tSE 200 ms, tBP 50 us): video_flash.c VF_RUN_LIMIT_MS
+WR_FLAGS_ALL = 0x0F                      # video_flash.c VF_WR_F_ERASED | BLANK | VERIFIED | PROTECTED
+SR_PROTECTED = 0x9C                      # SRWD | BP2..0 (MX25L8006E), what the SDK WRDis leaves
+POLL_ERR_MAX = 40                        # struct polls that NAK in a row (flash halts make the MCU deaf <= 200 ms; ~30 ms per poll) before the host gives up
 VF_BYTES = 20                            # StAwtoVf (fw/test/video_flash.c): 4 bytes, then 8 big-endian words
 VF_TC = 0x12                             # AWTO_TC_VFLASH
 VF_ST_RUN = 1
@@ -491,12 +514,168 @@ def parse_vf(b: bytes) -> dict:
     return dict(zip(VF_FIELDS, [*b[:4], *(int.from_bytes(b[o:o + 2], "big") for o in range(4, VF_BYTES, 2))], strict=True))
 
 
+def parse_vfw(b: bytes) -> dict:
+    """g_stAwtoVf incl. the stage 4 write fields."""
+    r = parse_vf(b[:VF_BYTES])
+    r.update({k: int.from_bytes(b[VF_BYTES + 2 * i:VF_BYTES + 2 * i + 2], "big") for i, k in enumerate(VF_WR_FIELDS)})
+    r.update({"wr_flags": b[30], "wr_sr": b[31], "wr_ign": b[32], "wr_done": int.from_bytes(b[33:35], "big")})
+    return r
+
+
+def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
+    """Frame of `plan` on the unit, freeze, test cmd `tc`, poll g_stAwtoVf every poll_s until the run ends or `hold`; restore (unfreeze, SDK
+    memory mode, console). Poll NAKs are counted, not fatal: the MCU is deaf in a flash halt, and for the whole engine phase (EA = 0)."""
+    import ddr_capture_check as C
+    import ddr_frame_test as T
+    import ddr_freeze_test as FT
+    T.LOG = LOG
+    E.write_frame(E.frame_from_levels(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
+    addr = SL.sym(Path(a.map), "g_stAwtoVf")
+    d = T.Dbg(a.unit, a.bus)
+    n_log = len(host_lines())
+    proc = t_on = None
+    res: dict = {}
+    errs = 0
+    try:
+        FT.frame_mode(d.io)
+        t_on = time.monotonic()
+        proc = C.pattern_start(FT, a.connector)
+        while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in host_lines()[n_log:]):
+            pass
+        t = time.monotonic()
+        while time.monotonic() - t < LAND_S:
+            pass
+        FT.freeze(d.io, True)
+        seq0 = parse_vfw(d.block(addr, VF_WR_BYTES))["seq"]
+        FT.pwr(d.io, FT.TESTCMD, tc)
+        t_cmd = time.monotonic()
+        say(f"test cmd {tc:#04x} sent {t_cmd - t_on:.2f} s after the window start")
+        done = False
+        while time.monotonic() - t_cmd < hold:
+            t = time.monotonic()
+            try:
+                res = parse_vfw(d.block(addr, VF_WR_BYTES))
+                if res["seq"] != seq0 and res["state"] != VF_ST_RUN:
+                    done = True
+                    break
+            except OSError:
+                errs += 1
+            while time.monotonic() - t < poll_s:
+                pass
+        if not done:
+            say(f"hold limit {hold} s reached before the firmware finished (last {res})")
+        res["host_s"] = round(time.monotonic() - t_cmd, 2)
+        res["poll_errors"] = errs
+        res["done"] = done
+    finally:
+        if proc is not None and res.get("done", False):
+            FT.finish(d, proc, t_on)
+            say(f"flash frame on screen {time.monotonic() - t_on:.2f} s")
+        elif proc is not None:                       # run not finished: the frame stays frozen (a mode set now could unfreeze it mid-write)
+            FT.pattern_cmd("quit")
+            say(f"run not finished: capture left frozen, host window closed after {time.monotonic() - t_on:.2f} s")
+        d.io.close()
+    say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')})")
+    return res
+
+
+def write_ok(res: dict, plan: E.Plan) -> bool:
+    return (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_pages") == plan.header.pages and res.get("wr_bad") == 0
+            and res.get("wr_flags") == WR_FLAGS_ALL and (res.get("wr_sr", 0) & SR_PROTECTED) == SR_PROTECTED)
+
+
+def write(a) -> int:
+    """Stage 4 on the unit: test-pattern frame for the scratch sector, test cmd 0x13 (SDK path) or 0x15 (--engine: the bank-14 engine, EA = 0).
+    The independent ISP read-back is `isp-read` (dev.py runs it right after, outside the debug link)."""
+    sector = int(a.sector, 0)
+    if sector != E.SCRATCH_ADDR:
+        raise SystemExit(f"refused: {sector:#x} is not the scratch sector {E.SCRATCH_ADDR:#x} (the firmware's address guard would refuse it too); nothing sent")
+    idx = sector // F.SECTOR
+    plan = E.plan(E.test_image(idx), [idx], None, SESSION, F.COPIES)
+    n_rec = 2 * len(plan.records) + len(plan.header.sectors)
+    hold = round(PRE_READ_S + FW_FIXED_S + FW_MARGIN * (FW_REC_S * n_rec + WR_WORST_S), 1)
+    say(f"write ({'bank-14 engine, test cmd 0x15' if a.engine else 'SDK path, test cmd 0x13'}): sector {sector:#x} (index {idx:#x}), test pattern, "
+        f"{plan.header.pages} page records; hold limit {hold} s ({PRE_READ_S} + {FW_FIXED_S} + {FW_MARGIN} x ({FW_REC_S} s x {n_rec} records + {WR_WORST_S} s datasheet write worst case))")
+    res = _run_write(a, plan, VF_TC_ENGINE if a.engine else VF_TC_WRITE, hold, POLL_S)
+    ok = write_ok(res, plan)
+    say(f"VERDICT {'FIRMWARE WRITE OK: pre-validate, erase, ' + str(plan.header.pages) + ' pages, read-back CRC32, SR ' + hex(res.get('wr_sr', 0)) if ok else 'FIRMWARE WRITE NOT OK'}")
+    (ROOT / "tmp/logs/video_flash_write.json").write_text(json.dumps({"sector": sector, "engine": a.engine, "result": res}))
+    return 0 if ok else 1
+
+
+def image_sectors(img: bytes) -> tuple[list[int], list[str]]:
+    """Stage 7 list: every non-blank image sector of banks 0-13 (bank 14 = the engine, never written), minus the per-unit EDID sector."""
+    from build_fw_edid_sector import edid_offsets
+    skip = {edid_offsets(img)[0] // F.SECTOR: "per-unit EDID sector (dev.py deploy)"}
+    n = min(len(img) // F.SECTOR, IMG_END // F.SECTOR)
+    out = [i for i in range(n) if i not in skip and img[i * F.SECTOR:(i + 1) * F.SECTOR] != bytes([F.BLANK]) * F.SECTOR]
+    return out, [f"{i:#x}: {why}" for i, why in skip.items()]
+
+
+def image(a) -> int:
+    """Stage 7: the unit rewrites its own image sectors (banks 0-13, boot_last) from the frame with the bank-14 engine (test cmd 0x14).
+    IMAGE must be the running image (dev.py passes the flash record's): identical content, so a successful run changes no byte."""
+    img = Path(a.image).read_bytes()
+    secs, skipped = image_sectors(img)
+    plan = E.plan(img, secs, None, SESSION, F.COPIES)
+    pages = plan.header.pages
+    pre = FW_REC_S * (len(plan.records) + len(secs))
+    typ = len(secs) * (SE_TYP_S + 2 * TW_TYP_S + FW_REC_S) + pages * (FW_REC_S + 2 * TW_TYP_S + PAGE_B * TBP_TYP_S)
+    worst = len(secs) * (SE_MAX_S + 2 * TW_MAX_S + FW_REC_S) + pages * (FW_REC_S + 2 * TW_MAX_S + PAGE_B * TBP_MAX_S)
+    hold = round(PRE_READ_S + FW_FIXED_S + FW_MARGIN * (pre + worst), 1)
+    say(f"stage 7 starting: {len(secs)} sectors ({pages} pages, {len(plan.records)} records), projected {pre + typ:.0f} s "
+        f"(pre-pass {pre:.1f} s + write {typ:.1f} s at datasheet typ), datasheet worst {pre + worst:.0f} s, hold limit {hold} s; "
+        f"image {Path(a.image).name}; skipped {skipped}; order boot_last, first {plan.header.sectors[0][0]:#x}, last {plan.header.sectors[-1][0]:#x}")
+    res = _run_write(a, plan, VF_TC_IMAGE, hold, POLL_IMAGE_S)
+    ok = (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_done") == len(secs) and res.get("wr_pages") == pages
+          and res.get("wr_bad") == 0 and res.get("wr_flags") == WR_FLAGS_ALL)
+    say(f"VERDICT {'IMAGE SELF-WRITE OK: ' + str(len(secs)) + ' sectors erased, programmed and CRC-verified by the firmware' if ok else 'IMAGE SELF-WRITE NOT OK'}")
+    (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "sectors": secs, "result": res}))
+    return 0 if ok else 1
+
+
+def isp_read(a) -> int:
+    """ISP read of one sector over the unit's bus (MCU halted), compare with blank / the test pattern; status register; scaler reset after."""
+    import rtd_flash_sector as RS
+    sector = int(a.sector, 0)
+    want = bytes([F.BLANK]) * F.SECTOR if a.expect == "blank" else E.test_pattern(sector // F.SECTOR)
+    (ROOT / "tmp/logs").mkdir(parents=True, exist_ok=True)
+    with open(ROOT / "tmp/logs/video_flash_isp.log", "a") as lg:
+        RS.LOG = lg
+        return _isp_read(a, RS, sector, want)
+
+
+def _isp_read(a, RS, sector: int, want: bytes) -> int:
+    import isostamp
+    isp = RS.Rtd(a.bus)
+    t0 = time.monotonic()
+    isp.write(0x6F, 0x80)                        # ISP mode (rtd_flash_sector main)
+    try:
+        if not isp.read(0x6F) & 0x80:
+            say("ISP mode not entered: nothing read")
+            return 3
+        jid = isp.common(RS.T_READ, 0x9F, nr=3).to_bytes(3, "big")
+        sr = isp.status()
+        cur = isp.read_flash(sector, F.SECTOR)
+    finally:
+        try:
+            isp.write(0xEE, 0x02)                # scaler reset: leaves ISP (as rtd_flash_sector); a dropped transfer is expected
+        except OSError:
+            pass
+    nd = sum(x != y for x, y in zip(cur, want, strict=True))
+    nb = sum(x != F.BLANK for x in cur)
+    say(f"{isostamp.now()} isp-read {sector:#x}: JEDEC {jid.hex()}, status register {sr:#04x}, {nb} non-blank bytes, vs {a.expect}: {nd} bytes differ, "
+        f"CRC32 {F.crc32(cur):#010x} (want {F.crc32(want):#010x}), {time.monotonic() - t0:.1f} s incl. ISP entry; scaler reset sent")
+    ok = nd == 0 and (a.expect == "blank" or (sr & SR_PROTECTED) == SR_PROTECTED)
+    say(f"VERDICT {'ISP READ-BACK EQUAL to ' + a.expect if ok else 'ISP READ-BACK DIFFERS from ' + a.expect}")
+    return 0 if ok else 1
+
+
 def fwrun(a) -> int:
     """Stage 3 on the unit: flash frame on screen, capture frozen, the firmware's own pre-validate (test cmd 0x12, nothing written to flash), result struct read back."""
     import ddr_capture_check as C
     import ddr_frame_test as T
     import ddr_freeze_test as FT
-    import sync_log as SL
     T.LOG = LOG
     img_path = Path(a.image)
     img = img_path.read_bytes()
@@ -547,7 +726,8 @@ def fwrun(a) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("send", "check", "probe", "fw"))
+    ap.add_argument("what", choices=("send", "check", "probe", "fw", "write", "isp-read", "image"))
+    ap.add_argument("--engine", action="store_true", help="write: the bank-14 engine (EA = 0, test cmd 0x15) instead of the SDK path")
     ap.add_argument("reads", nargs="?")
     ap.add_argument("--unit", type=int, default=3)
     ap.add_argument("--bus", type=int)
@@ -555,6 +735,8 @@ def main() -> int:
     ap.add_argument("--image")
     ap.add_argument("--map", help="fw: map of the running image (g_stAwtoVf)")
     ap.add_argument("--sectors", default=",".join(map(str, SECTORS_DEFAULT)))
+    ap.add_argument("--sector", default=hex(E.SCRATCH_ADDR), help="write / isp-read: flash address of the sector (write: the scratch sector only)")
+    ap.add_argument("--expect", choices=("blank", "pattern"), default="pattern", help="isp-read: compare with a blank sector or the test pattern")
     ap.add_argument("--flip", choices=("auto", "on", "off"), default="auto", help="memory line L holds encoded line 1079 - L: per port and per run (#405); auto = look for the ladder of copy 0")
     ap.add_argument("--cap-s", type=float, help="screen hold; default 4.5 s, or computed from the plan with --record")
     ap.add_argument("--copy0", action="store_true", help="read all of copy 0 (ladder + every record) on port B, hold computed (Dan lifted the cap 2026-12-02)")
@@ -566,6 +748,12 @@ def main() -> int:
         return 0 if analyse(json.loads(Path(a.reads or READS).read_text())) else 1
     if a.what == "fw":
         return fwrun(a)
+    if a.what == "write":
+        return write(a)
+    if a.what == "isp-read":
+        return isp_read(a)
+    if a.what == "image":
+        return image(a)
     return probe(a) if a.what == "probe" else send(a)
 
 

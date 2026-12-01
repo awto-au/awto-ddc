@@ -94,7 +94,14 @@ static void SysMainPass(void)
     AWTO_LP(1);
     AWTO_SW_MARK(1);
     AWTO_PS_POLL_SITE();
-    SysMachineHandler();                    // #162 step 3: power + mode transitions (was SysPowerHandler + SysJudgeHandler)
+    if(g_ucAwtoFlashMode == 0)              // #403 flash mode: held until the self-write ends
+    {
+        SysMachineHandler();                    // #162 step 3: power + mode transitions (was SysPowerHandler + SysJudgeHandler)
+    }
+    else
+    {
+        SysMachineFlashHeld();
+    }
     AWTO_PSTG(AWTO_PSTG_SYSM);
     UserCommonInterfacePanelPowerTick();    // #162 panel machine: right after the power switch (PHY needs power NORMAL)
     AWTO_PSTG(AWTO_PSTG_PNL1);
@@ -124,12 +131,18 @@ static void SysMainPass(void)
     AWTO_LP(4);
     AWTO_SW_MARK(4);
     AWTO_PS_POLL_SITE();
-    SysSourceHandler();
+    if(g_ucAwtoFlashMode == 0)              // #403 flash mode: held until the self-write ends
+    {
+        SysSourceHandler();
+    }
     AWTO_PSTG(AWTO_PSTG_SOURCE);
     AWTO_LP(5);
     AWTO_SW_MARK(5);
     AWTO_PS_POLL_SITE();
-    SysMachineWork();                       // #162 step 3: the state's scaler work (was SysModeHandler)
+    if(g_ucAwtoFlashMode == 0)              // #403 flash mode: held until the self-write ends
+    {
+        SysMachineWork();                       // #162 step 3: the state's scaler work (was SysModeHandler)
+    }
     AWTO_PSTG(AWTO_PSTG_WORK);
 
 #if(_MHL_SUPPORT == _ON)
@@ -146,7 +159,10 @@ static void SysMainPass(void)
     AWTO_LP(6);
     AWTO_SW_MARK(6);
     AWTO_PS_POLL_SITE();
-    SysDpRxHandler();
+    if(g_ucAwtoFlashMode == 0)              // #403 flash mode: held until the self-write ends
+    {
+        SysDpRxHandler();
+    }
     AWTO_PSTG(AWTO_PSTG_DPRX);
 #endif
 
@@ -154,7 +170,10 @@ static void SysMainPass(void)
     AWTO_LP(7);
     AWTO_SW_MARK(7);
     AWTO_PS_POLL_SITE();
-    SysTMDSRxHandler();
+    if(g_ucAwtoFlashMode == 0)              // #403 flash mode: held until the self-write ends
+    {
+        SysTMDSRxHandler();
+    }
 
 #if(_HDMI_CEC_SUPPORT == _ON)
     if(AWTO_CEC_DUE())

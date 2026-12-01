@@ -75,6 +75,9 @@
 #define AWTO_LED_OFF                                            0       // also the sync.tsv 1C arg
 #define AWTO_LED_ON                                             1
 #define AWTO_LED_BREATHE                                        2
+#define AWTO_LED_FLASH                                          3       // flash mode (#403 stage 4): video_flash.c drives the pins (AwtoLedFlash), ISR breathing off
+extern void AwtoLedFlash(unsigned char ucOn, unsigned char ucStby);    // flash mode only: pin levels, 1 = lit
+extern void SysMachineLedNow(void);             // the current state's colour again (flash mode exit)
 #define AWTO_SW_EV_LED                                          0x1C    // LED change: arg AWTO_LED_*, ring value = system state (AWTO_SYS_*)
 extern volatile __xdata unsigned char isr_g_ucAwtoLedMode;
 extern volatile __xdata unsigned char isr_g_ucAwtoLedPhase;
@@ -448,6 +451,7 @@ extern void AwtoWdtPoke(unsigned char ucSite);
 #define AWTO_WDT_S_FWRITE                                       10      // ScalerFlashWrite sector part
 #define AWTO_WDT_S_OSDSTR                                       11      // OsdPropPutString character
 #define AWTO_WDT_S_APP                                          12      // extra app work loop (fw/apps, AwtoAppFeed; docs/extra-apps.md)
+#define AWTO_WDT_S_VFENGINE                                     13      // video-flash engine (fw/test/video_flash.c, EA = 0): per burst / page / erase, and its halt after a failed image write
 #define AWTO_WDT_S_CONLINE                                      14      // AwtoConLogSync console log line (#165)
 #define AWTO_WDT_S_STACK                                        15      // halted after a stack canary hit (AwtoStackCheck)
 // Stack canary (#203): free stack (SP at main entry .. 0xFF) painted at boot; the main loop advances a high-water mark over
@@ -1483,7 +1487,19 @@ extern void AwtoDdrNoteWrite(void);                 // g_aucAwtoNote -> its DDR 
 extern unsigned char AwtoDdrNoteRead(unsigned int usSeq, unsigned char ucBurst);    // 1 = burst ucBurst of that line is in the read buffer (AWTO_DDRN_BYTE)
 extern __xdata unsigned int g_usAwtoT2Base;         // 0xFFFF until Timer2 runs (ring stamps are WDT time then: AwtoSyncT2Start re-bases them)
 #define AWTO_TC_VFLASH                                          0x12    // test cmd: flash-in-video pre-validate of the frozen frame (fw/test/video_flash.c, #403): read-only, result g_stAwtoVf + sync lines
-#define AWTO_SYNC_EV_VFLASH                                     0xBA    // flash-in-video pre-validate (#403): arg VF_EV_* (fw/test/video_flash.c), value = count / ms
+#define AWTO_TC_VFWRITE                                         0x13    // test cmd: pre-validate + write the ONE scratch sector of the frozen frame (fw/test/video_flash.c, #403 stage 4); address-guarded
+#define AWTO_TC_VFIMAGE                                         0x14    // test cmd: pre-validate + write every listed image sector (banks 0-13) with the bank-14 engine, EA = 0 (#403 stage 7)
+#define AWTO_TC_VFENGINE                                        0x15    // test cmd: the scratch sector with the bank-14 engine (EA = 0), the stage 7 code on a harmless sector
+extern void AwtoVfWriteStart(unsigned char ucMode);     // 1 scratch SDK path, 2 image engine, 3 scratch engine (test cmd - AWTO_TC_VFWRITE + 1)
+#define AWTO_SYNC_EV_VFLASH                                     0xBA
+// Flash mode (#403 stage 4, Dan 2026-12-02): set for a self-write run (fw/test/video_flash.c), cleared on every exit. While set: system
+// machine / source / DP / TMDS handlers held (SysMain.c), power + mode requests dropped (SysMachineRequest), keys dropped (AwtoKeyRoute).
+extern __xdata unsigned char g_ucAwtoFlashMode;
+extern __xdata unsigned char g_ucAwtoFlashIgn;      // events ignored in this run
+extern void SysMachineFlashHeld(void);              // main pass in flash mode: a pending power / mode target logged once (held, not run)
+#define AWTO_VF_EV_FM_KEY                                       0x13    // AWTO_SYNC_EV_VFLASH args used outside video_flash.c (sync.tsv BA rows)
+#define AWTO_VF_EV_FM_HELD                                      0x14
+#define AWTO_FLASH_MODE_IGNORE(arg, val)                        { if(g_ucAwtoFlashIgn != 0xFF) { g_ucAwtoFlashIgn++; } AwtoSyncPush(AWTO_SYNC_EV_VFLASH, (arg), (val)); }    // flash-in-video pre-validate (#403): arg VF_EV_* (fw/test/video_flash.c), value = count / ms
 #define AWTO_TC_HOST_NOTE                                       0x35    // test cmd: the host wrote the slot (tag = g_usAwtoNoteN + 1) over 0x35: log it (#273)
 extern __xdata unsigned int g_usAwtoNoteN;
 extern __xdata unsigned char g_aucAwtoNote[AWTO_NOTE_SIZE];
@@ -2141,6 +2157,7 @@ extern void UserCommonInterfacePanelStreamOn(void);
 #define AWTO_SYS_KEPT                                           4       // kept until the state can take it
 #define AWTO_SYS_DROPPED                                        5       // pending search reset dropped: the no-signal search confirmed a timing first (#132)
 #define AWTO_SYS_IGNORED                                        6       // power saving request ignored: pwr_l3_en off (Dan 2026-11-16)
+#define AWTO_SYS_FLASHMODE                                      7       // request dropped: flash mode, the firmware writes its own flash (#403)
 #define AWTO_SYS_MS_MAX                                         0xFFFFFFUL     // transition line: ms in the old state, 24 bits (4.6 h)
 #define AWTO_SW_EV_SYS                                          0x13    // transition: arg old << 4 | new; ring value why << 24 | ms in old
 #define AWTO_SW_EV_SYS_REQ                                      0x14    // request: arg request; ring value who << 8 | outcome

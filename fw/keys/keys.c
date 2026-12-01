@@ -318,6 +318,11 @@ static void AwtoKeyRoute(BYTE ucK, BYTE ucEv)
 {
     BYTE ucClick = ((ucK != AWTO_K_POWER) && ((ucEv & 0x7F) == AWTO_KEV_PRESS) && (SysPowerGetPowerStatus() == _POWER_STATUS_NORMAL));
 
+    if(g_ucAwtoFlashMode != 0)                  // #403 flash mode: every key dropped (POWER included), logged
+    {
+        AWTO_FLASH_MODE_IGNORE(AWTO_VF_EV_FM_KEY, ucK);
+        return;
+    }
     AwtoKeyRouteDo(ucK, ucEv);
     if(ucClick != 0)
     {

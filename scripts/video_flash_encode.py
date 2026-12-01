@@ -37,6 +37,26 @@ class Plan:
     records: list[bytes]            # header records then page records, 272 B each
 
 
+SCRATCH_ADDR = 0xF8000                  # stage 4 scratch sector = fw/test/video_flash.c VF_WR_SECTOR_ADDR (docs/video-flash-design.md 13)
+
+
+def test_pattern(sector: int) -> bytes:
+    """Stage 4 test payload of one sector: per page 'AWVW' + flash address (3 B) + page index, then a counter; never a blank page."""
+    out = bytearray()
+    for pg in range(F.PAGES_PER_SECTOR):
+        a = sector * F.SECTOR + pg * F.PAGE
+        head = b"AWVW" + a.to_bytes(3, "big") + bytes([pg])
+        out += head + bytes((i + pg * 17 + sector) & 0xFF for i in range(len(head), F.PAGE))
+    return bytes(out)
+
+
+def test_image(sector: int) -> bytes:
+    """1 MiB blank flash with test_pattern in `sector` (the frame's image; only that sector is listed)."""
+    img = bytearray([F.BLANK]) * (256 * F.SECTOR)
+    img[sector * F.SECTOR:(sector + 1) * F.SECTOR] = test_pattern(sector)
+    return bytes(img)
+
+
 def page_mask(sector: bytes) -> int:
     return sum(1 << p for p in range(F.PAGES_PER_SECTOR) if sector[p * F.PAGE:(p + 1) * F.PAGE] != bytes([F.BLANK]) * F.PAGE)
 

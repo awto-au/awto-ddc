@@ -51,8 +51,26 @@ BA	04	n	flash frame check:% record(s) lost in every copy	error
 BA	05	n	flash frame check:% sector(s) match the header CRC32	flash
 BA	06	n	flash frame check:% sector(s) differ from the header CRC32	error
 BA	07	ms	flash frame check took %	flash
-BA	08	x	flash frame check refused (1 capture not frozen, 2 header, 6 no ladder at DDR line 0 or 1079):%	error
+BA	08	n	flash frame check refused (1 not frozen, 2 header, 6 no ladder, 11 not one sector, 14 watchdog):%	error
 BA	09	n	flash frame check:% MCU_DC read(s) repeated after a timeout	warning
+BA	0A	n	flash frame write REFUSED by the address guard: sector index %	error
+BA	0B	n	flash frame write:scratch sector erased (held % non-blank bytes)	flash
+BA	0C	n	flash frame write:% page(s) programmed	flash
+BA	0D	n	flash frame write:% page(s) read back different	error
+BA	0E	n	flash frame write:read-back CRC32 ok, status register % (156 = 0x9C protected)	flash
+BA	0F	n	flash frame write:read-back CRC32 DIFFERS, status register %	error
+BA	10	ms	flash frame write phase took %	flash
+BA	11	n	flash frame write stopped (7 guard, 8 lost, 9 erase, 10 verify, 12 protect, 13 time, 15 chip):%	error
+BA	12	ms	flash frame write:erase still busy (WIP) after %	error
+BA	13	n	flash mode:ignored key % (front key id)	warning
+BA	14	n	flash mode:power / mode target % held until the write ends (power << 4 | mode reset)	warning
+BA	15	-	flash mode on:requests, keys, source / mode changes ignored; power LED alternates per page	flash
+BA	16	n	flash mode off:% event(s) ignored	flash
+BA	17	-	flash mode:power LED on colour (write ok)	flash
+BA	18	-	flash mode:power LED standby colour fast blink (write error)	error
+BA	19	-	flash mode:power LED back to the system state	flash
+BA	1A	-	flash frame write refused:the watchdog counts flash halts (FFEA sf_hlt_wdt_en off)	error
+BA	1B	n	flash mode:ignored port change % (port x 256 + cable 1, clock 2, link 4, DDC 8, AUX 16)	warning
 D0	01	-	boot:cold power-up (no valid canary in RAM)	boot
 D0	02	pc	boot:watchdog bite, %	error
 D0	03	-	boot:warm reset, no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning
@@ -535,6 +553,7 @@ FE	*	pms	sync FAILED:last scan outcome not listed, see the scan lines above (%)	
 18	04	-	kept until the state allows it
 18	05	-	dropped:the no-signal search found a timing first
 18	06	-	IGNORED:power saving is off in the settings (L3 deep sleep), the monitor stays on
+18	07	-	IGNORED:flash mode (the firmware writes its own flash)
 19	00	-	->
 19	02	-	 (
 19	03	-	 ms):

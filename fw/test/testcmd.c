@@ -3490,6 +3490,10 @@ void AwtoDiagTestCmd(void)
     {
         AwtoVfStart();
     }
+    else if((ucCmd >= AWTO_TC_VFWRITE) && (ucCmd <= AWTO_TC_VFENGINE))
+    {
+        AwtoVfWriteStart(ucCmd - AWTO_TC_VFWRITE + 1);
+    }
     else if(ucCmd == AWTO_TC_HOST_NOTE)                 // #273 host note: text slot written over 0x35
     {
         AwtoHostNote();

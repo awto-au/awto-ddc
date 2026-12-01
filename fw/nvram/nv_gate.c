@@ -228,7 +228,7 @@ void AwtoNvService(void)
         s_usNvEl = AWTO_NV_EL_MAX_MS;               // a long gap (boot, clock switch) never ages the gate past what was seen
     }
     if((SysModeGetModeState() != _MODE_STATUS_ACTIVE) || (SysPowerGetPowerStatus() != _POWER_STATUS_NORMAL) ||
-       (SysSourceGetInputPort() != s_ucNvPort) || (g_ucAwtoNvSwitch != 0))
+       (SysSourceGetInputPort() != s_ucNvPort) || (g_ucAwtoNvSwitch != 0) || (g_ucAwtoFlashMode != 0))      // #403 flash mode: no settings flush during a self-write
     {
         g_stAwtoNv.usStable = 0;
     }

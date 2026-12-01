@@ -1704,15 +1704,27 @@ def cmd_ddr_capture(extra: list[str]) -> int:
     return _dbg_py(b, "ddr_capture_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *extra)
 
 
-@command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; fw = the unit's own firmware pre-validate (stage 3, test cmd 0x12); check = decode a saved read set (no hardware, no flash write)",
-         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | check [READS.json]", kind="action")
+@command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; fw = the unit's own firmware pre-validate (stage 3, test cmd 0x12); write = stage 4, the unit writes its scratch sector from the frame (test cmd 0x13) + ISP read-back; isp-read = one sector over ISP; check = decode a saved read set (no hardware, no flash write)",
+         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine] | image | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
 def cmd_video_flash(extra: list[str]) -> int:
     n, u = _unit(extra)
     if extra[:1] == ["check"]:
         return _py("video_flash_check.py", *extra)
+    if extra[:1] in (["write"], ["isp-read"], ["image"]):
+        _py("host_dpms.py", "on")                 # #397: a blanked host shows no frame (and NVIDIA may drop the link)
     b = _live_bus(u)
+    if extra[:1] == ["isp-read"]:
+        return _py("video_flash_check.py", "--unit", n, "--bus", b, *extra)
+    if extra[:1] == ["write"]:
+        fwmap = str(_fwmap(u, _opt(extra, "--map")))
+        sec = _opt(extra, "--sector")
+        sec = ["--sector", sec] if isinstance(sec, str) else []
+        eng = ["--engine"] if _opt(extra, "--engine") else []
+        rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], "--map", fwmap, "write", *sec, *eng)
+        rc2 = _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--expect", "pattern", *sec)   # independent read-back, outside the debug link
+        return rc or rc2
     img = [] if "--image" in extra else ["--image", _flashed(u)["image"]]
-    fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] == ["fw"] else []
+    fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] in (["fw"], ["image"]) else []
     rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
     if rc and (why := _host_off(u)):
         log(f"video-flash rc={rc}{why}", "WARN")
