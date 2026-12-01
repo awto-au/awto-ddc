@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -24,6 +25,12 @@ from _repo import ROOT  # also re-exported: i2cbus.ROOT
 I2C_RETRIES, I2C_TIMEOUT, I2C_SLAVE, I2C_RDWR = 0x0701, 0x0702, 0x0703, 0x0707   # linux/i2c-dev.h
 I2C_SMBUS = 0x0720
 I2C_M_RD = 1
+NVIDIA_ADAPTER_PREFIX = "NVIDIA i2c adapter"
+YIELD_ENV = "AWTO_I2C_YIELD_MS"       # override in ms for bench runs; 0 = off
+# NVIDIA RM takes the API + GPU locks per message; back-to-back messages starve gnome-shell (desktop/mouse freeze, awto-ddc#406).
+# Pause after every message lets the waiting compositor take the locks. Value: measurement in #406. Other adapters: none.
+NVIDIA_YIELD_MS = 20.0
+_yield_logged: set[int] = set()
 I2C_RETRIES_DEFAULT = 1     # i915 gmbus sets adapter.retries = 1 (intel_gmbus.c); restored after a page
 
 
@@ -84,6 +91,16 @@ class Bus:
         if os.environ.get(NO_HW_ENV) == "1":
             raise NoHardware(f"/dev/i2c-{bus}: {NO_HW_ENV}=1 (test run without --hw): no bus opened")
         self.fd = os.open(f"/dev/i2c-{bus}", os.O_RDWR)
+        self.yield_s = yield_seconds(adapter_name(bus))
+        if bus not in _yield_logged:
+            _yield_logged.add(bus)
+            print(f"i2cbus: bus {bus} ({adapter_name(bus)!r}): pause after every message {self.yield_s * 1000:g} ms (#406)",
+                  file=sys.stderr, flush=True)
+
+    def _yield(self) -> None:
+        if self.yield_s:
+            os.sched_yield()              # hand the CPU to a runnable compositor thread first
+            time.sleep(self.yield_s)      # lets a compositor waiting on the RM locks run; length = NVIDIA_YIELD_MS
 
     def close(self) -> None:
         if self.fd is not None:
@@ -106,6 +123,14 @@ class Bus:
     # -- transfers ----------------------------------------------------------------------------------------
     def xfer(self, msgs) -> None:
         """One I2C_RDWR over Msg structs. Raises OSError (ENXIO = NAK, EAGAIN = GMBUS timeout, ETIMEDOUT)."""
+        if self.yield_s:                  # one ioctl per message (the NVIDIA driver runs them one by one anyway), pause after each
+            for m in msgs:
+                arr = (Msg * 1)(m)
+                try:
+                    fcntl.ioctl(self.fd, I2C_RDWR, RdWr(ctypes.addressof(arr), 1))
+                finally:
+                    self._yield()
+            return
         arr = (Msg * len(msgs))(*msgs)
         fcntl.ioctl(self.fd, I2C_RDWR, RdWr(ctypes.addressof(arr), len(msgs)))
 
@@ -135,11 +160,17 @@ class Bus:
 
     def raw_read(self, addr: int, n: int) -> bytes:
         fcntl.ioctl(self.fd, I2C_SLAVE, addr)
-        return os.read(self.fd, n)
+        try:
+            return os.read(self.fd, n)
+        finally:
+            self._yield()
 
     def raw_write(self, addr: int, data: bytes) -> None:
         fcntl.ioctl(self.fd, I2C_SLAVE, addr)
-        os.write(self.fd, data)
+        try:
+            os.write(self.fd, data)
+        finally:
+            self._yield()
 
     def smbus_read(self, addr: int, size: int, cmd: int, n: int = 0) -> bytes:
         """I2C_SMBUS read (ioctl 0x0720): size 2 = byte data, 3 = word, 5 = block, 8 = I2C block of n. Index write + repeated
@@ -149,7 +180,10 @@ class Bus:
             buf[0] = bytes([n])
         fcntl.ioctl(self.fd, I2C_SLAVE, addr)
         arg = SmbusArg(1, cmd, size, ctypes.addressof(buf))
-        fcntl.ioctl(self.fd, I2C_SMBUS, arg)
+        try:
+            fcntl.ioctl(self.fd, I2C_SMBUS, arg)
+        finally:
+            self._yield()
         return buf.raw[1:1 + n] if size == 8 else buf.raw
 
     def probe(self, addr: int) -> bool:
@@ -170,6 +204,14 @@ def list_buses(display_only: bool = False) -> list[int]:
             continue
         out.append(int(d.name.split("-")[1]))
     return sorted(out)
+
+
+def yield_seconds(name: str) -> float:
+    """Pause after every message: AWTO_I2C_YIELD_MS if set, else NVIDIA_YIELD_MS on NVIDIA adapters, else 0."""
+    env = os.environ.get(YIELD_ENV)
+    if env is not None:
+        return max(0.0, float(env)) / 1000
+    return NVIDIA_YIELD_MS / 1000 if name.startswith(NVIDIA_ADAPTER_PREFIX) else 0.0
 
 
 def adapter_name(bus: int) -> str:

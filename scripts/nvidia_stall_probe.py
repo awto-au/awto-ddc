@@ -34,6 +34,7 @@ SERIAL = "AWT26110003"          # unit 3 (devices.json), found by EDID serial on
 PERIOD_S = 0.005                # sample period: 5 ms = 1/4 of the 21 ms message, resolves a 1-message stall
 DRM_DEV = "/dev/dri/card1"
 KINDS = ("w1", "r128", "r255", "idx128")    # 1 B write | 128 B read | 255 B read | write [0] + 128 B read, one ioctl
+KIND_PLAN = {"w1": [bytes([0])], "r128": [128], "r255": [255], "idx128": [bytes([0]), 128]}
 
 
 def log(msg: str) -> None:
@@ -123,7 +124,8 @@ def cmd_sample(a) -> None:
     stop.set()
     for t in ths:
         t.join(2)
-    json.dump({k: v for k, v in out.items()}, open(a.out, "w")) if a.out else None
+    if a.out:
+        Path(a.out).write_text(json.dumps(out))
     log(f"sample {a.secs}s " + json.dumps({k: stats(v) for k, v in out.items()}))
 
 
@@ -157,7 +159,7 @@ def cmd_load(a) -> None:
     import i2cbus
     bus = a.bus or find_bus()
     kind, gap = a.kind, (1.0 / a.rate if a.rate else 0.0)
-    plan = {"w1": [bytes([0])], "r128": [128], "r255": [255], "idx128": [bytes([0]), 128]}[kind]
+    plan = KIND_PLAN[kind]
     msgs = []
     end = time.monotonic() + a.secs
     nxt = time.monotonic()
@@ -175,7 +177,7 @@ def cmd_load(a) -> None:
                 d = nxt - time.monotonic()
                 if d > 0:
                     time.sleep(d)       # rate limit: fixed schedule, gap = 1/rate
-    json.dump(msgs, open(a.out, "w"))
+    Path(a.out).write_text(json.dumps(msgs))
     dur = [(e - s) / 1e6 for s, e, _ in msgs]
     log(f"load bus={bus} kind={kind} rate={a.rate} n={len(msgs)} ok={sum(m[2] for m in msgs)} "
         f"msg ms med={pct(dur, 50):.1f} max={max(dur, default=0):.1f}")
@@ -218,8 +220,8 @@ def cmd_run(a) -> None:
         sp.wait()
         if lp:
             lp.wait()
-        s = json.load(open(sj))
-        m = json.load(open(lj)) if lp else []
+        s = json.loads(Path(sj).read_text())
+        m = json.loads(Path(lj).read_text()) if lp else []
         row = {"cond": name, **{k: stats(s[k]) for k in ("mutter", "drm", "cpu")}}
         for k in ("mutter", "drm"):
             row[k + "_an"] = analyse(s[k], m, k)
@@ -230,6 +232,31 @@ def cmd_run(a) -> None:
         mu, dr, cp = r["mutter"], r["drm"], r["cpu"]
         log(f"{r['cond']:14} | {mu['med']}/{mu['p99']}/{mu['max']} (n>10: {mu['n_gt10']}) | "
             f"{dr['med']}/{dr['p99']}/{dr['max']} (n>10: {dr['n_gt10']}) | {cp['max']} | {r['mutter_an'].get('msg_ms_med', '-')}")
+
+
+def cmd_yield(a) -> None:
+    """One condition: sampler + back-to-back load through i2cbus.Bus with AWTO_I2C_YIELD_MS=--ms (unset = shipped default)."""
+    bus = a.bus or find_bus()
+    env = dict(os.environ)
+    if a.ms is not None:
+        env["AWTO_I2C_YIELD_MS"] = str(a.ms)
+    me = str(Path(__file__).resolve())
+    tmp = ROOT / "tmp" / "logs"
+    tag = f"yield_{'default' if a.ms is None else a.ms}"
+    sj, lj = tmp / f"nvidia_stall_{tag}_s.json", tmp / f"nvidia_stall_{tag}_l.json"
+    sp = subprocess.Popen([sys.executable, me, "sample", "--secs", str(a.secs), "--out", str(sj)])
+    time.sleep(1)      # sampler start-up (D-Bus + DRM open) before the load begins
+    lp = subprocess.Popen([sys.executable, me, "load", "--kind", a.kind, "--secs", str(a.secs - 2), "--out", str(lj),
+                           "--bus", str(bus)], env=env)
+    sp.wait(); lp.wait()
+    s, m = json.loads(Path(sj).read_text()), json.loads(Path(lj).read_text())
+    lg = [dt / 1e6 for _, dt in lag(s["mutter"])]
+    stalled = sum(x for x in lg if x > 8) / 1000
+    nmsg = len(m) * len(KIND_PLAN[a.kind])
+    dur = (m[-1][1] - m[0][0]) / 1e9
+    log(f"YIELD ms={a.ms} kind={a.kind} med={pct(lg, 50):.2f} p99={pct(lg, 99):.1f} max={max(lg):.1f} "
+        f"stalled>8ms={stalled:.2f}s of {a.secs:g}s ({100 * stalled / a.secs:.1f}%) ops/s={len(m) / dur:.1f} msgs/s={nmsg / dur:.1f} "
+        f"fail={sum(1 for x in m if not x[2])}")
 
 
 def main() -> None:
@@ -243,11 +270,13 @@ def main() -> None:
     r = sub.add_parser("run"); r.add_argument("--secs", type=float, default=20)
     r.add_argument("--kinds", default="w1,r128,r255,idx128"); r.add_argument("--rates", default="0,50,10,1")
     r.add_argument("--bus", type=int, default=0)
+    y = sub.add_parser("yield"); y.add_argument("--ms", type=float, default=None); y.add_argument("--secs", type=float, default=16)
+    y.add_argument("--kind", choices=KINDS, default="idx128"); y.add_argument("--bus", type=int, default=0)
     a = p.parse_args()
     if a.cmd == "run" and not a.bus:
         a.bus = find_bus()
         log(f"unit 3 ({SERIAL}) on NVIDIA bus {a.bus}")
-    {"sample": cmd_sample, "load": cmd_load, "run": cmd_run, "control": cmd_control}[a.cmd](a)
+    {"sample": cmd_sample, "load": cmd_load, "run": cmd_run, "control": cmd_control, "yield": cmd_yield}[a.cmd](a)
 
 
 if __name__ == "__main__":

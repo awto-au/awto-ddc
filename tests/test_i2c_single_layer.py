@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWED = {ROOT / "scripts" / "i2cbus.py",
            ROOT / "scripts" / "aux_probe.py",     # fcntl for /dev/nvidiactl RM ioctls (#71); i2c goes through i2cbus
+           ROOT / "scripts" / "nvidia_stall_probe.py",   # fcntl DRM_IOCTL_MODE_GETCRTC on /dev/dri (#406); i2c goes through i2cbus
            ROOT / "scripts" / "ddcnet.py",        # fcntl TUNSETIFF on /dev/net/tun (TAP, not i2c)
            ROOT / "scripts" / "build_guard.py",   # fcntl.flock on the build lock (#316)
            ROOT / "tests" / "test_build_guard.py"}
