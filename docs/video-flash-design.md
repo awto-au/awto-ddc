@@ -241,7 +241,7 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 | migration | bank-map + one ISP flash | layout rework (residual moves behind 0x1000), one ISP flash of all 15 copies | both |
 
 ### Migration (existing units 1-3)
-- A: `code_banks` 14, linker pin, first image with bank 14 content goes by the normal incremental ISP flash (new sectors only; ~1-2 sectors + stub tail sectors in every bank).
+- A: one pinned sector in bank 14 (linker pin, no `code_banks` change), first image with bank 14 content goes by the normal incremental ISP flash (new sectors only; ~1-2 sectors + stub tail sectors in every bank).
 - B / C: sector 0 of all 15 banks changes (vectors via table, residual areas moved): a full-common rewrite = 56+ sectors ISP flash (`flash-layout.md` "common edit" = 56 sectors, ~7 s at 126 ms/sector HDMI 1 MHz, minutes on NVIDIA, #380). Once, per unit. Afterwards the manifest diff skips sector 0 (CRC equal) in every normal flash; a gate refuses an image whose sector 0 differs unless flagged.
 
 ### Recommendation
