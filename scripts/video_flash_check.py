@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Flash-over-video stage 2 (awto-ddc#403): show a stage-1 encoded frame on the unit, read a sample back from DDR, decode it on the host.
+
+usage: ./dev.py video-flash [--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S]   hardware: frame on screen, freeze, read, restore
+       ./dev.py video-flash check [READS.json]                                                  offline: decode + compare a saved read set
+- No flash write, no firmware change: frame mode 0x0C, the host window, capture freeze (P5_27 / P45_27 bit2), MCU_DC reads (ddr_capture_check).
+- Frame = incremental sector list of IMAGE (default: the unit's flashed image), 7 copies, 16 levels, filler everywhere else.
+- Read plan, port B first (a timeout falls back to port A for that burst, no retries): copy 0 = ladder + every record, copy 1 = ladder + header record,
+  then port A ladder of copy 0. Reads stop at the screen cap; marker = ladder + sync of copy 0 seen after the window starts.
+- Decode = video_flash_decode (ports b,a; one read per burst); pass = every record CRC, every sector CRC, sectors byte-identical to IMAGE.
+Log: ./tmp/logs/video_flash_check.log ; reads: ./tmp/logs/video_flash_check.reads.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import video_flash_decode as D
+import video_flash_encode as E
+import video_flash_fmt as F
+from _log import log_line as _log_line
+from _repo import ROOT
+
+LOG = ROOT / "tmp/logs/video_flash_check.log"
+READS = ROOT / "tmp/logs/video_flash_check.reads.json"
+HOST_LOG = ROOT / "tmp/logs/host_pattern.log"
+DRAW_WAIT_S = 1.5                        # first draw of the host window: 0.2-0.35 s measured idle, x4; expiry is logged and the run goes on
+LAND_S = 0.25                            # draw -> frame in DDR: ~2 frames (data-channels.md) = 33 ms, x7 at 60 Hz
+SECTORS_DEFAULT = (45, 108, 138)         # sparse sectors of the main image: 1 + 1 + 2 non-blank pages = 4 page records
+SCREEN_CAP_S = 4.5                       # Dan's 5 s hard cap for a visible test minus margin (short-visible-tests)
+READ_STOP_MARGIN_S = 0.3                 # last read starts this long before the cap: finish() needs ~0.2 s to restore
+SESSION = 0x403
+BURST_TRIES = 8                          # Dan, #403 Q2 (2026-12-02): re-reads per spot before the port is given up
+HEAD_BURSTS = 7                          # 112 symbols = sync + tag + first payload bytes of header record 0
+FILLER_SEED = 1
+
+
+def say(s: str) -> None:
+    _log_line(s, LOG)
+
+
+# ---------------------------------------------------------------- plan (pure)
+def sample_plan(plan: E.Plan, copies: int) -> list[tuple[str, int, int]]:
+    """(label, first burst, count) in read order, port B. The screen cap cuts the list, so the cheapest proofs come first:
+    copy 0 ladder, the first 7 bursts of header record 0, copy 1 ladder; then the rest of copy 0 and header record 0 of copy 1."""
+    c0, c1 = F.copy_base(0, copies), F.copy_base(1, copies)
+    r0 = F.record_burst(0, 0, copies)
+    out = [("c0 ladder", c0, F.LADDER_BURSTS), ("c0 rec 0 head", r0, HEAD_BURSTS), ("c1 ladder", c1, F.LADDER_BURSTS),
+           ("c0 rec 0 rest", r0 + HEAD_BURSTS, F.REC_BURSTS - HEAD_BURSTS)]
+    out += [(f"c0 rec {k}", F.record_burst(0, k, copies), F.REC_BURSTS) for k in range(1, len(plan.records))]
+    out.append(("c1 rec 0", F.record_burst(1, 0, copies), F.REC_BURSTS))
+    return out
+
+
+LINE_BURSTS = F.LINE_B // F.BURST_SYM        # 720 bursts per memory line
+
+
+def flip_burst(b: int) -> int:
+    """Encoded burst <-> DDR burst when memory line L holds encoded line 1079 - L, same pixel (unit 3 on NVIDIA DP, 2026-12-02: reads at DDR 0..9 =
+    encoded line 1079). An involution."""
+    return (F.LINES - 1 - b // LINE_BURSTS) * LINE_BURSTS + b % LINE_BURSTS
+
+
+def burst_levels(lv: np.ndarray, b: int) -> np.ndarray:
+    return lv[b * F.BURST_SYM:(b + 1) * F.BURST_SYM]
+
+
+# ---------------------------------------------------------------- analysis (pure, offline)
+def ladder_report(reads: list[dict], copies: int, remap=None) -> list[str]:
+    """Ladder as seen: stored bytes per level and channel, deviation from the level centres, midpoints."""
+    out = []
+    ddr = D.ReadsDdr(reads, remap)
+    cen = F.level_centres()
+    for port in ("b", "a"):
+        for c in range(2):
+            raw = [ddr.read_burst(port, F.copy_base(c, copies) + i) for i in range(F.LADDER_BURSTS)]
+            if None in raw:
+                continue
+            st = np.frombuffer(b"".join(F.swap_halves(g) for g in raw), np.uint8).reshape(F.NLEVELS, 3)
+            dev = st.astype(int) - cen[:, None]
+            thr = F.thresholds(st.reshape(-1))
+            out.append(f"ladder port {port.upper()} copy {c}: stored B/G/R per level 0..15 = "
+                       + " ".join(f"{int(a)}/{int(g)}/{int(r)}" for a, g, r in st))
+            out.append(f"  deviation from centres {list(map(int, cen))}: min {int(dev.min())} max {int(dev.max())}; "
+                       + ("midpoints B " + str(thr[0].tolist()) if not isinstance(thr, str) else thr))
+    return out
+
+
+def symbol_errors(reads: list[dict], lv: np.ndarray, copies: int, remap=None) -> tuple[Counter, int, int, list[str], dict]:
+    """Every sampled burst decoded with the ladder of its own copy / port and compared with the encoded levels."""
+    ddr = D.ReadsDdr(reads, remap)
+    thr_cache: dict = {}
+    dev: Counter = Counter()
+    offsets = {"a": Counter(), "b": Counter()}
+    n = bad = 0
+    notes = []
+    for r in reads:
+        if not r.get("hex"):
+            continue
+        b, port = (remap or (lambda x: x))(r["addr"] // 2), r.get("port", "b")
+        c = min(b // F.copy_stride(copies), copies - 1)
+        k = (port, c)
+        if k not in thr_cache:
+            raw = [ddr.read_burst(port, F.copy_base(c, copies) + i) for i in range(F.LADDER_BURSTS)]
+            thr_cache[k] = None if None in raw else F.thresholds(np.frombuffer(b"".join(F.swap_halves(g) for g in raw), np.uint8))
+        thr = thr_cache[k]
+        got = np.frombuffer(F.swap_halves(bytes.fromhex(r["hex"])), np.uint8)
+        exp = burst_levels(lv, b)
+        for v, lev in zip(got, exp, strict=True):
+            dev[int(v) - int(F.level_centres()[lev])] += 1
+        if thr is None or isinstance(thr, str):
+            continue
+        n += 1
+        errs = int((F.decode_symbols(got, (b * F.BURST_SYM) % 3, thr) != exp).sum())
+        off = 0
+        if errs:                                           # #405: does the burst hold the neighbouring 8 B beat instead?
+            off = "none"
+            for sh in (-8, 8, -16, 16):
+                lo = b * F.BURST_SYM + sh
+                if 0 <= lo and lo + 16 <= len(lv) and not (F.decode_symbols(got, lo % 3, thr) != lv[lo:lo + 16]).any():
+                    off = sh // 8
+                    break
+        offsets[port][off] += 1
+        if errs:
+            bad += 1
+            if len(notes) < 6:
+                alt = {"unswapped": np.frombuffer(bytes.fromhex(r["hex"]), np.uint8), "byte-reversed": got[::-1].copy()}
+                fit = {nm: int((F.decode_symbols(v, (b * F.BURST_SYM) % 3, thr) != exp).sum()) for nm, v in alt.items()}
+                notes.append(f"  burst {b} (port {port.upper()}): {errs}/16 symbols wrong; with other lane orders {fit}")
+    return dev, bad, n, notes, offsets
+
+
+def analyse(j: dict) -> bool:
+    img = Path(j["image"]).read_bytes()
+    copies = j["copies"]
+    plan = E.plan(img, j["sectors"], None, j["session"], copies)
+    lv = E.memory_levels(plan, j["seed"])
+    reads = j["reads"]
+    remap = flip_burst if j.get("flip") else None
+    say(f"orientation: {'memory line L = encoded line 1079 - L (flip)' if remap else 'memory line L = encoded line L'}")
+    got = [r for r in reads if r.get("hex")]
+    say(f"reads {len(reads)}: with data {len(got)}, read-flag timeouts {len(reads) - len(got)} "
+        f"(port B {sum(1 for r in reads if r.get('port') == 'b' and not r.get('hex'))}, port A {sum(1 for r in reads if r.get('port') == 'a' and not r.get('hex'))}); "
+        f"read time {j.get('read_s', '?')} s, on screen {j.get('screen_s', '?')} s")
+    for ln in ladder_report(reads, copies, remap):
+        say(ln)
+    dev, bad, n_sym, notes, offsets = symbol_errors(reads, lv, copies, remap)
+    say(f"stored byte - level centre over {sum(dev.values())} sampled bytes: {dict(sorted(dev.items()))}; bursts decoded {n_sym}, with a wrong symbol {bad}")
+    for ln in notes:
+        say(ln)
+    for port in ("b", "a"):
+        rp = [r for r in reads if r.get("port", "b") == port]
+        if rp:
+            say(f"#405 port {port.upper()}: {len(rp)} reads, {sum(1 for r in rp if not r.get('hex'))} timeouts, "
+                f"beat offset of mismatching bursts (units of 8 B, 0 = as modelled, none = no neighbour fits) {dict(offsets[port])}, "
+                f"first read {rp[0].get('t')} s, last {rp[-1].get('t')} s after window start")
+    say("#405 read order (port, burst, t s, ok): " + " ".join(f"{r.get('port', 'b')}{(remap or (lambda x: x))(r['addr'] // 2)}@{r.get('t')}{'' if r.get('hex') else '!'}" for r in reads))
+    res = D.decode(D.ReadsDdr(reads, remap), D.Policy(1, ("b", "a"), copies))
+    say(D.summary(res))
+    for k, att in sorted(res.attempts.items()):
+        say(f"  record {k} ({'header' if k < plan.header.hdr_records else 'page'}): "
+            + ", ".join(f"{a.port.upper()}{a.copy} {a.why}" for a in att))
+    rec_ok = {"b": 0, "a": 0}
+    rec_bad = {"b": 0, "a": 0}
+    for att in res.attempts.values():
+        for x in att:
+            (rec_ok if x.why == "ok" else rec_bad)[x.port] += 1
+    say(f"#405 record attempts per port: good B {rec_ok['b']} A {rec_ok['a']}; failed B {rec_bad['b']} A {rec_bad['a']} (a copy with no reads counts as failed)")
+    exact = res.header is not None and all(res.sectors.get(s) == img[s * F.SECTOR:(s + 1) * F.SECTOR] for s in j["sectors"])
+    c1 = D.Reader(D.ReadsDdr(reads, remap), D.Policy(1, ("b",), copies)).record("b", 1, 0, F.SYNC_HDR)
+    c0 = D.Reader(D.ReadsDdr(reads, remap), D.Policy(1, ("b",), copies)).record("b", 0, 0, F.SYNC_HDR)
+    same = not isinstance(c1, str) and not isinstance(c0, str) and c0 == c1
+    say(f"copy 1 header record: {'CRC ok, equal to copy 0' if same else 'not usable: ' + str(c1 if isinstance(c1, str) else 'differs from copy 0')}")
+    ok = res.ok and exact
+    if ok:
+        say("VERDICT BYTE-EXACT: every record CRC and sector CRC passed, sectors identical to the source image")
+    elif n_sym and not bad:
+        say(f"VERDICT SYMBOLS EXACT on {n_sym} sampled bursts (every 16-level symbol equals the encoder's), but no complete record was read "
+            f"(screen cap): record CRC / sector CRC / byte comparison NOT done")
+    else:
+        say("VERDICT NOT decoded byte-exact")
+    return ok
+
+
+# ---------------------------------------------------------------- hardware session
+def send(a) -> int:
+    import ddr_capture_check as C
+    import ddr_frame_test as T
+    import ddr_freeze_test as FT
+    T.LOG = LOG
+    if not a.image:
+        raise SystemExit("--image BIN needed (dev.py video-flash passes the unit's flashed image)")
+    img_path = Path(a.image)
+    img = img_path.read_bytes()
+    sectors = [int(x, 0) for x in a.sectors.split(",")]
+    plan = E.plan(img, sectors, None, SESSION, F.COPIES)
+    lv = E.memory_levels(plan, FILLER_SEED)
+    E.write_frame(E.frame_from_levels(lv), C.FRAME_FILE)
+    h = plan.header
+    steps = sample_plan(plan, F.COPIES)
+    say(f"frame: {img_path.name}, sectors {[s for s, _, _ in h.sectors]} (write order), {h.pages} page records + {h.hdr_records} header record(s), "
+        f"{F.COPIES} copies, filler seed {FILLER_SEED}; file {C.FRAME_FILE}; read plan {sum(n for _, _, n in steps)} bursts on port B")
+    d = T.Dbg(a.unit, a.bus)
+    reads: list[dict] = []
+    marks: dict = {}
+    proc = t_on = None
+    rdr: dict = {}
+    snap = {}
+    screen_s = read_s = 0.0
+
+    def rd(port: str, b: int) -> dict:
+        if port not in rdr:
+            rdr[port] = C.Reader(d, port)
+        ddr_b = flip_burst(b) if a.flip else b
+        g = rdr[port].read(2 * ddr_b)
+        return {"port": port, "addr": 2 * ddr_b, "hex": g.hex() if g else None, "t": round(time.monotonic() - t_on, 3)}
+
+    try:
+        FT.frame_mode(d.io)
+        snap = C.snapshot(d)
+        rdr["b"] = C.Reader(d, "b")
+        n_log = len(HOST_LOG.read_text().splitlines()) if HOST_LOG.exists() else 0
+        t_on = time.monotonic()
+        proc = C.pattern_start(FT, a.connector)
+        c0 = F.copy_base(0, F.COPIES)
+        # no DDC traffic until the window has drawn: with the NVIDIA AUX bus busy the first draw did not come in 4.7 s (idle: 0.2-0.35 s)
+        while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in HOST_LOG.read_text().splitlines()[n_log:]):
+            pass
+        marks["draw_logged_s"] = round(time.monotonic() - t_on, 2)
+        t = time.monotonic()
+        while time.monotonic() - t < LAND_S:
+            pass
+        say(f"host window drawn at {marks['draw_logged_s']} s (limit {DRAW_WAIT_S} s); capture settle {LAND_S} s with no bus traffic")
+        FT.freeze(d.io, True)
+        t_frz = time.monotonic() - t_on
+        say(f"freeze on at {t_frz:.2f} s after window start")
+        stop = False
+        a_ladder: list[dict] = []
+        for label, first, n in steps:
+            got = []
+            for b in range(first, first + n):
+                if time.monotonic() - t_on > a.cap_s - READ_STOP_MARGIN_S:
+                    stop = True
+                    break
+                for _try in range(BURST_TRIES):                   # Dan Q2 (#403): 8 reads per spot, every attempt is logged
+                    r = rd("b", b)
+                    reads.append(r)
+                    if r["hex"]:
+                        break
+                got.append(r)
+            if stop:
+                say(f"screen cap reached inside '{label}'")
+                break
+            if any(r["hex"] is None for r in got):            # the decoder takes a whole record from one port: re-read it on port A
+                say(f"port B timeout in '{label}': record re-read on port A")
+                if not a_ladder:
+                    a_ladder = [rd("a", c0 + i) for i in range(F.LADDER_BURSTS)]
+                    reads += a_ladder
+                reads += [rd("a", b) for b in range(first, first + n)]
+        if not stop and not a_ladder:
+            for b in range(c0, c0 + F.LADDER_BURSTS):
+                if time.monotonic() - t_on <= a.cap_s - READ_STOP_MARGIN_S:
+                    reads.append(rd("a", b))
+        read_s = round(time.monotonic() - t_on - t_frz, 2)
+        say(f"reads: {len(reads)} bursts in {read_s} s after the freeze ({1000 * read_s / max(len(reads), 1):.1f} ms each)")
+    finally:
+        if proc is not None:
+            FT.finish(d, proc, t_on)
+            screen_s = round(time.monotonic() - t_on, 2)
+        else:
+            FT.freeze(d.io, False)
+            FT.cmd(d.io, FT.TC_SDK)
+        d.io.close()
+        READS.write_text(json.dumps({"image": str(img_path), "sectors": sectors, "session": SESSION, "seed": FILLER_SEED, "copies": F.COPIES, "flip": a.flip,
+                                     "unit": a.unit, "markers": marks, "read_s": read_s, "screen_s": screen_s, "regs": snap, "reads": reads}))
+        say(f"reads saved: {READS}")
+    return 0 if analyse(json.loads(READS.read_text())) else 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("what", choices=("send", "check"))
+    ap.add_argument("reads", nargs="?")
+    ap.add_argument("--unit", type=int, default=3)
+    ap.add_argument("--bus", type=int)
+    ap.add_argument("--connector", default="DP-3")
+    ap.add_argument("--image")
+    ap.add_argument("--sectors", default=",".join(map(str, SECTORS_DEFAULT)))
+    ap.add_argument("--flip", action=argparse.BooleanOptionalAction, default=True, help="memory line L holds encoded line 1079 - L (measured on unit 3 / NVIDIA, 2026-12-02)")
+    ap.add_argument("--cap-s", type=float, default=SCREEN_CAP_S)
+    a = ap.parse_args()
+    if a.what == "check":
+        return 0 if analyse(json.loads(Path(a.reads or READS).read_text())) else 1
+    return send(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

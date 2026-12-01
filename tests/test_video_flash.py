@@ -355,3 +355,68 @@ def test_dw8051_cost_probe():
     import video_flash_fw_cost as C
     sys.argv = ["x"]
     assert C.main() == 0
+
+
+# ---- stage 2 host side (scripts/video_flash_check.py): read plan + offline analysis of a sampled read set
+def sampled_reads(sent, cap, secs, tmp_path, port_b_drop=()):
+    import video_flash_check as K
+    img = sent[0]
+    f = tmp_path / "img.bin"
+    f.write_bytes(img)
+    p = E.plan(img, secs, None, 5)
+    lv = E.memory_levels(p, 5)
+    a, b = capture(E.frame_from_levels(lv), noise=1)
+    reads = []
+    for _label, first, n in K.sample_plan(p, F.COPIES):
+        for k in range(first, first + n):
+            reads.append({"port": "b", "addr": 2 * k, "hex": None if k in port_b_drop else F.swap_halves(b[k * 16:k * 16 + 16].tobytes()).hex()})
+        if any(first <= k < first + n for k in port_b_drop):
+            reads += [{"port": "a", "addr": 2 * k, "hex": F.swap_halves(a[k * 16:k * 16 + 16].tobytes()).hex()}
+                      for k in [*range(F.LADDER_BURSTS), *range(first, first + n)]]
+    return {"image": str(f), "sectors": secs, "session": 5, "seed": 5, "copies": F.COPIES, "reads": reads}
+
+
+def test_sample_plan_covers_copy0_and_header_of_copy1(sent):
+    import video_flash_check as K
+    p = E.plan(sent[0], [1, 2], None, 5)
+    st = K.sample_plan(p, F.COPIES)
+    assert st[0] == ("c0 ladder", 0, F.LADDER_BURSTS)
+    assert sum(n for lab, _, n in st if lab.startswith("c0 rec")) == len(p.records) * F.REC_BURSTS
+    assert st[-1] == ("c1 rec 0", F.record_burst(1, 0), F.REC_BURSTS)
+
+
+def test_check_sample_decodes_byte_exact(sent, cap, tmp_path):
+    import video_flash_check as K
+    K.LOG = tmp_path / "k.log"
+    j = sampled_reads(sent, cap, [1, 2, 8], tmp_path)
+    assert K.analyse(j)
+
+
+def test_check_falls_back_to_port_a_for_a_dropped_burst(sent, cap, tmp_path):
+    import video_flash_check as K
+    K.LOG = tmp_path / "k.log"
+    j = sampled_reads(sent, cap, [1, 2, 8], tmp_path, port_b_drop={F.record_burst(0, 2) + 5})
+    assert any(r["port"] == "a" for r in j["reads"]) and K.analyse(j)
+
+
+def test_check_reports_corrupt_read_as_failure(sent, cap, tmp_path):
+    import video_flash_check as K
+    K.LOG = tmp_path / "k.log"
+    j = sampled_reads(sent, cap, [1, 2, 8], tmp_path)
+    for r in j["reads"]:
+        if r["addr"] // 2 == F.record_burst(0, 1) + 7 and r["port"] == "b":
+            r["hex"] = bytes(16).hex()
+    assert not K.analyse(j)
+
+
+def test_flip_burst_is_an_involution_and_flipped_reads_decode(sent, cap, tmp_path):
+    import video_flash_check as K
+    K.LOG = tmp_path / "k.log"
+    for b in (0, 719, 720, 777599, 12345):
+        assert K.flip_burst(K.flip_burst(b)) == b
+    assert K.flip_burst(0) == 1079 * K.LINE_BURSTS
+    j = sampled_reads(sent, cap, [1, 2, 8], tmp_path)
+    for r in j["reads"]:
+        r["addr"] = 2 * K.flip_burst(r["addr"] // 2)
+    j["flip"] = True
+    assert K.analyse(j)

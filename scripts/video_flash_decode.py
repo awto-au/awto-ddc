@@ -49,13 +49,16 @@ class DumpDdr:
 
 
 class ReadsDdr:
-    """ddr_capture_check reads file: unit address // 2 = burst index; bursts not sampled read as timeouts."""
+    """ddr_capture_check reads file: unit address // 2 = burst index; bursts not sampled read as timeouts.
+    A read with a "port" key answers only that port; without one it answers both (chip B repeats chip A)."""
 
-    def __init__(self, reads: list[dict]):
-        self.d = {r["addr"] // 2: bytes.fromhex(r["hex"]) for r in reads if r.get("hex")}
+    def __init__(self, reads: list[dict], remap=None):
+        """remap: DDR burst -> encoded burst (an involution, e.g. a vertical line flip); None = identity."""
+        m = remap or (lambda b: b)
+        self.d = {(r.get("port"), m(r["addr"] // 2)): bytes.fromhex(r["hex"]) for r in reads if r.get("hex")}
 
     def read_burst(self, port: str, burst: int) -> bytes | None:
-        return self.d.get(burst)
+        return self.d.get((port, burst)) or self.d.get((None, burst))
 
 
 @dataclass(frozen=True)

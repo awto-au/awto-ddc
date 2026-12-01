@@ -316,3 +316,11 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 - Step R2: the same with a half-erased image (manifest erased) to check the boot-check path.
 - Sector-0 migration (15 copies, one ISP flash per unit) and the ~29-52 KiB fixed-sector cost from section 9 apply to E and D; E's fixed part is the reset + vectors + check / jump + keep-alive, ~1.5-2.2 KB, so sector 0 is mostly stable boot code (case B reuses the stable 2192 B, the hot chunks move out).
 - Q9 for Dan: build the boot sector with keep-alive (E) before D? (R1 first.) Q10: N consecutive watchdog resets that send the boot stage into keep-alive.
+
+## 11. Stage 2 result (unit 3, NVIDIA DP-3, 2026-12-02; tool `./dev.py video-flash send|check`, `scripts/video_flash_check.py`)
+- Frame: 3 sectors (45, 108, 138) of the main image, 4 page records + 1 header record, 7 copies, 16 levels; 10 bursts read back on port B (ladder of copy 0 + first 7 bursts of header record 0), freeze at 0.9 s, window 4.7 s.
+- Capture on NVIDIA is full range: stored = sent +-1 (dither), not the Intel limited-range LUT; ladder stored 9, 25, 41, 57, 75, 90, 108, 123, 140, 156, 173, 189, 205, 221, 238, 254; the ladder calibrates it (midpoints 17..246), the fixed LUT of `ddr_levels.json` only picks the sent values.
+- Orientation: memory line L holds encoded line 1079 - L, same pixel (`--flip`, default on; model of docs/data-channels.md was line L). Found by searching the 8 B units of the reads in the encoded memory; bursts 0..9 sat at encoded line 1079.
+- Symbols: 10/10 bursts decode to the encoder's levels (0 wrong); beat offset 0 on all 10.
+- Host MCU_DC read over NVIDIA I2C-over-AUX: 355 ms per burst (~10 I2C messages, ~30 ms each), vs ~15 ms on Intel: one 34-burst record = 12 s, copy 0 of the test frame (173 bursts) = 61 s. Not possible inside the 5 s screen cap; a record CRC / sector CRC check needs a longer hold (Dan's decision) or a faster bus.
+- While reads run, the NVIDIA AUX bus was busy and the host window did not draw within 4.7 s (first run); idle it draws in 0.2-0.35 s. The tool waits for the draw before any bus traffic.
