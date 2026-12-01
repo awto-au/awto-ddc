@@ -268,7 +268,10 @@ def detect_flips(read, mode: str = "auto") -> dict:
         return {"a": mode == "on", "b": mode == "on"}
     out: dict = {}
     for port in ("b", "a"):
-        hit = {fl: all(ladder_like((lambda g: g.hex() if g else None)(read(port, flip_burst(0) if fl else 0))) for _ in range(2)) for fl in (False, True)}
+        def hexof(fl: bool, port: str = port) -> str | None:
+            g = read(port, flip_burst(0) if fl else 0)
+            return g.hex() if g else None
+        hit = {fl: all(ladder_like(hexof(fl)) for _ in range(2)) for fl in (False, True)}
         out[port] = True if hit[True] and not hit[False] else False if hit[False] and not hit[True] else None
     return out
 
