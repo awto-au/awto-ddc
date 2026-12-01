@@ -1,0 +1,187 @@
+# Flash over the video path: design + feasibility (#403)
+
+Status 2026-12-02, offline study. No hardware, nothing flashed, no writes to any unit.
+Tags: [HW] measured here, [regdb], [SDK] source read, [calc] arithmetic from tagged inputs, [guess], [measure] = a hardware step answers it.
+Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/data-channels.md` row 26, `docs/ddr-map.md`, `docs/ddr-draw.md`, `docs/flash-registry.md`.
+
+## Verdict
+- GO for a staged study; the transport (video frame -> DDR) is proven, the missing parts are the firmware flash writer for code sectors and the DDR read loop.
+- Design: host sends the image as 16-level video frame(s); firmware freezes the frame (image stays on the panel as noise), validates it, then a pinned updater in a never-rewritten bank programs flash sector by sector, with an OSD progress overlay.
+- Link speed is not a limit (a 4K frame holds the whole image 7x). The limit is flash: erase ~70 ms/sector + program (3 ms/page max).
+- Estimate: ~40 s full image (202 sectors), ~8-19 s for a typical incremental, on ANY DP/HDMI port (NVIDIA included). Today: 37 min NVIDIA, 13 min after #380 levers, 26 s HDMI 1 MHz, 62 s Intel AUX.
+
+## 1. Firmware self-flash
+
+### What the SDK does (file:line, main e665717e)
+- Chain: `UserCommonFlashWrite / ErasePage` -> `ScalerFlashWrite` (`fw/sdk/Kernel/Scaler/ScalerCommonFunction/Lib/Code/ScalerCommonNVRam/ScalerCommonFlashWrite.c:58`) / `ScalerFlashErasePage` (`.../Code/ScalerCommonNVRam.c:998`). Our wrapper `AwtoFlIo` (`fw/nvram/flash_io.c:18`).
+- Access method FLASH_PORT: address FF78-FF7A (bank, hi, lo), FF7C bit0 `access_flash_en` + bit1 auto-inc, data one byte at a time to FF7B (`ScalerCommonFlashWrite.c:103,149-151,239`) [SDK] [regdb FF78-FF7C].
+- Erase = common instruction: FF60 `com_inst` 101, op code FF61, sector address FF64-FF66, start = FF60 bit0 (`ScalerCommonNVRam.c:1017-1024`).
+- Each op wrapped: `ScalerFlashWREN(bank,page)` -> WRSR unprotect (+WREN) (`ScalerCommonNVRamWren_gen.inc`, one SR row per bank range), op, `ScalerFlashWRDis` -> WRSR re-protect (`ScalerCommonNVRam.c:611-763`). WP# = P8.6 released around each WRSR (`ScalerFlashSetWRSR`, `:787-811`).
+- Flash clock: erase / program / WRSR at <= 70.2 MHz (`fw/nvram/flash_clk.c:AwtoFlashWrBegin`), reads at the fast clock.
+- Any bank 0-15: guard is `ucBank < MCU_FFFD_XDATA_BANK_START` (`ScalerCommonNVRam.c:1001`, `ScalerCommonFlashWrite.c:77`), FFFD = 0 in our build, so nothing is excluded. Code sectors are not special-cased [SDK].
+
+### Why the CPU halts
+- The 8051 fetches code from the same SPI flash. A common instruction (FF60 start) occupies the SPI controller; fetches wait until the command ends: "8051 will halt when common instruction executes" (`ScalerCommonNVRam.c:778,805,1026`) [SDK].
+- Halt = stall, not a fault: no code, no interrupts (Timer2, EXINT0 DP AUX), no DDC/CI. Max: erase 200 ms, WRSR 40 ms, page program 3 ms (datasheet; `docs/watchdog.md:31`). Typical erase ~70 ms per sector (host ISP, 15.6 s / 224 sectors incl. engine ops, `docs/flash-dp-aux.md`, `docs/flash-registry.md`).
+- FF7B byte writes: whether the controller halts per byte, per page or only at WRDis is not known (#151 unknowns, `docs/self-flash.md:49`) [measure, step 3].
+- Peripherals (scaler pipeline, OSD, panel, PWM) keep running (`FFEE[6] mcu_peri_non_stop`, `docs/self-flash.md:41-46`).
+- WDT: `FFEA[5] sf_hlt_wdt_en` on (`AWTO_WDT_HALT_FLASH`, `docs/watchdog.md:187`): counter frozen in a halt. N = 1: hard reset 585.9 ms after the last poke; poke between ops.
+
+### Erasing the sector under the running code
+- After the halt the fetch returns 0xFF. 0xFF is `MOV R7,A` (1 byte), so the PC slides through the erased sector, runs off the end and into whatever follows: runaway until the WDT resets (585.9 ms) [calc from 8051 opcode map].
+- XRAM execution: not possible. 8051 is Harvard; XRAM 0xD700-0xF6FF is xdata only; no code overlay in regdb or SDK (`docs/self-flash.md:48`, `docs/reversing/realtek-rtd/mcu-8051.md:30`). Flash cache SRAM is not exposed (FDA0, FDC7-FDC9 debug port only). ISP mode (FF6F bit7) gates the 8051 clock, so it is the host path only.
+
+### Options
+| option | verdict |
+|---|---|
+| run from XRAM / IRAM | impossible (above) |
+| BP-bit protected boot region | MX25L8006E block protect is top-down only (SDK table: target bank N protects only banks above N, `ScalerCommonNVRamWren_gen.inc`); bank 0 (reset vector) cannot be hardware-protected. Software guard only |
+| A/B images + swap | no space: image 224 of 256 sectors, rest NVRAM / manifest / spare (`docs/self-flash.md:60`); flash has no atomic swap |
+| ISP-style stub that boots from a cold start and takes a video frame | the frame needs the DP/HDMI RX + FRC bring-up = the whole firmware; not a stub |
+| **pinned updater in a dedicated never-rewritten bank** | **chosen** |
+
+### Chosen: pinned updater in bank 14
+- Bank 14 holds no code today (`docs/flash-layout.md`: 45 056 B free, "bank 14 unused"). The updater (~2-4 KB, one sector, [guess] sized in `docs/self-flash.md:120`) is linked there at a fixed address (`-a` pin like the bank map) and is NEVER erased by itself or by the host flasher (host: opt-in flag only).
+- Entry: a normal cross-bank stub (`__bs_call`) from the main firmware. Bank 14 also needs the stub tail bytes at the same common address (the instruction after the FFFF bank write is fetched from bank 14); 16 B pinned, not rewritten.
+- Run: `EA = 0`, no call out of bank 14 except to its own code, own register-level routines for FF78-FF7C / FF60-FF66 / MCU_DC / OSD poke / CRC32 (no SDK function, those live in banks that are being rewritten). Poke WDT between ops.
+- Because the updater sector is never erased, every OTHER sector (all banks 0-13 incl. the running window's common area, vectors, bank stubs) can be erased and programmed from it. No bank hop needed (the hop in `docs/self-flash.md:83` is only needed when the updater itself lives in a rewritten sector).
+- The updater changes only through the existing slow ISP path (gate: a build that changes the pinned sector without the explicit flag is refused).
+- Sector guard (never touched by the updater): bank 14 updater sectors, NVRAM `0xFB000-0xFCFFF`, spare `0xFE000` (session record, optional). Allowed: image sectors `0 .. code_banks*16-1`, manifest `0xFD000` (invalidate before first erase, write last, same format as `docs/flash-registry.md`).
+- One WRSR pair per update (unprotect at start, re-protect at end), not per page: avoids the 3-halts-per-call of `ScalerFlashWrite` (`docs/self-flash.md:82`, #151) and SR endurance wear.
+- Order: `boot_last` (`scripts/rtd_flash_image.py:411`): banked sectors of banks 1.., bank 0 banked, common of banks 1.., bank 0 common (reset vector) last. Host puts the sector order in the frame header; the firmware stays dumb.
+- Skipping equal sectors: firmware reads each flash sector (FF7B, `ScalerCommonFlashRead.c:56-78`), CRC32 vs the header table, erases only the differing ones.
+
+### Risks
+| risk | effect | mitigation |
+|---|---|---|
+| power cut / reset in the write window (~25 s full, ~120 ms per sector) | mixed image, dark unit | manifest invalidated before first erase (rescan on rescue); ISP slave 0x4A is hardware and recovers any state (#167, #177); window shrinks with sector skipping |
+| cut while the reset-vector sector is erased (<= 200 ms + 16 pages) | no code runs | written last; or pin sector 0 as well (#102, Q3) |
+| DP AUX / DDC deaf for the whole write phase (EA = 0; erase halts alone starve AUX up to 200 ms each) | host may retrain, drop the link, blank | frozen frame keeps the panel; the update never needs the link after the handshake; [measure] step 2 with a real source |
+| bank 14 pin needs fw_build / bank map support | build work | `fw/bank_map.tsv` already pins areas; add a reserved region |
+| FF7B program time unknown (per byte vs per page) | estimate off by up to 100x | step 3 times one scratch sector before anything else |
+| WP# / WRSR left open after failure | stray writes | re-protect on every exit path, SR check (0x9C) |
+| updater bug erases a wrong sector | dead unit | sector guard table, address checked against the header list + the pinned allowed range, T1-T2 first on scratch / non-running sectors |
+
+## 2. Reading the staged image from DDR
+
+### Does the data go DDR -> XRAM before flashing? Yes, 256 B per page
+- The flash side accepts only CPU-written bytes: `ScalerFlashWrite(ucBank, usAddr, usLength, BYTE *pucData)` copies `pucData[i]` to FF7B (`ScalerCommonFlashWrite.c:58,239`) [SDK]. The XDATA-map write path (`:241-270`, FFF0[0] / FFFE) is the same CPU copy. The only buffered path is the 256 B page SRAM FF70 + `prog_en` FF6F bit5, which needs `isp_en` (FF6F bit7 gates the 8051 clock): host only [regdb FF6F, FF70].
+- No DDR -> SPI path: regdb has no DMA to the flash controller; the "MCU DDR DMA" block is `MCU_DC_*` (page 0x37), a 16 B `DATABUF_R/W` window the CPU reads or writes [regdb `MCU_DC_CMD_A..`]. The SPI controller has FF7B (CPU port) and FF70 (ISP page SRAM) only.
+- So per page: DDR -> 16 B DATABUF_R -> decode (4-bit symbols to bytes) -> 256 B XDATA buffer -> CRC check -> FF7B. A direct DATABUF_R -> FF7B stream without the buffer would program bytes before the record CRC is known: rejected (the buffer is what lets a bad record be retried from another copy before it touches flash).
+- XDATA available: 559 B free of 7324 B, in fragments (largest hole `E580` 256 B, `E780` 202 B) (`docs/flash-sector-churn.md:103`; `docs/self-flash.md:118` "1541 B" is stale). A 256 B page buffer fits the E580 hole. The updater runs with `EA = 0` and the rest of the firmware quiescent, so it may alias module slots from `fw/xdata_layout.tsv` for a bigger buffer; a 4 KiB sector buffer (validate the whole sector before erasing it, no DDR re-read) is possible only if the firmware may be clobbered after the first erase (it resets at the end anyway). Default = 256 B, no clobbering.
+
+### Per-page plan (page = one record)
+1. Read record = 34 bursts (see format) from port B, copy 0: write `LEN` = 2, clear a late READ_FLAG (read DATABUF_R), `ADDR_H/M/L/ADDR`, `CMD` = 101, poll READ_FLAG, read 16 B (`fw/log/hostnote.c:105-116,54-73,159-160`). Halves of the 16 B are swapped (`ddr-draw.md:52`).
+2. Decode 544 symbols (ladder thresholds, below) -> 8 B tag + 256 B payload + CRC32; compare tag with the expected page, CRC32 over tag + payload.
+3. Bad: re-read the same record from the next copy / port A. Retry limits and abort rule: Q2 (Dan's decision).
+4. Good: `WREN`, FF7B x 256, `WRDis` (erase of the sector happened before page 0; verify after page 15).
+5. No overlap: the CPU is the only reader and is halted during the program, so a double buffer saves nothing (a second buffer would only help if the controller let the CPU run during a page program; [guess], [measure] at step 3). Reads and programs alternate.
+- Cost per page: read 34 bursts ~1.3 ms [HW basis 38.7 us/burst] + program <= 3 ms: reads add ~43 % to the page phase.
+
+### MCU_DC read facts
+- Block 1, memory order, pitch exactly 1440 units = 11 520 B (no padding), address unit 8 B; burst = 16 B = 2 units at an even unit (`ddr-draw.md:8-10`); 28-bit addresses wrap at 2^22 units per chip (`ddr-map.md:10`).
+- Chips: port A = chip A (even screen rows), port B = chip B (odd rows), each 12 441 600 B in block 1 (`ddr-map.md:41-44`). Port B: no DRAM log / note store (they sit on chip A), so it is the preferred read port. [HW] port B lane order = A's (#348 test 1).
+- Port A busy 89-99 % under 4K60 Rotate 180 capture, wedge on `LEN != 2` or a reserved command (#392): fixed by writing `LEN_A` and clearing a late READ_FLAG before each command (`hostnote.c:105-116`), 12 496 bursts read with no wedge (#392 comment 2026-11-28). A frozen frame stops capture writes, so DDR traffic is display reads only.
+- Measured firmware read-back (unit 2, frozen 4K60, 2026-11-20, `ddr-draw.md:59`): 777 600 bursts, 0 mismatches single read, 50.1 s of which 401 read timeouts x 50 ms = 20 s: 38.7 us per burst, timeout rate 0.05 %.
+- The varying 8 B beat offset (`data-channels.md:60`) was seen on host-driven reads (unit 1, 2026-11-19); the firmware loop did not see it. The record format is self-describing anyway (sync + page tag + CRC), so a shifted burst fails the tag or CRC and is retried.
+- MCU clock for the estimates: 87.7 MHz (`data-channels.md:49`), MOVX 2 cycles.
+
+### 217-level decode on the MCU: rejected
+- The 217-level packing (`scripts/ddr_levels.py`) is a base-217 big number: 32 digits per 248-bit chunk. On an 8051: 32 x (31-byte multiply-add by 217) ~ 12 k cycles = ~135 us per 31 B [calc] = ~4 s per MB, plus a code-size and XDATA cost.
+- Capacity is 13x more than needed, so the alphabet is chosen for robustness and decode cost instead: 16 levels, 1 stored byte = 1 nibble.
+
+## 3. Host side
+
+### Symbol alphabet and frame format
+- Symbol = one memory byte; 16 levels, spacing 14 stored codes (centres ~23 + 14k, 23..233). Sent values come from the measured LUT (`ddr_levels.json`: stored value -> one sent value), so limited-range capture (Intel, #347) is already handled. NVIDIA +-1 dither (`data-channels.md:60`) is far inside the +-7 decision margin; no extreme-level restriction needed at this spacing.
+- Calibration ladder in the header: 16 symbols (one run per channel phase B/G/R, 48 symbols) in ascending order. Firmware reads the 3 x 16 stored values, builds 3 x 15 midpoint thresholds (45 B XDATA) and decodes by a 4-step binary search. Independent of limited / full range and of the host's LUT; a sink that applies a monotonic curve still decodes. A non-monotonic or non-RGB result (YCbCr 4:2:0, DSC) fails the ladder check and the header CRC: abort before anything is touched.
+- Header record (first record of every copy): magic `AWVF`, format, session id u32, image id (first 4 B of SHA-256, as `flash_manifest.py`), sector count, page count, write order list (sector indices, `boot_last`), per-sector CRC32 table (CRC-32/ISO-HDLC, `docs/flash-registry.md:29`), header CRC32.
+- Page record (one per non-blank 256 B page of the image, ascending in write order): sync (8 symbols), page tag (u16 address / 256 + its complement, 4 + 4 symbols), 512 payload symbols, CRC32 (8 symbols), pad to 544 symbols = 34 bursts, burst aligned.
+- Records are placed linearly in memory order (line L, pixel p, B G R). Copy c starts at c x (record count x 34 bursts) so any record's address is `base + c x copy_len + k x 34 bursts` (no search). Chip B odd rows repeat the row above (as `frame_from_levels` does), so port B holds the same layout as port A.
+- Sizes: image 224 sectors = 917 504 B, 202 non-blank, 2917 pages (`flash-dp-aux.md`). Symbols per copy = 2917 x 544 + header ~4 k = 1.59 M = 12.8 % of one chip's block (12.44 M). 7 copies fill the frame; filler after the last copy = PRNG symbols (looks like the rest).
+- Incremental (v2): host sends only the sectors it believes changed; firmware still CRC-compares each against flash before erasing. A wrong belief is caught by the final image CRC / manifest and resent.
+
+### Displaying the frame exactly
+- `scripts/host_pattern.py --connector C --initial "raw FILE"`: borderless fullscreen GTK4 window on one connector, 1:1 BGRX file, cairo antialias off, no layout change (existing, used by #347/#348). Needs the unit in 4K60 (the mode the capture geometry was mapped in); RGB 4:4:4 8 bpc, no scaling, no night-light / colour management on that output, no compositor effects.
+- Geometry: capture is rotate-180 in frame mode: memory (L, p) = frame row 2L, x 3839 - p (`data-channels.md:68`); `ddr_levels.frame_from_levels` already produces that frame from memory-order levels. New: a 16-level encoder in the same module (`scripts/ddr_levels.py`) + `scripts/video_flash.py` host tool, `./dev.py video-flash` entry (rule: everything via dev.py).
+- Frame mode: at 4K60 the SDK uses the line buffer and DDR holds stale data unless frame-buffer mode is on (Rotate 180 on unit 3, or test cmd 0x0C; `data-channels.md:58`, `ddr-map.md:64`). The arm step makes sure of it; a mode set unfreezes (`ddr-map.md:55`).
+
+### Handshake (no new hardware channel)
+- Control = the existing debug-slave struct pattern (`fw/test/ddr_draw.c:6,83`: params in a map-symbol struct, `ucGo` last), works over I2C-over-AUX on NVIDIA (~21-29 ms per message, #380).
+1. Host: `ARM session, image_id, frames` -> firmware: frame mode, status ARMED.
+2. Host: show the frame full screen. Firmware polls the first burst of block 1 for magic + session id (stable for 2 frames).
+3. Firmware: freeze (P5_27 / P45_27 bit2, `RL6449_Series_FRC.c:1382-1388`), read the whole staged data once (pre-validate every record CRC and the sector table), status STAGED_OK or STAGED_FAIL(n bad records).
+4. Host reads status; on OK sends `GO`. Host may close the window now: the frozen frame stays until a mode set.
+5. Firmware: write phase (EA = 0). Final status in a DRAM note / OSD; after reset the host reads the version over DDC/CI and records it (`flash-record`).
+- Freeze: `docs/data-channels.md:59` shows the bit poke holds the frame (unit 1, FRC image); `docs/ddr-draw.md:6` says it did NOT on the freeze image (unit 1, same day) and uses SDK freeze 0xFE (`ScalerFRCDisplayFreeze` needs `_FREEZE_SUPPORT`, `:1370`). Conflict stays open until step 1.
+
+## 4. The frame stays visible (Dan 2026-12-02)
+
+### What a viewer sees
+- Display clients M1/M2 read the same blocks the MCU reads: block 1 on chip A (even rows) and chip B (odd rows) (`ddr-map.md:26-28`). Proof: MCU_DC writes to block 1 appear on the panel (`ddr-draw.md`, DCR counts exact, #267).
+- Screen row = 2 x memory line (+1 from chip B, a copy of the row above), screen x = memory pixel p (`ddr-draw.md:11`; x not mirrored, [guess], one photo at step 1). Data fills from the TOP, left to right.
+- Each 3-byte pixel = 3 independent 16-level symbols = coloured TV static. 138 memory lines (276 screen rows, 12.8 %) per copy: copy 0 = top 13 % (the header record is the first ~1 line), then copy 1, ... 7 copies down the frame, filler (also noise) at the bottom ~11 %. The whole screen is noise.
+- OSD is composited after the frame buffer and survives CPU halts (`docs/self-flash.md:46`, `docs/flash-screen.md`), so progress shows on top.
+
+### Progress overlay (updater, EA = 0, bank 14 only)
+- Before the first erase (full firmware alive, banks intact): draw the flash screen (`fw/test/flash_screen.c`, `AwtoFlashScreen`) and hold it with `AWTO_HOLD_POPUP` (`docs/self-flash.md:91`). Labels ERASE / PROGRAM / VERIFY / DONE / ERROR are separate OSD windows.
+- Updater: only register pokes: show / hide a label window, set the bar window width (sector n of N), a 3-digit chunk counter via direct OSD font-index writes, result window for the CRC check. No call into banked OSD code (those banks are rewritten). [measure] the OSD register cost per poke.
+- Needs a pinned OSD register map for the screen (window ids, positions fixed at draw time); the draw itself stays in the normal firmware.
+
+### Option (a): staged image stays in the displayed frame buffer (recommended)
+- Noise on the panel from the host frame until reset (~40 s full, ~10-20 s incremental).
+- No copy: the bytes validated in step 3 are the bytes programmed. Frozen DDR = quiet (no capture writes), no extra MCU_DC traffic on a busy port.
+- Risks: anything that unfreezes (mode set, source loss with firmware reaction, power saving: `ddr-map.md:55-59`) destroys the stage. Before the first erase that is harmless (pre-validate fails, abort). After GO the firmware does not react (EA = 0), so only hardware events matter.
+
+### Option (b): copy to non-displayed DDR, picture returns early
+- Free DDR above 0x3B5380 in every 1-2 buffer mode: chip B 2 450 432 B, chip A 1 795 056 B (log at the top of A) (`ddr-map.md:47-49`); intact over cmd 0x0C/0x0D, input switch, rotate on/off, resets (`:60`). 917 504 B raw fits (one copy, or two on chip B).
+- Cost: decode + MCU_DC write of 57 344 bursts; a data-changing 16 B buffer load costs ~68 us (`ddr-draw.md:45`, ~0.25 MB/s) => ~3.9 s on top of the 3.8 s read [calc from HW]. Noise duration ~10 s instead of ~40 s.
+- Costs: write traffic on a port with capture running again (port A busy 89-99 %, #392; port B untested live), unfreezing needs a mode set that the deaf firmware cannot react to, live frames then drive the display while the MCU is deaf (source loss = garbage until the final reset), a second copy path to validate. The programmed data would not be the validated frame bytes unless re-CRC'd per page (it is, per record).
+- Compare: (a) simpler, lower risk, longer noise (that is Dan's "cool"); (b) shorter noise, +4 s, more risk. Recommendation: (a); (b) only as a later `--picture-back` flag after step 4 has the busy numbers.
+
+## 5. Integrity and recovery
+- Before ANY erase: whole-image pre-validate (header CRC, every page record CRC, per-sector CRC32 recomputed from decoded pages vs the header table, image id vs the host's, ladder OK). A refusal leaves flash and the flash record untouched (the pre-erase refusal rule, #380 comment 2026-11-28: a refusal must not mark the image "not completed"). The pre-validate runs with `EA = 1` in slices (DDC/CI and AUX stay alive).
+- Per sector: erase, program 16 pages (each record CRC checked again before FF7B), read back through FF7B, CRC32 vs the header table (software; the hardware CRC FF72-FF75 only works in ISP mode, `docs/self-flash.md:68`). Mismatch: one retry of the sector, then stop (flash unprotected state closed, WRSR re-protect, OSD ERROR, DDC/CI is deaf: Q2).
+- End: whole-image CRC32 over flash vs the header, manifest written last (commit page), re-protect, reset (0xFFEE sof_rst) only after all OK.
+- Half-written unit: manifest invalid; image mixed; old firmware may or may not boot; no DDC/CI possible. Rescue = the existing ISP path (`dev.py flash`, hardware slave 0x4A/0x4B via Intel AUX, HDMI DDC, or NVIDIA AUX at 37 min today): the missing manifest sends it through the CRC-diff path and it rewrites only the damaged sectors.
+- Power loss behaviour: before the first erase nothing changed; during writes = half-written unit as above; reset-vector sector last keeps the unit bootable as long as possible; pinning sector 0 (#102) would remove the dead window entirely (Q3).
+- The updater never touches: bank 14 updater sectors, `0xFB000-0xFCFFF` NVRAM, `0xFE000` spare.
+- Per-unit EDID sector is part of the per-unit image the host encodes (`dev.py deploy` patches it before the frame is built), otherwise the manifest rule from `flash-registry.md:47` applies.
+
+## 6. Time estimate (full image 202 sectors / 2917 pages, one frame)
+| step | s | basis |
+|---|---|---|
+| host: arm, show frame, 2-frame settle, freeze, status polls on NVIDIA (~25 ms/message x ~40) | ~5 | [calc] #380 message cost |
+| pre-validate: 99.4 k bursts x 38.7 us | 3.9 | [HW 38.7 us/burst] x 99.4 k (2917 x 34 + header 256) |
+| diff scan: read + CRC32 all 224 sectors (~2.5 us/B) | 2.2 | [calc], 87.7 MHz |
+| erase 202 x ~70 ms | 14.1 | [HW] host ISP |
+| page read for program 3.9 + program 2917 x 3 ms max | 3.9 + 8.8 | [HW] + datasheet max |
+| verify readback + CRC32 202 sectors | 2.0 | [calc] |
+| total | ~40 | typical program time not measured; page phase could be much shorter |
+- Fixed floor = flash: erase 14 s + program <= 8.8 s ~ 23 s. 4 K frame transfer and DDR read are < 20 % of the total.
+- Effective rate: 917 KB in ~35 s of firmware time ~26 KB/s overall; flash alone: erase 4 KiB / 70 ms = 58 KB/s, program 256 B / 3 ms = 85 KB/s max.
+- Incremental: skipped sectors cost only the 2.2 s scan. per changed sector ~0.17 s (erase 70 ms + pre-validate read 21 ms + page reads 21 ms + program <= 48 ms + verify 10 ms) [calc]. 2 sectors (day-to-day edit, #380) ~ 5 + 2.2 + 0.3 ~ 8 s; 68 sectors ~ 5 + 2.2 + 11.6 ~ 19 s; common edit (56 sectors) ~ 17 s.
+- Lever: 64 KiB block erase D8 (0.4 s typ vs 16 x 70 ms, #322) for blocks with >= 12 changed sectors, never banks 14 / 15: saves up to ~8 s on a full image; larger mixed window.
+- Compared: 37 min NVIDIA today, ~13 min after the #380 levers, 62 s Intel AUX, ~26 s HDMI DDC 1 MHz. Value = port independence (NVIDIA DP-only unit 3) and no AUX floor, not beating a good HDMI cable.
+
+## 7. Staged plan (unit 3 only; each step needs Dan's OK; debug link off before any flash)
+| step | what | hardware effect | output |
+|---|---|---|---|
+| 0 | offline: `video_flash.py` encoder, decoder, sim of the record format; fw_sim test of the DDR read loop + updater against a flash model; build support for the pinned bank 14 | none | tests green, image size / XDATA numbers |
+| 1 | needs Dan's OK. Host-only frame send: arm (frame mode 0x0C), show the 16-level frame, freeze, read it back with the EXISTING firmware ddr-keep / addr read ops over 0x35, decode on the host. Photo of the noise (orientation x not mirrored?). Check freeze method (bit poke vs 0xFE) | display shows noise ~5 s (short-visible-tests) | decoded == sent, per-record CRC pass rate, ladder values, which freeze works |
+| 2 | needs Dan's OK. Firmware reads the staged frame (read-only, no flash call): pre-validate pass in slices, EA = 1, timed; same on NVIDIA DP-4 | noise ~15 s | us/burst, timeouts, port A vs B, picture/AUX impact, XDATA used |
+| 3 | needs Dan's OK. Firmware writes ONE scratch sector 0xFE000 (the spare): erase + 16 pages from a staged record set + readback CRC; SR == 0x9C after; time each halt (Timer2 ticks), DDC/CI NAK pattern, OSD overlay alive. (= `docs/self-flash.md` T1) | 1 erase, 16 programs on a spare sector | FF7B program time per page, erase typ, deafness |
+| 4 | needs Dan's OK. Non-code self-flash from the frame: the manifest sector 0xFD000 + `0xFE000`, with the full updater in bank 14 and the OSD progress, interrupted by a forced reset to test the invalid-manifest path | manifest sector only | state machine, progress overlay, rescue of a failed run |
+| 5 | needs Dan's OK. Identical-content rewrite of one non-running code sector, then a changed single sector (T2/T3), reboot, health 13/13 | code sector write | proves code-sector path |
+| 6 | needs Dan's OK. Full image, one run (single-hw-test rule), `boot_last`, flash record, then incremental runs | full flash | total time vs ~40 s |
+| 7 | real power-cut test only if Dan agrees (mains switch) | unit may need ISP rescue | window facts |
+- Stop at the first failure; recover by host ISP; findings to #403.
+
+## 8. Questions for Dan (numbered for the issue)
+1. Q1. Pin the updater in a never-rewritten bank 14 (needs a bank-map reserved region, first install by ISP, later updater changes only by ISP)? Alternative = hop scheme with the updater in common (needs ~3 KB in a common area with 1.7 KB free).
+2. Q2. After the first erase, a sector that fails readback / has no good record copy: how many retries, then stop with OSD ERROR and deaf DDC/CI, or reset into ISP rescue? (thresholds are Dan's decision.)
+3. Q3. Pin sector 0 (vectors / reset path, #102) as part of the updater region so the unit stays bootable during an update?
+4. Q4. (a) staged frame stays on screen the whole update, (b) copy to hidden DDR so the picture returns after ~10 s: start with (a)?
+5. Q5. May the updater clobber firmware XDATA after the first erase (4 KiB sector buffer, saves ~3.8 s) or keep the 256 B page buffer only?
+6. Q6. Incremental v2 (host sends only sectors it believes changed) in the first build or whole image only?
+7. Q7. Power-cut tests allowed on unit 3?
