@@ -30,6 +30,7 @@ import osd_render as R
 import sync_log as SL
 from _log import log_line as _log_line
 from _repo import ROOT
+from sysm_sim import StateWatch
 
 LOG = ROOT / "tmp/logs/con_delta_sim.log"
 CMD_CON = 0x26                          # test cmd: console open
@@ -48,6 +49,42 @@ ALERT = int(re.search(r"^#define AWTO_PAL_DIAG_ALERT\s+(\d+)", (ROOT / "fw/osd/c
 
 def say(s: str):
     _log_line(s, LOG)
+
+
+class PowerSim(W.Sim):
+    """Keep actual status writes, including a SAVING visit entirely between two until() samples (#411)."""
+
+    def __init__(self, binp: Path, mapp: Path):
+        self.power_events = []
+        watch = StateWatch(self, SL.sym(mapp, "isr_g_stPowerInfo"), SL.sym(mapp, "isr_g_stModeInfo"))
+        super().__init__(binp, mapp, devs=[watch])
+
+    def rec(self, what, old, new):
+        if what == "power" and old >> 4 != new >> 4:       # low nibble = requested target, not applied status
+            self.power_events.append((self.bus._t2(), old >> 4, new >> 4))
+
+
+def power_edge(events, old, new, first_ms, last_ms):
+    """The first applied change must be the expected edge inside the firmware-time bound, not a later recovery."""
+    return bool(events and events[0][1:] == (old, new) and first_ms <= events[0][0] <= last_ms)
+
+
+def power_save_wake(s: PowerSim):
+    # Arm BEFORE the DDC transaction: set() itself runs firmware. Never use a pre-existing ring line as success.
+    at, t0 = len(s.power_events), s.bus._t2()
+    s.mccs.set(0xD6, 4)
+    s.until(lambda: len(s.power_events) > at, W.PS_S)
+    ps = s.power_events[at:]
+    s.check(power_edge(ps, W.PWR_NORMAL, W.PWR_SAVING, t0, t0 + int(W.PS_S * 1000)),
+            "VCP D6 = 4: power saving", f"status writes (fw ms, old, new): {ps}")
+    # The wake poll may already have returned to NORMAL in the same wait(). Preserve that valid ordering.
+    tw = s.bus._t2()
+    s.cmd(W.K_SOURCE)
+    s.until(lambda: len(s.power_events) > at + 1, W.WAKE_S)
+    wk = s.power_events[at + 1:]
+    s.check(len(wk) == 1 and power_edge(wk, W.PWR_SAVING, W.PWR_NORMAL, ps[0][0] if ps else t0, tw + int(W.WAKE_S * 1000))
+            and s.power() == W.PWR_NORMAL,
+            "SOURCE key: woke (power NORMAL)", f"status writes (fw ms, old, new): {wk}")
 
 
 def shot(s: W.Sim, name: str, out: Path) -> int:
@@ -209,7 +246,7 @@ def main() -> int:
     out = a.out / a.bin.stem
     out.mkdir(parents=True, exist_ok=True)
     say(f"=== con_delta_sim {a.bin.name} ===")
-    s = W.Sim(a.bin, mapp)
+    s = PowerSim(a.bin, mapp)
     s.bus.wait(FIRST_LINES_S)
     s.cmd(CMD_CON)
     s.check(s.until(lambda: s.bus.mode_state() == MODE_DISPLAY, W.ON_S + W.PS_S), "cold boot: DISPLAY SETTING")
@@ -268,10 +305,7 @@ def main() -> int:
     s.check(len(rr) == 1 and rr[0].startswith("picture lost") and first_row(s).startswith("-- picture lost"),
             "picture lost: one red row on the reopened console, the first log row", str(rr))
     shot(s, "2c-picture-lost", out)
-    s.mccs.set(0xD6, 4)
-    s.check(s.until(lambda: s.power() == W.PWR_SAVING, W.PS_S), "VCP D6 = 4: power saving")
-    s.cmd(W.K_SOURCE)
-    s.check(s.until(lambda: s.power() == W.PWR_NORMAL, W.WAKE_S), "SOURCE key: woke (power NORMAL)")
+    power_save_wake(s)
     s.cmd(CMD_CON)
     s.until(lambda: "AWTO DIAGNOSTICS" in (s.text() or [""])[0], W.DRAW_S)
     s.bus.wait(W.DRAW_S)

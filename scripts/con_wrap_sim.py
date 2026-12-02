@@ -63,12 +63,12 @@ def norm(s: str) -> str:
 
 
 class Sim:
-    def __init__(self, binp: Path, mapp: Path):
+    def __init__(self, binp: Path, mapp: Path, *, devs=()):
         self.seen = set()                               # normalised text of every ring line read so far (phase checks in power saving)
         self.model = M.OsdModel()
         self.model.img = binp.read_bytes()
         self.eng = D.DdcEngine()
-        self.bus = S.SimBus(binp, mapp, "conwrap-" + binp.stem, None, boot=False, devs=[self.model, self.eng], video="1080p60")
+        self.bus = S.SimBus(binp, mapp, "conwrap-" + binp.stem, None, boot=False, devs=[self.model, self.eng, *devs], video="1080p60")
         self.m = self.bus.m
         try:
             self.a_base = self.m.addr("g_usAwtoBootBase")     # this boot's reset -> fw ms 0 (console uptime / boot row zero)
