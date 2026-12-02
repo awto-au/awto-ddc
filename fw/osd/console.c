@@ -1,6 +1,7 @@
 #include "UserCommonInclude.h"
 #include <stddef.h>
 #include "ScalerCommonFunctionInclude.h"                       // M2PLL / MCU clock registers (title clocks)
+#include "video_flash.h"                                       // AwtoConVfRow: the writer copy's progress row (#416)
 
 // awto OSD screens on the text layer: diagnostic console, debug pop-up (#34), message cards (#124), source selector (#134),
 // backlight bar (#132), key test (#39), GPIO table (#139), watchdog panel (#131), NVRAM flush line (#151).
@@ -3417,6 +3418,44 @@ static void AwtoConLogStart(void)               // next log row: compose with Aw
     s_bAwtoWrap = (d_s_ucConOpen == AWTO_CON_MAIN);
     s_ucFitMode = AWTO_FIT_OFF;                 // main page wraps; the GPIO page log pane clips (open question, see the OSD fit issue)
     s_bAwtoOver = 0;
+}
+
+// #416: the flash-in-video writer copy writes "flash write: sector k / n" into the next main-page log row while EA = 0 (no console
+// code runs then): its OSD address, cell bytes and glyphs are latched here, before the write phase. Console closed / row off view: off.
+extern WORD osd_tc_cells_at(BYTE ucRow, BYTE ucCell, BYTE ucN, BYTE ucStyle, BYTE __xdata *pucOut);
+static const __code char tAwtoVfPgText[] = VFW_PG_TEXT;
+static const __code char tAwtoVfPgDig[] = "0123456789/ ";
+void AwtoConVfRow(void)
+{
+    BYTE ucI;
+    BYTE ucRow = AWTO_LOG_ROW0 + s_ucLogHead;
+    __xdata BYTE *pucB = g_stAwtoVfw.aucPgBuf;
+    BYTE ucNext = 1;
+
+    g_stAwtoVfw.ucPgOn = 0;
+    if(d_s_ucConOpen != AWTO_CON_MAIN)
+    {
+        return;
+    }
+    if((ucRow >= s_ucConFirst + AWTO_VIEW_ROWS) || (ucRow >= AWTO_CON_ROWS))  // next row off view / past the map: the last row in view instead
+    {
+        ucRow = ((s_ucConFirst + AWTO_VIEW_ROWS) < AWTO_CON_ROWS) ? (s_ucConFirst + AWTO_VIEW_ROWS - 1) : (AWTO_CON_ROWS - 1);
+        ucNext = 0;
+    }
+    g_stAwtoVfw.usPgAddr = osd_tc_cells_at(ucRow, AWTO_LOG_COL, VFW_PG_N, AWTO_T_STYLE_TEXT, pucB);
+    g_stAwtoVfw.ucPgB0 = pucB[0];
+    g_stAwtoVfw.ucPgB2 = pucB[1];
+    g_stAwtoVfw.ucPgRot = pucB[2];
+    for(ucI = 0; ucI < VFW_PG_PRE; ucI++)
+    {
+        g_stAwtoVfw.aucPgPre[ucI] = osd_font_glyph(tAwtoVfPgText[ucI]);
+    }
+    for(ucI = 0; ucI < VFW_PG_DIG; ucI++)
+    {
+        g_stAwtoVfw.aucPgDig[ucI] = osd_font_glyph(tAwtoVfPgDig[ucI]);
+    }
+    s_ucLogHead += ucNext;                      // the row is the writer's now: the next log line goes below it
+    g_stAwtoVfw.ucPgOn = 1;
 }
 
 // Main page: 1 = the next log row is in view (rolled up one row if it was below); 0 = map end, full redraw requested.

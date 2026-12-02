@@ -316,6 +316,19 @@ void osd_tc_cells(BYTE ucRow, BYTE ucCell, BYTE __xdata *pucTiles, BYTE ucN, BYT
     }
 }
 
+// osd_tc_cells' address and cell bytes, for a writer that cannot call this code (flash-in-video copy at EA = 0, #416): out = b0, b2, rot 180
+WORD osd_tc_cells_at(BYTE ucRow, BYTE ucCell, BYTE ucN, BYTE ucStyle, BYTE __xdata *pucOut)
+{
+    pucOut[0] = AWTO_OSD_CHAR_1BIT_W(osd_cw);
+    pucOut[1] = (g_ucAwtoMapBTo != 0) ? tAwtoStyleB[ucStyle] : (tAwtoStyle[ucStyle] << 4);
+    pucOut[2] = (s_ucAwtoOsdRot == _OSD_ROTATE_DEGREE_180);
+    if(pucOut[2] != 0)
+    {
+        return g_usFontSelectStart + (WORD)(g_ucOsdHeight - 1 - ucRow) * g_ucOsdWidth + (g_ucOsdWidth - ucCell - ucN);
+    }
+    return g_usFontSelectStart + (WORD)ucRow * g_ucOsdWidth + ucCell;
+}
+
 void osd_tc_bar(BYTE ucWin, WORD usX0, WORD usY0, WORD usX1, WORD usY1, BYTE ucColour)
 {
     if(usX1 <= usX0)                                 // end == start: the window runs to the line end (1 % backlight bar)

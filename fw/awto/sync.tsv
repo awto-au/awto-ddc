@@ -75,6 +75,7 @@ BA	1C	n	flash frame writer copies:% (bit 0 = A bank 14 ok, bit 1 = B bank 13 ok)
 BA	1D	n	flash frame write before this reset:copy % (0 A, 1 B) ok	flash
 BA	1E	n	flash frame write before this reset:% sector(s) written + verified	flash
 BA	1F	n	flash frame write before this reset FAILED (copy << 8 | why):%	error
+BA	20	n	flash frame write:% sector(s) erased	flash
 D0	01	-	boot:cold power-up (no valid canary in RAM)	boot
 D0	02	pc	boot:watchdog bite, %	error
 D0	03	-	boot:warm reset, no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning

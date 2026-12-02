@@ -495,6 +495,7 @@ VF_TC_ENGINE_B = 0x18                    # AWTO_TC_VFENGINE_B: scratch sector wi
 COPY_TC = {"a": 0x14, "b": 0x16}         # AWTO_TC_VFIMAGE / AWTO_TC_VFIMAGE_B
 COPY_BANK = {"a": 14, "b": 13}           # the bank each copy never writes (vf_writer.COPIES)
 IMG_END = 0xF0000                        # video_flash.h VFW_IMG_END: banks 0-14 (bank 15 = settings / manifest / scratch)
+VF_GO_VERIFY = 0x80                      # video_flash.h VFW_GO_VERIFY (g_stAwtoVf.ucGo)
 RELINK_S = 2.0                           # image run, polls NAK (engine EA = 0, then the self-reset parks 0x35): try the debug link this often
 ISP_READS_MAX = 4                        # isp-read: sector reads until two in a row agree
 BLK = 24                                 # dbg_xdata.BLK_MAX
@@ -583,6 +584,8 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
             pass
         FT.freeze(d.io, True)
         seq0 = parse_vfw(vf_block(d, addr))["seq"]
+        if getattr(a, "verify", False):
+            d.wr(addr, VF_GO_VERIFY)                    # ucGo bit 7: the full pre-pass before the erase (default off, Dan 2026-12-02)
         FT.pwr(d.io, FT.TESTCMD, tc)
         sent = True
         t_cmd = time.monotonic()
@@ -848,6 +851,8 @@ def main() -> int:
     ap.add_argument("--part", help="image: k/n = the k-th of n runs (the pre-pass limit of a run, #403 stage 7)")
     ap.add_argument("--changed-from", help="image: the running image; only sectors that differ from it are sent (install a new image)")
     ap.add_argument("--engine", action="store_true", help="write: the bank-14 engine (EA = 0, test cmd 0x15) instead of the SDK path")
+    ap.add_argument("--verify", action="store_true", help="write / image: the firmware decodes every record before the first erase (default: header + "
+                    "address guard only, each record checked as it is written)")
     ap.add_argument("--copy", choices=("a", "b"), default="a", help="image: writer copy (a = bank 14, test cmd 0x14; b = bank 13, 0x16); its own bank is skipped")
     ap.add_argument("--run", type=int, help="image --changed-from: the k-th run of the dual-writer split (1 or 2; install_runs)")
     ap.add_argument("--map-after", help="image: map of the image the unit boots after the run's self-reset (default --map)")

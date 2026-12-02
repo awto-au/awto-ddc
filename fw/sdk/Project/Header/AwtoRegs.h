@@ -17,6 +17,8 @@
 #define AWTO_R_HSYNC_TYPE_DETECTION_FLAG                0x004E
 #define AWTO_R_OVERLAY_CTRL                             0x006C
 #define AWTO_F_OVERLAY_CTRL_OVERLAY_PORT_EN             0x01
+#define AWTO_R_OSD_ADR_PORT_MSB                         0x0090
+#define AWTO_R_OSD_ADR_PORT_LSB                         0x0091
 #define AWTO_R_OSD_DATA_PORT                            0x0092
 #define AWTO_R_OSD_MISC_PORT                            0x0093
 #define AWTO_F_OSD_MISC_PORT_DB_ENABLE                  0x80

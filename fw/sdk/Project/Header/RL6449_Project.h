@@ -1251,9 +1251,10 @@ typedef struct
 #define AWTO_SYNC_ADDR                                          0xF3C9
 #endif
 typedef char tAwtoSyncEnd[(AWTO_SYNC_ADDR + sizeof(StAwtoSync) == 0xF697) ? 1 : -1];     // ends where the backlight knob starts
-// Flash-in-video run result (#403 dual writer, StAwtoVfRes in fw/test/video_flash.h): 12 B no-init right below the sync ring (pool end =
+// Flash-in-video run result (#403 dual writer, StAwtoVfRes in fw/test/video_flash.h): 14 B no-init right below the sync ring (pool end =
 // AWTO_VFRES_ADDR, fw/rl6449_memory.toml): the writer copy fills it before its self-reset, the next boot reports it.
-#define AWTO_VFRES_ADDR                                         (AWTO_SYNC_ADDR - 12)
+#define AWTO_VFRES_ADDR                                         (AWTO_SYNC_ADDR - 14)
+extern void AwtoConVfRow(void);                     // fw/osd/console.c: latch the writer progress row (#416)
 extern __xdata __at(AWTO_SYNC_ADDR) StAwtoSync g_stAwtoSync;
 extern __xdata StAwtoSyncEv g_stAwtoSyncPin;  // #150: this boot's reason line, kept out of the ring
 // Entry access (8 B ring entry view): AWTO_SYNC_ENT(n) = the entry n lines back (tail / ring, n <= 16 in the DRAM log), AwtoSyncAt(seq) = any

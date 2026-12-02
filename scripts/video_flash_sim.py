@@ -61,11 +61,15 @@ CHUNK = 2_000_000                                   # instructions per poll of t
 BUDGET = 600_000_000                                # instructions for one command: 17 records ~ 4 M instr each in the sim, x 8 margin
 ST_RUN, ST_OK, ST_FAIL = 1, 2, 3
 WHY = {0: "ok", 1: "not frozen", 2: "header", 3: "lost", 4: "sector", 5: "stall", 6: "rotation"}
+GO_VERIFY = 0x80                                    # video_flash.h VFW_GO_VERIFY
+PG = {"on": 86, "rot": 87, "addr": 90, "pre": 92, "dig": 112, "buf": 124}       # StAwtoVfw offsets (video_flash.h; SDCC packs, BE words)
 DITHER = 1                                          # stored = sent +- 1 (NVIDIA full range, design 11)
 VF_BYTES = 38                                       # StAwtoVf (fw/test/video_flash.h) incl. ucWrCopy / ucAOk / ucBOk
 TC_VFIMAGE_B, TC_VFENGINE_B = 0x16, 0x18            # AWTO_TC_VFIMAGE_B / VFENGINE_B (copy B, bank 13)
 W_GUARD, W_COPY = 7, 16                             # video_flash.h VF_W_GUARD / VF_W_COPY
 BOOT_BUDGET = 400_000_000                           # instructions from a chip reset to the first main-loop poll (sim boot ~25 M), x16
+CON_OPEN_CHUNKS = 60                                # 120 M instructions: the stepped console open (AWTO_CON_STEPS passes) is done well before
+WR_MS_MIN = 0.9                                     # write-phase ms vs the modelled flash halts it must at least contain (WDT units truncate)
 BOOT_MIN = 30_000_000                               # run at least the sim boot (~25 M to ACTIVE) before reading the diag stage again
 REC_INSTR = 10_000_000                              # per record, pre-pass + write: ~4 M each in the sim (BUDGET line), x1.25
 OWN = {"a": 14, "b": 13}                            # vf_writer.COPIES: the bank each copy never writes
@@ -248,6 +252,7 @@ class Run:
         self.s = R.Session(a.bin, a.map, "1080p60", devs=[self.pb, self.fl, self.w, self.eng])
         self.m = self.s.bus.m
         self.sym = S.sym(a.map, "g_stAwtoVf")
+        self.vfw = S.sym(a.map, "g_stAwtoVfw")
         self.diag = self.s.diag + R.T.TESTCMD_OFF
         self.ring = S.sym(a.map, "g_stAwtoSync")
         self.fails = 0
@@ -282,9 +287,13 @@ class Run:
         self.m.run(CHUNK)
         self.s.bus.dbg_link_on()
 
-    def run_cmd(self, frozen: bool = True, tc: int = TC_VFLASH, budget: int = 0, until_reset: bool = False) -> tuple[dict, float, list[str]]:
+    def run_cmd(self, frozen: bool = True, tc: int = TC_VFLASH, budget: int = 0, until_reset: bool = False,
+                verify: bool = False) -> tuple[dict, float, list[str]]:
         """Test cmd tc; done = seq + 1 with a final state (a run that ends in a reset reports it from the next boot, same seq).
-        until_reset: stop at the first chip reset (a cut from a flash hook); the caller then waits for the boot."""
+        until_reset: stop at the first chip reset (a cut from a flash hook); the caller then waits for the boot.
+        verify: ucGo bit 7 first (VFW_GO_VERIFY: full pre-pass before the erase; default off)."""
+        if verify:
+            self.m.wr(self.sym, bytes([GO_VERIFY]))
         self.m.wr(R_CAP_M1_FREEZE, bytes([FREEZE_BIT if frozen else 0]))
         self.m.wr(R_CAP_M2_FREEZE, bytes([FREEZE_BIT if frozen else 0]))
         seq0 = self.vf()["seq"]
@@ -372,7 +381,7 @@ def write_cases(r: Run, cases: list[str]) -> None:
         r.w.led, r.w.frz = [], []
         n_sys = set(r.sys_lines())
         before = bytes(fl.mem)
-        v, ms, lines = r.run_cmd(frozen=case != "w-live", tc=TC_VFWRITE)
+        v, ms, lines = r.run_cmd(frozen=case != "w-live", tc=TC_VFWRITE, verify=case in ("w-retry", "w-all-bad"))   # these test the pre-pass
         t_end = r.m.wall_ms
         n_er, n_pr = len(fl.erases), len(fl.programs)           # the run only: a settings flush in the LED hold after it is not the run's
         fm_after = r.m.rd(r.fm)[0]
@@ -453,7 +462,7 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         fl.sr = SR_PROT if case == "i-clean" else SR_OPEN        # i-clean: a flash left protected (I2C flasher / old image)
         n_halt = len(fl.halts)
         fl.on_erase = fl.on_page = None
-        if case in ("e-clean", "e-seccrc"):
+        if case in ("e-clean", "e-seccrc", "e-progress"):
             img, secs, tc = E.test_image(SCRATCH), [SCRATCH], TC_VFENGINE
             fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] = bytes(range(256)) * 16
         else:
@@ -475,7 +484,20 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         r.pb.mem, r.pb.n_reads, r.pb.drop = mem, 0, {}
         before = bytes(fl.mem)
         r.w.led = []
-        v, ms, lines = r.run_cmd(tc=tc)
+        if case == "e-progress":                        # console open (test cmd 0x26, stepped open): the copy writes its progress row
+            r.s.bus.write(0x6A, 0x01, bytes([r.diag >> 8])) and r.s.bus.write(0x6A, 0x03, bytes([0x26])) and r.s.bus.write(0x6A, 0x3B, bytes([r.diag & 0xFF]))
+            for _ in range(CON_OPEN_CHUNKS):
+                r.m.run(CHUNK)
+            snap: dict = {}
+
+            def at_erase(m, snap=snap):                 # the row as the copy left it, before the log lines after the run redraw the console
+                g = bytes(m.rd(r.vfw, PG["buf"] + 30))
+                a0 = int.from_bytes(g[PG["addr"]:PG["addr"] + 2], "big")
+                snap["cells"] = [r.s.model.st.font.get(a0 + i, [0, 0, 0])[1] for i in range(30)]
+            fl.on_erase = at_erase
+        h0 = len(fl.halts)
+        v, ms, lines = r.run_cmd(tc=tc, verify=case == "i-lost")
+        halt_ms = sum(d for _op, d, _c in fl.halts[h0:])
         n_er = len(fl.erases)
         order = [x >> 12 for x in fl.erases]
         say(f"[{case}] state {v['state']} why {v['why']} sectors {v['sectors']} pages {v['pages']} lost {v['lost']}; write: sectors done {v['wr_done']} "
@@ -497,6 +519,20 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         listed = {x for x in secs}
         r.check(all(before[i] == fl.mem[i] for i in range(len(before)) if (i >> 12) not in listed and not NV_LO <= i < NV_HI),
                 f"{case}: no byte outside the listed sectors changed")
+        if case in ("e-clean", "e-progress"):
+            r.check(v["wr_ms"] >= halt_ms * WR_MS_MIN, f"{case}: write phase {v['wr_ms']} ms incl. the EA = 0 time (flash halts {halt_ms:.0f} ms, "
+                    f"sim wall {ms:.0f} ms): the ms clock no longer stops in the engine (#416)")
+        if case == "e-progress":
+            g = bytes(r.m.rd(r.vfw, PG["buf"] + 30))
+            on, rot, addr = g[PG["on"]], g[PG["rot"]], int.from_bytes(g[PG["addr"]:PG["addr"] + 2], "big")
+            pre, dig, buf = g[PG["pre"]:PG["pre"] + 20], g[PG["dig"]:PG["dig"] + 12], g[PG["buf"]:PG["buf"] + 30]
+            want = pre + bytes([dig[1], dig[11], dig[10], dig[11], dig[1]]) + bytes([dig[11]]) * 5
+            cells = snap.get("cells", [0] * 30)
+            if rot:
+                cells = cells[::-1]
+            say(f"      progress row: on {on} rot {rot} addr {addr:#x}, cells {bytes(cells).hex()}")
+            r.check(on == 1 and buf == want and bytes(cells) == want, "e-progress: 'flash write: sector 1 / 1' written into the console row by the copy (EA = 0)",
+                    f"buf {buf.hex()} want {want.hex()}")
         if case in ("e-clean", "i-clean"):
             r.check(v["wr_flags"] == WR_FLAGS_ALL | (WR_F_WRSR if case == "i-clean" else 0), f"{case}: flags {v['wr_flags']:#x}")
             r.check(fl.wrsr == ([SR_OPEN] if case == "i-clean" else []), f"{case}: WRSR only on a protected flash (one), none on an open one", str(fl.wrsr))
@@ -608,7 +644,7 @@ def main() -> int:
     a = ap.parse_args()
     cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts", "e7", "e9", "nibble1", "range",
                        "w-clean", "w-retry", "w-all-bad", "w-guard", "w-two", "w-live",
-                       "e-clean", "e-seccrc", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events"]
+                       "e-clean", "e-seccrc", "e-progress", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events"]
     wcases = [c for c in cases if c.startswith("w-")]
     ecases = [c for c in cases if c[:2] in ("e-", "i-")]
     dcases = [c for c in cases if c.startswith("d-")]

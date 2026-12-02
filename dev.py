@@ -1776,7 +1776,7 @@ def cmd_ddr_capture(extra: list[str]) -> int:
 
 
 @command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; fw = the unit's own firmware pre-validate (stage 3, test cmd 0x12); write = stage 4, the unit writes its scratch sector from the frame (test cmd 0x13); --isp-verify (write / image) = an extra ISP read-back after the firmware's CRC32 verify; isp-read = one sector over ISP; check = decode a saved read set (no hardware, no flash write)",
-         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine [--copy b]] [--isp-verify] | image [--image NEW.bin --changed-from RUNNING.bin] [--copy a|b | --run k | --part k/n] [--isp-verify] | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
+         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine [--copy b]] [--verify] [--isp-verify] | image [--image NEW.bin --changed-from RUNNING.bin] [--copy a|b | --run k | --part k/n] [--verify] [--isp-verify] | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
 def cmd_video_flash(extra: list[str]) -> int:
     n, u = _unit(extra)
     isp_verify = _flag(extra, "--isp-verify")     # off by default: the firmware's per-sector read-back CRC32 is the verify (Dan 2026-12-02)
@@ -1800,6 +1800,7 @@ def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int
         eng = ["--engine"] if _opt(extra, "--engine") else []
         cp = _opt(extra, "--copy")
         eng += ["--copy", cp] if isinstance(cp, str) else []                                    # --engine --copy b: scratch run on copy B (0x18)
+        eng += ["--verify"] if "--verify" in extra else []                                       # full pre-pass before the erase (default off)
         rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], "--map", fwmap, "write", *sec, *eng)
         if rc or not isp_verify:
             return rc

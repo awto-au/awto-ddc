@@ -15,7 +15,6 @@ ScalerMeasure	0xd700	1238	66
 ScalerPLL	0xd700	1304	65
 ScalerCommonTimerFunction	0xd700	1369	64
 awto_nvram_nvram	0xd700	1433	64
-text_layer	0xd700	1497	64
 RTDFactoryFunction	0xd700	1561	63
 RL6449_Series_FRC	0xd700	1624	62
 ScalerCommonSync	0xd700	1686	62
@@ -43,8 +42,6 @@ ScalerCommonDPRx1	0xd700	2445	20
 awto_shim_sdk_boundary	0xd700	2465	20
 keys	0xd700	2485	20
 RL6449_Series_Memory	0xd700	2505	19
-vf_writer_a	0xd700	2524	19
-vf_writer_b	0xd700	2543	19
 awto_reg_reg	0xd700	2562	18
 osd_demo	0xd700	2580	18
 RTD2014Osd	0xd700	2598	16
@@ -130,14 +127,17 @@ __ovl	0xe380	56	1
 flash_screen	0xe380	57	1
 osd_rot	0xe380	58	1
 diag	0xe380	59	55
+text_layer	0xe380	114	67
 sync	0xe780	37	745
-video_flash	0xe780	782	444
+console	0xe780	782	348
+vf_writer_a	0xe780	1196	22
 ScalerCommonDebug	0xe780	1226	363
 awto_settings_settings	0xe780	1589	350
-console	0xe780	1939	346
+video_flash	0xe780	1939	280
+vf_writer_b	0xe780	2219	22
+RTD2014UserAdjust	0xe780	2241	12
 swlog	0xe780	2285	278
 video_flash_buf	0xe780	2563	256
 inputs	0xe780	2819	232
 hostnote	0xe780	3051	197
 keytest	0xe780	3248	154
-RTD2014UserAdjust	0xe780	3402	12

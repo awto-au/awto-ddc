@@ -46,6 +46,11 @@ typedef unsigned long u32;
 #define VfuPage                 VFW_N(VfuPage)
 #define VfuSector               VFW_N(VfuSector)
 #define VfuResult               VFW_N(VfuResult)
+#define VfFeed                  VFW_N(VfFeed)
+#define VfFeedEnd               VFW_N(VfFeedEnd)
+#define VfGap                   VFW_N(VfGap)
+#define VfuNum                  VFW_N(VfuNum)
+#define VfuProgress             VFW_N(VfuProgress)
 #define VfOrient                VFW_N(VfOrient)
 #define VfRun                   VFW_N(VfRun)
 #define AwtoVfw                 VFW_N(AwtoVfw)
@@ -104,9 +109,96 @@ const u8 CD tcVfwDesc[VFW_DESC_B] = {VFW_MAGIC0, VFW_MAGIC1, VFW_MAGIC2, VFW_MAG
 #define VF_DDR_STALL_TICKS      AWTO_DDRN_STALL_MS      // EA = 0: Timer2 overflows (1 ms) polled through TF2
 #define VF_LED_SLOW_MS          500                     // halt: LED toggles every 500 ms (1 Hz slow blink, Dan 2026-12-02)
 #define VF_SOFT_RESET           _BIT1                   // MCU_FFEE sof_rst (regdb; as AwtoWdtBite / the host's ISP 0xEE <- 0x02)
+#define VF_PG_SLASH             10                      // aucPgDig: '0'..'9', '/', ' '
+#define VF_PG_SP                11
+#define VF_OSD_MSB              0x7F                    // OSD_ADR_PORT_MSB osd_addr_msb [6:0] (regdb)
+#define VF_POKE_UNITS           5594                    // EA = 0 poke period 50 ms / 8.938 us: a gap far below the WDT reset (N x 586 ms), one truncated unit per 50 ms
+#define VF_UNIT_X16_US          143                     // 16 watchdog units = 16 x 8.938 us (AWTO_STALL_UNIT_NS)
 
 static const u8 CD tcVfSyncP[4] = {'A', 'W', 'V', 'P'};
 static const u8 CD tcVfSyncF[4] = {'A', 'W', 'V', 'F'};
+
+static u16 VfGap(void)                                  // watchdog units (8.938 us) the latched counters hold; 0xFFFF = a CNT3 wrap or more
+{
+    if((AWTO_XFR(AWTO_R_WATCHDOG_CNT1_VALUE) & AWTO_F_WATCHDOG_CNT1_VALUE_WDT_CNT1_VALUE) != 0)
+    {
+        return 0xFFFF;
+    }
+    return ((u16)(AWTO_XFR(AWTO_R_WATCHDOG_CNT3_VALUE) & AWTO_F_WATCHDOG_CNT3_VALUE_WDT_CNT3_H_VALUE) << 9) |
+           ((u16)AWTO_XFR(AWTO_R_WATCHDOG_CNT23_VALUE) << 1) | (AWTO_XFR(AWTO_R_WATCHDOG_CNT2_VALUE) >> 7);
+}
+
+static void VfFeedEnd(void)                             // poke + add the gap it ended (WDT counters run on the crystal through the flash halts,
+{                                                       // Timer2 / the ms clock do not: #416)
+    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+    g_stAwtoVfw.ulEaUnits += VfGap();
+}
+
+static void VfFeed(void)                                // EA = 0: poke only every VF_POKE_UNITS, so the per-poke truncation (one unit) stays < 0.02 %
+{
+    if(g_stAwtoVfw.ucEa0 == 0)
+    {
+        AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+        return;
+    }
+    MCU_FFEB_WDT_TEST = (MCU_FFEB_WDT_TEST & (u8)~_BIT7) | _BIT3;       // latch the counters without a clear (as AwtoWdtIrq)
+    if(VfGap() >= VF_POKE_UNITS)
+    {
+        VfFeedEnd();
+    }
+}
+
+static u8 VfuNum(u8 i, u16 v)                           // decimal glyphs of v (< 1000) into the progress row from cell i; next cell
+{
+    u8 XD d[3];
+    u8 XD n = 0;
+
+    do
+    {
+        d[n++] = (u8)(v % 10);
+        v /= 10;
+    }
+    while((v != 0) && (n < 3));
+    while(n != 0)
+    {
+        g_stAwtoVfw.aucPgBuf[i++] = g_stAwtoVfw.aucPgDig[d[--n]];
+    }
+    return i;
+}
+
+static void VfuProgress(void)                           // "flash write: sector k / n" into the latched console row (AwtoConVfRow), plain OSD port writes
+{
+    u8 XD i;
+    u8 XD j;
+
+    if(g_stAwtoVfw.ucPgOn == 0)
+    {
+        return;
+    }
+    for(i = 0; i < VFW_PG_PRE; i++)
+    {
+        g_stAwtoVfw.aucPgBuf[i] = g_stAwtoVfw.aucPgPre[i];
+    }
+    i = VfuNum(i, g_stAwtoVfw.usSec + 1);
+    g_stAwtoVfw.aucPgBuf[i++] = g_stAwtoVfw.aucPgDig[VF_PG_SP];
+    g_stAwtoVfw.aucPgBuf[i++] = g_stAwtoVfw.aucPgDig[VF_PG_SLASH];
+    g_stAwtoVfw.aucPgBuf[i++] = g_stAwtoVfw.aucPgDig[VF_PG_SP];
+    i = VfuNum(i, g_stAwtoVfw.usNsec);
+    while(i < VFW_PG_N)
+    {
+        g_stAwtoVfw.aucPgBuf[i++] = g_stAwtoVfw.aucPgDig[VF_PG_SP];
+    }
+    AWTO_XFR(AWTO_R_OSD_WRITE_OPTION) = (AWTO_XFR(AWTO_R_OSD_WRITE_OPTION) & (u8)~(AWTO_F_OSD_WRITE_OPTION_BYTESEL | AWTO_F_OSD_WRITE_OPTION_SRAM_SEL)) |
+                                        _OSD_BYTEALL | _OSD_SRAM;      // ScalerOsdAddrSet(_OSD_SRAM, _OSD_BYTEALL, ...)
+    AWTO_XFR(AWTO_R_OSD_ADR_PORT_MSB) = (AWTO_XFR(AWTO_R_OSD_ADR_PORT_MSB) & (u8)~VF_OSD_MSB) | ((u8)(g_stAwtoVfw.usPgAddr >> 8) & VF_OSD_MSB);
+    AWTO_XFR(AWTO_R_OSD_ADR_PORT_LSB) = (u8)g_stAwtoVfw.usPgAddr;
+    for(j = 0; j < VFW_PG_N; j++)                       // B0 B1 B2 per cell, the address steps by itself (osd_tc_cells); rotated: last cell first
+    {
+        AWTO_OSD_PORT(g_stAwtoVfw.ucPgB0);
+        AWTO_OSD_PORT(g_stAwtoVfw.aucPgBuf[(g_stAwtoVfw.ucPgRot != 0) ? (VFW_PG_N - 1 - j) : j]);
+        AWTO_OSD_PORT(g_stAwtoVfw.ucPgB2);
+    }
+}
 
 static void VfReg(void)                                 // before every command: LEN, late flag (ddr_note path of hostnote.c, port B)
 {
@@ -216,7 +308,7 @@ u8 vf_burst(u32 burst, u8 XD *dst16)                    // encoded burst -> DDR 
 
     for(t = 0; t < VF_TRIES; t++)
     {
-        AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+        VfFeed();
         if(((g_stAwtoVfw.ucPf != 0) && (g_stAwtoVfw.ulPfD == ulD)) || (VfIssue(ulD * VF_UNITS_PER_BURST) != 0))
         {
             g_stAwtoVfw.ucPf = 0;
@@ -373,7 +465,7 @@ static u8 VfuWip(u16 usLimit)                           // 1 = WIP clear within 
 
     while((VfuRdsr() & VF_SR_WIP) != 0)
     {
-        AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+        VfFeed();
         if((u16)(VfMs() - t) >= usLimit)
         {
             return 0;
@@ -384,7 +476,7 @@ static u8 VfuWip(u16 usLimit)                           // 1 = WIP clear within 
 
 static u8 VfuUnprotect(void)                            // block protect stays off (Dan 2026-12-02): one WRSR(0) only if SR has BP / SRWD set
 {
-    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+    VfFeed();
     MCU_FF6D_PROGRAM_OP_CODE = VF_OP_PP;                // FF7B byte path gate
     if((VfuRdsr() & VF_SR_PROT_MASK) == 0)
     {
@@ -458,7 +550,7 @@ static u8 VfuPage(u32 ulP, u16 usTag)                   // one non-blank page: r
     {
         return VF_W_GUARD;
     }
-    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+    VfFeed();
     VfuProgram(ulP, g_aucAwtoVfPage);
     g_stAwtoVf.usWrPages++;
     AWTO_LED_PIN(g_stAwtoVf.usWrPages & 1);             // LED toggles per page written (led.c is in a bank that may be mid-rewrite)
@@ -512,7 +604,7 @@ static u8 VfuSector(void)                               // one sector: guard, er
             }
         }
     }
-    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+    VfFeed();
     (void)VfSectorScan(ulA);
     for(p = 0; p < VF_CRC_BYTES; p++)
     {
@@ -540,6 +632,7 @@ static void VfuResult(u8 ucHalt)                        // no-init run result fo
     g_stAwtoVfRes.usSecDone = g_stAwtoVf.usWrSecDone;
     g_stAwtoVfRes.usPages = g_stAwtoVf.usWrPages;
     g_stAwtoVfRes.ucHalt = ucHalt;
+    g_stAwtoVfRes.usMs = g_stAwtoVf.usWrMs;
     for(i = 0; i < VFW_RES_N; i++)
     {
         c ^= p[i];
@@ -552,7 +645,7 @@ static void VfuHalt(void)                               // image write failed af
     VfuResult(1);
     for(;;)
     {
-        AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+        VfFeed();
         AWTO_LED_PIN((u8)(((VfMs() / VF_LED_SLOW_MS) & 1) ^ 1));
     }
 }
@@ -560,19 +653,27 @@ static void VfuHalt(void)                               // image write failed af
 static u8 VfRun(void)                                   // write phase, EA = 0: sectors in header order (boot_last from the host)
 {
     u8 XD w;
+    u8 XD hlt;
     u8 XD ea = EA;
 
     EA = 0;
+    hlt = AWTO_XB(AWTO_R_WATCHDOG_TIMER) & AWTO_F_WATCHDOG_TIMER_SF_HLT_WDT_EN;
+    AWTO_XB(AWTO_R_WATCHDOG_TIMER) &= (u8)~AWTO_F_WATCHDOG_TIMER_SF_HLT_WDT_EN;   // the WDT counts the flash halts now: the sum is the real time
+    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);                 // the EA = 0 sum starts at this poke
+    g_stAwtoVfw.ulEaUnits = 0;
     g_stAwtoVfw.ucEa0 = 1;
     g_stAwtoVf.ucWrCopy = tcVfwDesc[VFW_D_COPY];
     g_stAwtoVfw.usRec = g_stAwtoVfw.ucHdrRec;
     w = (VfuUnprotect() != 0) ? VF_W_OK : VF_W_PROTECT;
     for(g_stAwtoVfw.usSec = 0; (g_stAwtoVfw.usSec < g_stAwtoVfw.usNsec) && (w == VF_W_OK); g_stAwtoVfw.usSec++)
     {
+        VfuProgress();
         w = (VfuEntry() == 0) ? VF_W_WR_LOST : VfuSector();
     }
     MCU_FF6D_PROGRAM_OP_CODE = VF_OP_NONE;
     g_stAwtoVf.ucWrSr = VfuRdsr();
+    VfFeedEnd();
+    g_stAwtoVf.usWrMs = (u16)(((g_stAwtoVfw.ulEaUnits >> 4) * VF_UNIT_X16_US) / 1000);     // main adds it to the ms clock (VfStepEngine)
     if(w == VF_W_OK)
     {
         g_stAwtoVf.ucWrFlags |= VF_WR_F_VERIFIED;
@@ -598,6 +699,8 @@ static u8 VfRun(void)                                   // write phase, EA = 0: 
         {
         }
     }
+    AWTO_XB(AWTO_R_WATCHDOG_TIMER) |= hlt;              // halts off the WDT again (AwtoVfWriteStart's precondition)
+    MCU_FFEB_WDT_TEST = (MCU_FFEB_WDT_TEST & (u8)~_BIT3) | _BIT7;   // a threshold match while EA = 0 (gap > 200 ms in a halt) cleared: no bite capture
     g_stAwtoVfw.ucEa0 = 0;
     EA = ea;
     return w;

@@ -48,6 +48,7 @@ def our_files(root):
     fs += [root / p for p in OVERLAY_OURS if (root / p).is_file()]
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import fw_dirs
+    fs += [root / "fw/test/vf_engine.inc"]                                                   # writer copy body (#403): register names too
     return fs + fw_dirs.our_files(root)
 
 

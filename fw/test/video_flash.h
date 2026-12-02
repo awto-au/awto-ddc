@@ -34,6 +34,12 @@
 #define VFW_SYNC_F              1
 #define VFW_RUN_IMAGE           0
 #define VFW_RUN_SCRATCH         1
+#define VFW_PG_TEXT             "flash write: sector "  // progress row (#416): text, then "k / n"
+#define VFW_PG_PRE              20
+#define VFW_PG_DIG              12                      // '0'..'9', '/', ' '
+#define VFW_PG_N                30                      // cells written per update (the rest of the row padded with spaces)
+#define VFW_GO_RUN              0x01                    // g_stAwtoVf.ucGo: start a check run
+#define VFW_GO_VERIFY           0x80                    // ... with a write cmd: full pre-pass (every record) before the erase; default off (Dan 2026-12-02)
 
 enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL, VF_W_ORIENT,
        VF_W_GUARD, VF_W_WR_LOST, VF_W_ERASE, VF_W_VERIFY, VF_W_NSEC, VF_W_PROTECT, VF_W_TIME, VF_W_WDT, VF_W_CHIP, VF_W_COPY, VF_W_RANGE };    // ucWhy
@@ -99,6 +105,15 @@ typedef struct                                          // engine state + op arg
     BYTE ucPf;                                          // 1 = read of DDR burst ulPfD issued ahead
     DWORD ulPfD;
     DWORD ulPfEnd;                                      // first encoded burst after the record being read (0 = no read ahead)
+    DWORD ulEaUnits;                                    // EA = 0 time: watchdog-counter gaps summed at every poke, x 8.938 us (AWTO_STALL_UNIT_NS)
+    BYTE ucPgOn;                                        // progress row (AwtoConVfRow, latched before EA = 0): 1 = draw it
+    BYTE ucPgRot;                                       // 1 = OSD rotated 180: cells written backwards from usPgAddr
+    BYTE ucPgB0;                                        // OSD cell byte 0 / 2 of the row's style
+    BYTE ucPgB2;
+    WORD usPgAddr;                                      // font-select SRAM word of the first cell written
+    BYTE aucPgPre[VFW_PG_PRE];                          // glyphs of VFW_PG_TEXT
+    BYTE aucPgDig[VFW_PG_DIG];                          // glyphs of "0123456789/ "
+    BYTE aucPgBuf[VFW_PG_N];                            // the row being written
 } StAwtoVfw;
 
 typedef struct                                          // no-init run result (AWTO_VFRES_ADDR): written by the copy before its reset, reported by the next boot
@@ -112,11 +127,12 @@ typedef struct                                          // no-init run result (A
     WORD usSecDone;
     WORD usPages;
     BYTE ucHalt;                                        // 1 = written by the halt after a failed image write (only seen after ISP / power cycle)
-    BYTE ucCheck;                                       // VFW_RES_SEED ^ bytes 0..10
+    WORD usMs;                                          // EA = 0 write phase, ms (watchdog-counter sum, flash halts included)
+    BYTE ucCheck;                                       // VFW_RES_SEED ^ bytes 0..12
 } StAwtoVfRes;
 #define VFW_RES_MAGIC           0x56                    // 'V'
 #define VFW_RES_SEED            0x5A
-#define VFW_RES_N               11                      // bytes under ucCheck
+#define VFW_RES_N               13                      // bytes under ucCheck
 
 extern __xdata StAwtoVf g_stAwtoVf;
 extern __xdata StAwtoVfw g_stAwtoVfw;

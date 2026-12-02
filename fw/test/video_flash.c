@@ -85,6 +85,7 @@ enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_RES_OK            0x1D
 #define VF_EV_RES_SECS          0x1E
 #define VF_EV_RES_FAIL          0x1F
+#define VF_EV_ERASED_N          0x20                    // image run: sectors erased (BA 0B = the scratch sector's old bytes)
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
 /* Flash mode run limit: datasheet worst case of one scratch-sector run on the SDK path (MX25L8006E Table: tW 40 ms, tSE 200 ms, tBP 50 us):
@@ -137,6 +138,7 @@ static u32 XD s_ulVfWrT0;
 static u8 XD s_ucVfLed;                                 // 0 none, else the result hold after a write run (VF_EV_LED_OK / ERR)
 static u16 XD s_usVfLedT0;
 static u8 XD s_ucVfBooted;                              // first poll: copy check + the result of a run that ended in a reset
+static u8 XD s_ucVfVerify;                              // write run with the full pre-pass (VFW_GO_VERIFY); default: header + guard only
 __xdata BYTE g_ucAwtoFlashMode;                         // RL6449_Project.h: flash mode
 static u8 XD s_aucVfPort[VF_PORTS];                     // port status (cable / clock / link / DDC / AUX) at flash mode entry: changes are logged, not acted on
 __xdata BYTE g_ucAwtoFlashIgn;
@@ -317,7 +319,14 @@ static void VfWrReport(void)                            // write phase outcome l
     }
     if((g_stAwtoVf.ucWrFlags & VF_WR_F_ERASED) != 0)
     {
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ERASED, g_stAwtoVf.usWrBefore);
+        if(s_ucVfWr == VF_MODE_IMAGE)
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ERASED_N, g_stAwtoVf.usWrSecDone);
+        }
+        else
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ERASED, g_stAwtoVf.usWrBefore);
+        }
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_PROGRAMMED, g_stAwtoVf.usWrPages);
     }
     if(g_stAwtoVf.usWrBad != 0)
@@ -386,11 +395,13 @@ void AwtoVfStart(void)                                  // test cmd AWTO_TC_VFLA
     u8 XD *p = (u8 XD *)&g_stAwtoVf;
     u8 XD i;
 
-    g_stAwtoVf.ucGo = 0;
     if(s_ucVfState != VF_S_IDLE)
     {
+        g_stAwtoVf.ucGo = 0;
         return;                                         // one run at a time (a write run must not be restarted mid-way)
     }
+    s_ucVfVerify = (u8)((g_stAwtoVf.ucGo & VFW_GO_VERIFY) != 0);
+    g_stAwtoVf.ucGo = 0;
     for(i = 4; i < sizeof(g_stAwtoVf); i++)             // keep ucGo / ucSeq / ucState / ucWhy position: counters only
     {
         p[i] = 0;
@@ -547,6 +558,16 @@ static void VfStepEntry(void)                           // sector entry s of the
     {
         g_stAwtoVf.usWrSector = s_aucVfEnt[0];
         VfFail(VF_W_GUARD);                             // image frame lists a sector of the copy's own bank or bank 15: refused before any erase
+        return;
+    }
+    if((s_ucVfWr != VF_MODE_CHECK) && (s_ucVfVerify == 0))
+    {
+        for(b = 0; b < VF_PAGES_PER_4K; b++)            // no pre-check (Dan 2026-12-02): the records are checked as they are written
+        {
+            s_usVfRec += (s_usVfMask >> b) & 1;
+        }
+        g_stAwtoVf.usSecOk++;
+        s_usVfSec++;
         return;
     }
     for(b = 0; b < VF_CRC_BYTES; b++)
@@ -751,6 +772,23 @@ static void VfStepVerify(void)                          // whole sector read bac
 }
 
 #pragma place group(vf_main)
+static void VfClockAdd(u16 usMs)                        // the EA = 0 write phase into the ms clock (Timer2 stops with EA = 0; #416 drift)
+{
+    u16 XD usLo;
+    u8 XD ea = EA;
+
+    EA = 0;
+    usLo = isr_g_stAwtoDiag.usT2Isr + usMs;
+    if(usLo < isr_g_stAwtoDiag.usT2Isr)
+    {
+        g_stAwtoHt.usUpHi++;
+    }
+    isr_g_stAwtoDiag.usT2Isr = usLo;
+    g_usAwtoLoSeen = usLo;
+    EA = ea;
+}
+
+#pragma place group(vf_main)
 static void VfStepEngine(void)                          // the whole write phase in the copy (EA = 0); an image run that erased returns only by a reset
 {
     u8 XD w;
@@ -772,9 +810,11 @@ static void VfStepEngine(void)                          // the whole write phase
     g_stAwtoVfw.ucRun = (s_ucVfWr == VF_MODE_IMAGE) ? VFW_RUN_IMAGE : VFW_RUN_SCRATCH;
     g_stAwtoVfw.ucHdrRec = s_ucVfHdrRec;
     g_stAwtoVfw.usNsec = s_usVfNsec;
-    AwtoFlashWrBegin();                                 // in-spec SPI clock for SE / WRSR / byte programs (bank 12: every bank is intact here)
+    AwtoConVfRow();                                     // progress row for the copy (console bank: every bank is intact here)
+    AwtoFlashWrBegin();                                 // in-spec SPI clock for SE / WRSR / byte programs (bank 12)
     w = VfCall(VFW_OP_RUN);
     AwtoFlashWrEnd();
+    VfClockAdd(g_stAwtoVf.usWrMs);
     if(w != VF_W_OK)
     {
         VfFail(w);
@@ -908,11 +948,13 @@ static void VfBoot(void)                                // first poll: which cop
     g_stAwtoVf.usWrSecDone = g_stAwtoVfRes.usSecDone;
     g_stAwtoVf.usWrPages = g_stAwtoVfRes.usPages;
     g_stAwtoVf.ucWrCopy = g_stAwtoVfRes.ucCopy;
+    g_stAwtoVf.usWrMs = g_stAwtoVfRes.usMs;
     g_stAwtoVf.ucSeq = g_stAwtoVfRes.ucSeq + 1;         // the host waits for a new seq, as without the reset
     if(g_stAwtoVf.ucState == VF_ST_OK)
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_OK, g_stAwtoVfRes.ucCopy);
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_SECS, g_stAwtoVfRes.usSecDone);
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_WR_TOOK, g_stAwtoVfRes.usMs);
     }
     else
     {
@@ -930,7 +972,7 @@ void AwtoVfPoll(void)                                   // main pass (entry poin
         s_ucVfBooted = 1;
         VfBoot();
     }
-    if((g_stAwtoVf.ucGo != 0) && (s_ucVfState == VF_S_IDLE))
+    if(((g_stAwtoVf.ucGo & VFW_GO_RUN) != 0) && (s_ucVfState == VF_S_IDLE))
     {
         AwtoVfStart();
     }
