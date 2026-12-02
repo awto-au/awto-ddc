@@ -156,7 +156,7 @@ static void VfFeed(void)                                // EA = 0: poke only eve
     }
 }
 
-#if !defined(AWTO_VF_PP_PROBE)                         // probe builds: no progress row, the probe takes its room in the 6 KiB zone
+#if !defined(AWTO_VF_PP_PROBE)                         // probe builds: no progress row, the probe takes its room
 static u8 VfuNum(u8 i, u16 v)                           // decimal glyphs of v (< 1000) into the progress row from cell i; next cell
 {
     u8 XD d[3];

@@ -7,7 +7,7 @@
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
 const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1418	11	0x404b	19
 const	_AwtoPutIniFlg_tName_10000_2956	7	0x06db	17
-const	_OperationFactoryTable	13	0x1800	827
+const	_OperationFactoryTable	13	0x93ca	827
 const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1396	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
@@ -295,7 +295,7 @@ const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
 const	_set_ap_rotate_tFlipToSdk_10000_1420	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
-const	_tAwtoAudioTestGain	13	0x1c86	21
+const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
 const	_tAwtoCardS	7	0xacac	711
 const	_tAwtoCecNameS	7	0x0fea	604
@@ -355,14 +355,14 @@ const	_tBriConDefaultData	3	0x0038	30
 const	_tCOLOR_CONV_RGB2YUV_ITU709	6	0xc576	38
 const	_tCOLOR_CONV_YUV2RGB_ITU601	13	0x35a0	37
 const	_tCOLOR_CONV_YUV2RGB_ITU601_8BIT	13	0x35c5	37
-const	_tCOLOR_CONV_YUV2RGB_ITU601_YUVFULL	13	0x1b3b	37
-const	_tCOLOR_CONV_YUV2RGB_ITU709	13	0x1b60	37
-const	_tCOLOR_CONV_YUV2RGB_ITU709_8BIT	13	0x1b85	37
-const	_tCOLOR_CONV_YUV2RGB_ITU709_RGBLIMIT	13	0x1baa	37
-const	_tCOLOR_CONV_YUV2RGB_ITU709_RGBLIMIT_8BIT	13	0x1bcf	37
-const	_tCOLOR_CONV_YUV2RGB_ITU709_YUVFULL	13	0x1bf4	37
-const	_tCOLOR_CONV_YUV2RGB_ITU_BT2020_NCL	13	0x1c19	37
-const	_tCOLOR_CONV_YUV2RGB_ITU_BT2020_NCL_YUVFULL	13	0x1c3e	37
+const	_tCOLOR_CONV_YUV2RGB_ITU601_YUVFULL	13	0x2800	37
+const	_tCOLOR_CONV_YUV2RGB_ITU709	13	0x2825	37
+const	_tCOLOR_CONV_YUV2RGB_ITU709_8BIT	13	0x284a	37
+const	_tCOLOR_CONV_YUV2RGB_ITU709_RGBLIMIT	13	0x286f	37
+const	_tCOLOR_CONV_YUV2RGB_ITU709_RGBLIMIT_8BIT	13	0x2894	37
+const	_tCOLOR_CONV_YUV2RGB_ITU709_YUVFULL	13	0x9705	37
+const	_tCOLOR_CONV_YUV2RGB_ITU_BT2020_NCL	13	0x972a	37
+const	_tCOLOR_CONV_YUV2RGB_ITU_BT2020_NCL_YUVFULL	13	0x974f	37
 const	_tCecBcastOp	8	0x7136	21
 const	_tCecName	8	0x714b	18
 const	_tColorTempDefaultData	3	0x0056	48
@@ -383,7 +383,7 @@ const	_tFlashWrenFirst	12	0x0483	181
 const	_tFlashWrenKind	12	0x0538	94
 const	_tFlashWrenRow	12	0x0596	2336
 const	_tGAMMA_TABLE	8	0x0000	17
-const	_tIDITHER_SEQ_TABLE	13	0x1c63	35
+const	_tIDITHER_SEQ_TABLE	13	0x9774	35
 const	_tIDITHER_TABLE_FIFO10	13	0x7c5f	35
 const	_tIDITHER_TABLE_FIFO8	13	0x7c82	35
 const	_tIDITHER_TEMPOFFSET_TABLE	13	0x35ea	12
@@ -1755,8 +1755,8 @@ fn	_ScalerFRCInitial	0	0x0324	275
 fn	_ScalerFRCInputCtrl	13	0x8aab	2335
 fn	_ScalerFRCOneFrameCtrl	1	0x0927	2173
 fn	_ScalerFRCSetDDomainSourceSelect	0	0x0437	80
-fn	_ScalerFRCSetOneFrameDVTotal	13	0x1ca4	1244
-fn	_ScalerFRCWaitWriteFrameBufFinish	13	0x2180	248
+fn	_ScalerFRCSetOneFrameDVTotal	13	0x97ac	1244
+fn	_ScalerFRCWaitWriteFrameBufFinish	13	0x9c88	244
 fn	_ScalerFlashDetectFlashType	12	0x6ffe	672
 fn	_ScalerFlashErasePage	12	0x729e	197
 fn	_ScalerFlashRead	12	0x6c18	143
@@ -1895,7 +1895,7 @@ fn	_ScalerMeasureInterlaceInitial	0	0x10fd	146
 fn	_ScalerMeasureSetAuto	4	0x3aa1	99
 fn	_ScalerMeasureSetDisplayRegionCount	6	0x7a4f	38
 fn	_ScalerMeasureSetInputRegionCount	6	0x7a75	38
-fn	_ScalerMeasureSetOfflineMeasure	13	0x2278	495
+fn	_ScalerMeasureSetOfflineMeasure	13	0x9d7c	416
 fn	_ScalerMeasureTimingChange	0	0x48b7	480
 fn	_ScalerMeasureUpdateInputTimingData	4	0x91e8	1625
 fn	_ScalerMeasureUpdateInputTimingPolarity	4	0x3b04	564
@@ -1903,8 +1903,8 @@ fn	_ScalerMeasureUpdateOnlineMeasureResult	0	0x4a97	662
 fn	_ScalerMeasureWatchdogStatus	7	0x28a6	152
 fn	_ScalerMemoryAddressConversion	13	0x4a56	95
 fn	_ScalerMemoryCalculateFrameLineTotalPixel	13	0x4ab5	671
-fn	_ScalerMemoryCalculateLineStepAndBlockStep	13	0x2467	161
-fn	_ScalerMemoryCalculateNumberAndRemain	13	0x2508	265
+fn	_ScalerMemoryCalculateLineStepAndBlockStep	13	0x9f1c	161
+fn	_ScalerMemoryCalculateNumberAndRemain	13	0x9fbd	265
 fn	_ScalerMemoryFineTuneIVS2DVSDelay	1	0x6dd8	2305
 fn	_ScalerMemoryFrameSyncSetDt	1	0x1607	2618
 fn	_ScalerMemoryFrameTracking	6	0x7a9b	1428
@@ -2090,7 +2090,7 @@ fn	_ScalerTMDSHotPlugLowProc	6	0x3e13	22
 fn	_ScalerTMDSInitial	6	0x3e29	22
 fn	_ScalerTMDSIntHandler_EXINT0	6	0x3e3f	14
 fn	_ScalerTMDSInterruptInitial	2	0x3ca7	22
-fn	_ScalerTMDSNormalPreDetect	13	0x2611	35
+fn	_ScalerTMDSNormalPreDetect	13	0xa0c6	35
 fn	_ScalerTMDSPSIntHandler_EXINT0	6	0x3e4d	14
 fn	_ScalerTMDSPSPreDetect	6	0x3e5b	35
 fn	_ScalerTMDSPhySetDeferred	6	0x3e7e	39
@@ -2145,7 +2145,7 @@ fn	_ScalerTMDSRx3TMDSStableDetect	6	0x4247	29
 fn	_ScalerTMDSRx3TMDSVideoDetectEvent	6	0x8393	24
 fn	_ScalerTMDSRxAfterHotPlugEventProc	0	0x1301	144
 fn	_ScalerTMDSRxBeforeHotPlugEventProc	0	0x1391	264
-fn	_ScalerTMDSRxCheckCDRStable	13	0x2634	661
+fn	_ScalerTMDSRxCheckCDRStable	13	0xa0e9	661
 fn	_ScalerTMDSRxCheckCDRStable_EXINT0	11	0x2a6f	683
 fn	_ScalerTMDSRxCheckDataDFE	0	0x1499	155
 fn	_ScalerTMDSRxDviVideoSetting	0	0x4dd6	96

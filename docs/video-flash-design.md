@@ -537,7 +537,7 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 - V6: power-cut test only with Dan's OK (Q7).
 
 ## 15. Dual writer (Dan 2026-12-02, #403; offline, not on hardware)
-- Copy A = `fw/test/vf_writer_a.c`, bank 14 at 0x2800; copy B = `vf_writer_b.c`, bank 13 at 0x2800. One body: `vf_engine.inc` (decoder `video_flash_dec.inc`, record reads, EA = 0 write phase). Zone 0x2800-0x3FFF (6 KB) each.
+- Copy A = `fw/test/vf_writer_a.c`, bank 14 at 0x2800; copy B = `vf_writer_b.c`, bank 13 at 0x2800. One body: `vf_engine.inc` (decoder `video_flash_dec.inc`, record reads, EA = 0 write phase). Zone 0x2800-0x4FFF (10 KB) each (#415).
 - Each copy writes banks 0-14 except its own (A: all but 14, B: all but 13); scratch runs 0xF8000 only. Guard = compile-time ranges in the copy (`VfOk`) + main's pre-pass check (`VfGuard`): a listed own-bank sector refuses the frame before any erase (why 7). Bank 15 never.
 - Bank 14 holds copy A only (its ~34 KB of main code moved to bank 6; the per-unit EDID tables moved with it, kept in one 4 KB sector by `sdcc_layout.SECTOR_GROUPS`). Bank 13 = copy B in its zone + main code after it.
 - Interface `fw/test/video_flash.h`: entry `AwtoVfw_<X>(op)` right after the 16 B descriptor; ops ORIENT / RECORD (main's pre-pass reads records through the copy) / RUN (write phase). Shared state `g_stAwtoVfw` (XDATA, main's module).

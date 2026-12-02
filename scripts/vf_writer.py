@@ -3,7 +3,7 @@
 
 usage: vf_writer.py check --bin IMAGE.bin --map IMAGE.map [--asm-dir tmp/sdcc-port/asm_bank]     gate `vfdual`
        library: patch(img, map_text, asm_dir) (fw_build.py, before fw.bin is written); copy_ok(img, copy) (host / sims)
-- Copy A = module vf_writer_a in bank 14, copy B = vf_writer_b in bank 13, both from 0x2800 (sdcc_layout.ZONES), at most 0x1800 B.
+- Copy A = module vf_writer_a in bank 14, copy B = vf_writer_b in bank 13, both from 0x2800 (sdcc_layout.ZONES), at most 0x2800 B.
 - Descriptor (16 B at 0x2800, fw/test/video_flash.h): 'AWVW', copy, bank, len BE, tag = CRC32 of video_flash.h, CRC32 over the bank's
   common [0, 0x2800) + descriptor [0, 12) + copy [16, len). Main's tcAwtoVfCrc = both CRCs: a copy runs only if it is this build's.
 - Checks: zone bounds, bank 14 holds copy A only, the bank-13 zone copy B only, no call out of a copy except into the common area,
@@ -26,7 +26,7 @@ LOG = ROOT / "tmp/logs/vf_writer.log"
 HEADER = ROOT / "fw/test/video_flash.h"
 BANK = 0x10000
 BASE = 0x2800                                   # chip_mem common_end: first banked address
-ZONE = 0x1800                                   # video_flash.h VFW_ZONE
+ZONE = 0x2800                                   # video_flash.h VFW_ZONE
 DESC = 16
 D_LEN, D_TAG, D_CRC = 6, 8, 12
 MAGIC = b"AWVW"

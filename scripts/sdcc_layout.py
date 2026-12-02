@@ -142,7 +142,7 @@ class Region:
 REPACK_MODULES = ("video_flash",)
 # Dual writer (#403): module -> (bank, zone bytes from the bank's first banked address 0x2800, bank holds nothing else).
 # Order inside the zone: descriptor const, entry fn, the rest by name; repacked every build. scripts/vf_writer.py checks the image.
-ZONES = {"vf_writer_a": (14, 0x1800, True), "vf_writer_b": (13, 0x1800, False)}
+ZONES = {"vf_writer_a": (14, 0x2800, True), "vf_writer_b": (13, 0x2800, False)}
 ZONE_FIRST = ("_tcVfwDesc", "_AwtoVfw")         # name prefixes, in zone order
 # Chunks that must share one 4 KB flash sector (per-unit EDID sector: build_fw_edid_sector.py, dev.py deploy)
 SECTOR_GROUPS = (("_tEDID_TABLE_D1", "_tEDID_TABLE_D2", "_tEDID_TABLE_D3"),)

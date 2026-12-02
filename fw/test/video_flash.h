@@ -6,7 +6,7 @@
 #define VIDEO_FLASH_H
 
 #define VFW_BASE                0x2800                  // copy zone: first banked address (chip_mem common_end)
-#define VFW_ZONE                0x1800                  // zone 0x2800-0x3FFF (6 KB, ends at a 4 KB sector boundary)
+#define VFW_ZONE                0x2800                  // zone 0x2800-0x4FFF (10 KB, ends at a 4 KB sector boundary; #415)
 #define VFW_DESC_B              16
 #define VFW_D_MAGIC             0                       // descriptor: 'A' 'W' 'V' 'W'
 #define VFW_D_COPY              4                       // VFW_COPY_*
