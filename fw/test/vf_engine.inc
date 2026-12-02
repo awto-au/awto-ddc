@@ -110,7 +110,7 @@ const u8 CD tcVfwDesc[VFW_DESC_B] = {VFW_MAGIC0, VFW_MAGIC1, VFW_MAGIC2, VFW_MAG
 #define VF_PP_LIMIT_MS          4                       // tPP max 3 ms (MX25L8006E) x 1.25: WIP poll after a page program; expiry = page failed
 #define VF_PROG_EN              _BIT5                   // FF6F prog_en (regdb PROGRAM_INSTRUCTION)
 #define VF_PROG_WIN             0xE000                  // the page engine's data: XDATA 0xE000.. (SDK _XDATA_MAP_ACCESS; #415)
-#define VF_PPC_CRUMB            (AWTO_BLK_ADDR + 0)     // #415 scratch page path breadcrumbs (bl-knob no-init bytes, survive a WDT reset): step
+#define VF_PPC_CRUMB            (AWTO_BLK_ADDR + 0)     // #415 page path breadcrumbs (bl-knob no-init bytes, survive a WDT reset): step
 #define VF_PPC_PAGE             (AWTO_BLK_ADDR + 1)     // FF65 right after the page program (address middle byte)
 #define VF_PPC_FF6F             (AWTO_BLK_ADDR + 2)     // FF6F right after the start
 #define VF_PPC_OK               (AWTO_BLK_ADDR + 3)     // 1 = WIP clear in time
@@ -563,9 +563,9 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
 #if defined(AWTO_VF_PP_OFF)                             // test build: byte path only, flag 0x10 set from the first page (#415 timing reference)
     g_stAwtoVf.ucWrFlags |= VF_WR_F_BYTES;
 #endif
-    pp = (u8)((g_stAwtoVfw.ucRun == VFW_RUN_SCRATCH) && ((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0));
+    pp = (u8)((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0);
 
-    if(pp == 0)                                         // image runs, fallback: FF7B port, one byte program per write (the SDK path)
+    if(pp == 0)                                         // fallback: FF7B port, one byte program per write (the SDK path)
     {
         VfuPort();
         i = 0;
@@ -575,7 +575,7 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
         }
         while(++i != 0);
     }
-    else                                                // page engine: scratch runs only until #415 is closed (coordinator rule)
+    else                                                // page engine: scratch and image runs (Dan 2026-12-02 21:40)
     {
         a1 = MCU_FF65_FLASH_PROG_ISP1;                  // the engine moves FF64-66 on (#415 run 2: read-back of the next page)
         a2 = MCU_FF66_FLASH_PROG_ISP2;
