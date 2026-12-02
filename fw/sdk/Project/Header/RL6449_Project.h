@@ -412,6 +412,10 @@ extern unsigned int AwtoKeyDueMs(void);
 extern void AwtoFlashWrBegin(void);
 extern void AwtoFlashWrEnd(void);
 extern void AwtoFlashWindowCheck(void);
+extern void AwtoFlashWren(unsigned char ucBank, unsigned char ucPage);   // ScalerCommonNVRam.c: SDK WREN / WRDis, no WRSR on MX25L8006E
+extern void AwtoFlashWrDis(void);
+extern void AwtoFlashOpenBoot(void);
+#define AWTO_FLASH_SR_PROT                                      0x9C    // MX25L8006E SRWD | BP2..0: kept 0 (block protect off, Dan 2026-12-02)
 #if(_AWTO_WDT == _ON)
 extern volatile __data unsigned char d_isr_bs_cur;           // fw/sdcc/bank.asm bank shadow
 extern void AwtoWdtInit(void);

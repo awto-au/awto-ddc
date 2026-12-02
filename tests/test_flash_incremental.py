@@ -112,7 +112,7 @@ def test_no_manifest_writes_all_then_second_run_writes_none(tmp_path):
     isp.erased.clear()
     assert I.flash(isp, img, opts(tmp_path)) == 0
     assert isp.erased == []
-    assert isp.reprotected == 0x9C
+    assert isp.reprotected is None and isp.sr == 0      # block protect off (Dan 2026-12-02): opened once, never re-protected
 
 
 def test_only_changed_sectors_written_and_tail_untouched(tmp_path):
@@ -351,7 +351,7 @@ def test_sigterm_per_sector_stops_at_boundary_then_rerun_finishes(tmp_path):
     img, isp = image(), SigIsp(nth=16 * 3 + 5)            # mid 4th sector
     assert I.flash(isp, img, opts(tmp_path, per_sector=True)) == 9
     assert _erased_unwritten(isp, img) == []
-    assert len(set(isp.erased)) == 4 and isp.reprotected == 0x9C
+    assert len(set(isp.erased)) == 4 and isp.reprotected is None
     assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
     isp.nth = 0
     assert I.flash(isp, img, opts(tmp_path, per_sector=True)) == 0

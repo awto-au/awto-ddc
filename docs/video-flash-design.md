@@ -358,7 +358,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 1. Flash mode on (below), LED on.
 2. Pre-pass: every record decoded + its record CRC32 + tag; any lost record, refusal or a sector outside the guard -> stop, nothing erased. Scratch modes: exactly one sector listed (why 11). The sector CRC32 vs the header table is computed in the check (0x12) only: in a write run the read-back CRC32 (step 3) covers it (Dan 2026-12-02: no double checking).
 3. Write, per sector in header order (host `boot_last`: bank 0 common sectors last): guard -> erase -> WIP poll -> per non-blank page: record (8 reads per burst, 8 tries, next copy of 7, port B) -> guard -> program -> read-back compare -> sector CRC32 vs header table. No blank check after the erase: the read-back CRC32 catches a bad erase (same as the I2C flasher's default, Dan 2026-12-02).
-4. SR read back = 0x9C (protected) or fail (why 12).
+4. SR read back: BP / SRWD / WIP clear, else fail (why 12). Block protect is off (Dan 2026-12-02): the engine writes SR = 0 once only if it finds BP set (flag 0x20), never re-protects; the address guards are the protection.
 5. Flash mode off; result `g_stAwtoVf` (35 B, `ucWrFlags` = ERASED 0x01 | VERIFIED 0x04 | PROTECTED 0x08) + sync lines `flash frame write ...`; LED result 2 s, then the system state's LED.
 
 ### Address guard
@@ -366,8 +366,8 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 - Image mode also checks every listed sector in the pre-pass (a bank-14 / bank-15 sector refuses the frame before any erase). Host refuses non-scratch sectors for `write`.
 
 ### Two write paths
-- SDK path (0x13): `UserCommonFlashErasePage` / `UserCommonFlashWrite` / `ScalerFlashReadSR` unchanged: per op WRSR(row) + WREN, op, WRSR(0x9C) + WRDI (`ScalerFlashWREN` / `WRDis`, WP# P8.6 released around each WRSR), slow SPI clock (`AwtoFlashWrBegin`). `ScalerFlashWrite` runs WREN / WRDis twice per 256 B page (an empty second page iteration).
-- Bank-14 engine (0x14 / 0x15): the same register sequence re-coded in bank 14 (`Vfu*`), one WREN / WRDis pair per op, EA = 0 for the whole write phase; calls only bank 14 + the common area (bank 14's own common copy is never written). No sync push / SDK call / AwtoMs inside; time from TF2 polls (Timer2 1 ms). Checked from the listing: callees = `Vf*` (bank 14), `AwtoMs` / `AwtoWdtPoke` / runtime library (common).
+- SDK path (0x13): `UserCommonFlashErasePage` / `UserCommonFlashWrite` / `ScalerFlashReadSR`; on MX25L8006E `AwtoFlashWren` / `AwtoFlashWrDis` (ScalerCommonNVRam.c) only gate FF6D, no WRSR (block protect off; SE / PP get WREN from the engine); boot `AwtoFlashOpenBoot` writes SR = 0 once if BP is set, slow SPI clock (`AwtoFlashWrBegin`). `ScalerFlashWrite` runs WREN / WRDis twice per 256 B page (an empty second page iteration).
+- Bank-14 engine (0x14 / 0x15): re-coded in bank 14 (`Vfu*`): SE + WIP poll, page program through the program SRAM (FF70 / FF71 / FF6F prog_en, one PP per page, WIP poll; first page unequal -> re-erase, FF7B byte path, flag 0x10), EA = 0 for the whole write phase; calls only bank 14 + the common area (bank 14's own common copy is never written). No sync push / SDK call / AwtoMs inside; time from TF2 polls (Timer2 1 ms). Checked from the listing: callees = `Vf*` (bank 14), `AwtoMs` / `AwtoWdtPoke` / runtime library (common).
 - Image write failed after an erase -> `VfuHalt`: WDT poked, LED slow blink, EA = 0 for ISP rescue (`dev.py flash --unit 3 --full`); no reset onto a mixed image.
 
 ### Flash mode (Dan 2026-12-02)

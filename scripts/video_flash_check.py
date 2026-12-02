@@ -487,7 +487,7 @@ def send(a) -> int:
 VF_FIELDS = ("go", "seq", "state", "why", "sectors", "pages", "alt", "lost", "sec_ok", "sec_bad", "retry", "ms")
 VF_WR_FIELDS = ("wr_sector", "wr_before", "wr_pages", "wr_bad", "wr_ms")
 VF_WHY = {0: "ok", 1: "capture not frozen", 2: "header refused", 3: "record(s) lost", 4: "sector CRC mismatch", 5: "stall", 6: "no ladder at DDR line 0 or 1079",
-          7: "address guard", 8: "record lost after the erase", 9: "erase not blank / WIP", 10: "read-back CRC", 11: "not one sector", 12: "protection not restored",
+          7: "address guard", 8: "record lost after the erase", 9: "erase WIP timeout", 10: "read-back CRC", 11: "not one sector", 12: "status register: block protect set or WIP after the run",
           13: "flash-mode run limit", 14: "watchdog counts flash halts", 15: "flash chip is not MX25L8006E"}
 VF_WR_BYTES = 35                         # StAwtoVf with the stage 4 / 7 fields
 VF_TC_IMAGE, VF_TC_ENGINE = 0x14, 0x15   # AWTO_TC_VFIMAGE / AWTO_TC_VFENGINE
@@ -502,15 +502,12 @@ TW_TYP_S, TW_MAX_S = 0.005, 0.040
 TBP_TYP_S, TBP_MAX_S = 9e-6, 50e-6
 TPP_TYP_S = 0.0006                       # page program typ (MX25L8006E tPP): the engine's page path
 
-
-def sr_row(bank: int) -> int:
-    """video_flash.c VfuUnprotect: the MX25L8006E BP row that leaves `bank` writable."""
-    return 0x12 if bank <= 7 else 0x0E if bank <= 11 else 0x0A if bank <= 13 else 0x06 if bank == 14 else 0x02
 VF_TC_WRITE = 0x13                       # AWTO_TC_VFWRITE
 WR_WORST_S = 3.2                         # one scratch-sector run at MX25L8006E maxima (tW 40 ms, tSE 200 ms, tBP 50 us): video_flash.c VF_RUN_LIMIT_MS
-WR_FLAGS_ALL = 0x0D                      # video_flash.c VF_WR_F_ERASED | VERIFIED | PROTECTED (0x02 blank check dropped)
+WR_FLAGS_ALL = 0x0D                      # video_flash.c VF_WR_F_ERASED | VERIFIED | SR_OPEN (0x02 blank check dropped)
+WR_F_WRSR = 0x20                         # VF_WR_F_WRSR: the run found block protect set and wrote SR = 0
 WR_F_BYTES = 0x10                        # VF_WR_F_BYTES: the page engine failed its first page, the run used the FF7B byte path
-SR_PROTECTED = 0x9C                      # SRWD | BP2..0 (MX25L8006E), what the SDK WRDis leaves
+SR_PROT = 0x9C                           # SRWD | BP2..0 (MX25L8006E): kept 0 since Dan 2026-12-02 (block protect off)
 POLL_ERR_MAX = 40                        # struct polls that NAK in a row (flash halts make the MCU deaf <= 200 ms; ~30 ms per poll) before the host gives up
 VF_BYTES = 20                            # StAwtoVf (fw/test/video_flash.c): 4 bytes, then 8 big-endian words
 VF_TC = 0x12                             # AWTO_TC_VFLASH
@@ -600,7 +597,7 @@ def vf_block(d, addr: int) -> bytes:
 
 def write_ok(res: dict, plan: E.Plan) -> bool:
     return (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_pages") == plan.header.pages and res.get("wr_bad") == 0
-            and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL and (res.get("wr_sr", 0) & SR_PROTECTED) == SR_PROTECTED)
+            and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL and res.get("wr_sr", 0xFF) & SR_PROT == 0)
 
 
 def write(a) -> int:
@@ -658,9 +655,8 @@ def image(a) -> int:
     plan = E.plan(img, secs, None, SESSION, F.COPIES)
     pages = plan.header.pages
     pre = FW_REC_S * (len(plan.records) + len(secs))
-    rows = len({sr_row(i * F.SECTOR // 0x10000) for i in secs})        # one WRSR per BP row run (host order) + one re-protect
-    typ = len(secs) * (SE_TYP_S + FW_REC_S) + pages * (FW_REC_S + TPP_TYP_S) + (rows + 1) * TW_TYP_S
-    worst = len(secs) * (SE_MAX_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_MAX_S) + (2 * rows + 1) * TW_MAX_S   # byte-path fallback
+    typ = len(secs) * (SE_TYP_S + FW_REC_S) + pages * (FW_REC_S + TPP_TYP_S)             # block protect off: no WRSR (one if found set)
+    worst = len(secs) * (SE_MAX_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_MAX_S) + TW_MAX_S   # byte-path fallback
     hold = round(PRE_READ_S + FW_FIXED_S + FW_MARGIN * (pre + worst), 1)
     say(f"stage 7 starting: {len(secs)} sectors ({pages} pages, {len(plan.records)} records), projected {pre + typ:.0f} s "
         f"(pre-pass {pre:.1f} s + write {typ:.1f} s at datasheet typ), datasheet worst {pre + worst:.0f} s, hold limit {hold} s; "
@@ -711,7 +707,7 @@ def _isp_read(a, RS, sector: int, want: bytes) -> int:
     nb = sum(x != F.BLANK for x in cur)
     say(f"{isostamp.now()} isp-read {sector:#x}: JEDEC {jid.hex()}, status register {sr:#04x}, {nb} non-blank bytes, vs {a.expect}: {nd} bytes differ, "
         f"CRC32 {F.crc32(cur):#010x} (want {F.crc32(want):#010x}), {len(got)} reads (two in a row equal), {time.monotonic() - t0:.1f} s incl. ISP entry; scaler reset sent")
-    ok = nd == 0 and (a.expect == "blank" or (sr & SR_PROTECTED) == SR_PROTECTED)
+    ok = nd == 0                                 # SR is reported only: protected (old images) and open (Dan 2026-12-02) both pass
     say(f"VERDICT {'ISP READ-BACK EQUAL to ' + a.expect if ok else 'ISP READ-BACK DIFFERS from ' + a.expect}")
     return 0 if ok else 1
 

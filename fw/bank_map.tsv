@@ -3,12 +3,12 @@
 #local 1
 #mode dev
 #resid_end 0x890
-#stubs 37
+#stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1412	11	0x49ec	19
-const	_AwtoPutIniFlg_tName_10000_2933	7	0x06db	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1415	11	0x49ec	19
+const	_AwtoPutIniFlg_tName_10000_2936	7	0x06db	17
 const	_OperationFactoryTable	13	0x0000	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1390	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1393	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -290,7 +290,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x090e	296
-const	_set_ap_rotate_tFlipToSdk_10000_1414	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1417	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x0522	14
 const	_tAwtoAudioTestGain	13	0x0530	21
 const	_tAwtoAudioTestMute	13	0x0545	14
@@ -615,10 +615,13 @@ fn	_AwtoFitCheck	7	0x4967	62
 fn	_AwtoFl	12	0x9c24	96
 fn	_AwtoFlIo	3	0x8e9c	173
 fn	_AwtoFlashDraw	6	0x8f6e	1050
+fn	_AwtoFlashOpenBoot	12	0x0f13	55
 fn	_AwtoFlashScreen	6	0x9388	50
 fn	_AwtoFlashWindowCheck	14	0xa14b	9
 fn	_AwtoFlashWrBegin	12	0x9b70	99
+fn	_AwtoFlashWrDis	12	0x8503	28
 fn	_AwtoFlashWrEnd	12	0x9bd3	81
+fn	_AwtoFlashWren	12	0x0f4a	32
 fn	_AwtoFreqUpdate	4	0x9ae5	747
 fn	_AwtoGpioConSet	7	0x9b0e	65
 fn	_AwtoGpioEnsure	7	0x9b4f	102
@@ -2465,14 +2468,14 @@ fn	_VfRead1	14	0xbade	258
 fn	_VfReadSr	14	0x98c9	26
 fn	_VfReg	14	0x030a	28
 fn	_VfSectorScan	14	0x0d95	162
-fn	_VfStepEngine	14	0x3148	324
+fn	_VfStepEngine	14	0x93a5	318
 fn	_VfStepEntry	14	0xb52d	396
 fn	_VfStepErase	14	0xb6b9	369
 fn	_VfStepHdr	14	0xd1c9	693
 fn	_VfStepOrient	14	0x40d2	96
 fn	_VfStepPage	14	0xd47e	357
 fn	_VfStepProg	14	0xd5e3	495
-fn	_VfStepVerify	14	0x68ac	176
+fn	_VfStepVerify	14	0x68ac	172
 fn	_VfWrReport	14	0x733c	248
 fn	_VfuEntry	14	0x0722	213
 fn	_VfuErase	14	0x3914	68
@@ -2480,14 +2483,13 @@ fn	_VfuGo	14	0x0432	36
 fn	_VfuHalt	14	0x055a	37
 fn	_VfuLed	14	0xc576	28
 fn	_VfuPage	14	0xc8ee	357
-fn	_VfuProgram	14	0x93a5	281
-fn	_VfuProtect	14	0x33d0	47
+fn	_VfuProgram	14	0x3148	281
 fn	_VfuRdsr	14	0xc69e	28
 fn	_VfuSame	14	0x8fea	76
-fn	_VfuSector	14	0xca53	460
+fn	_VfuSector	14	0xca53	428
 fn	_VfuSectorPages	14	0xa6a4	146
 fn	_VfuSet	14	0xc7c6	35
-fn	_VfuUnprotect	14	0x07f7	96
+fn	_VfuUnprotect	14	0xd7d2	46
 fn	_VfuWip	14	0xb82a	103
 fn	_VfuWrsr	14	0x4a0e	49
 fn	_ar_muldiv	13	0x572e	393
@@ -2686,8 +2688,8 @@ fn	_vcp_box_service	5	0x3b28	251
 fn	_vcp_get	5	0x3c23	780
 fn	_vcp_rows	5	0x7893	164
 fn	_vcp_set	5	0x3f2f	325
-fn	_vf_burst	14	0xcc1f	569
-fn	_vf_ladder	14	0xce58	221
+fn	_vf_burst	14	0xcbff	569
+fn	_vf_ladder	14	0xce38	221
 fn	_vf_record	14	0xbbe8	1351
 fn	_vo_at	11	0x8554	38
 stub	0__AwtoConBusy	0	0xa212	8
@@ -3733,6 +3735,7 @@ stub	_AwtoDdcPumpGet	C	0x233d	8
 stub	_AwtoDdcRxDone	C	0x2345	8
 stub	_AwtoDdcRxFrame	C	0x234d	8
 stub	_AwtoDiagInit	C	0x2355	8
+stub	_AwtoFlashOpenBoot	C	0x08d7	8
 stub	_AwtoFlashWindowCheck	C	0x235d	8
 stub	_AwtoMsgVW	C	0x22cd	8
 stub	_AwtoPassSlow	C	0x236d	8

@@ -604,6 +604,44 @@ bit ScalerFlashReadFlashIDCode(BYTE ucRDIDOPCode, BYTE *pucIDArry)
 #include "ScalerCommonNVRamWren_gen.inc"
 
 //--------------------------------------------------
+// awto: MX25L8006E block protect stays off (Dan 2026-12-02): no WRSR per erase / page; SE and PP get their WREN from the
+// engine (FF62). The address guards are the protection. Other chips: the SDK sequence.
+//--------------------------------------------------
+void AwtoFlashWren(BYTE ucBank, BYTE ucPage)
+{
+    if(g_ucFlashType == _FLASH_MX25L8006E)
+    {
+        MCU_FF6D_PROGRAM_OP_CODE = 0x02;                // FF7B byte program gate (ScalerFlashWREN's tail)
+        return;
+    }
+    ScalerFlashWREN(ucBank, ucPage);
+}
+
+void AwtoFlashOpenBoot(void)                        // boot (SysMain main): SR = 0 once, only when BP / SRWD are set (I2C flasher / old images left 0x9C)
+{
+    AwtoFlashWrBegin();
+    if(g_ucFlashType == _FLASH_UNDETECT)
+    {
+        ScalerFlashDetectFlashType();
+    }
+    if((g_ucFlashType == _FLASH_MX25L8006E) && ((ScalerFlashReadSR(_RDSR_OPCODE) & AWTO_FLASH_SR_PROT) != 0))
+    {
+        ScalerFlashSetWRSR(0x00, _FALSE);
+    }
+    AwtoFlashWrEnd();
+}
+
+void AwtoFlashWrDis(void)
+{
+    if(g_ucFlashType == _FLASH_MX25L8006E)
+    {
+        MCU_FF6D_PROGRAM_OP_CODE = 0xFF;                // FF7B writes program nothing again (ScalerFlashWRDis's tail)
+        return;
+    }
+    ScalerFlashWRDis();
+}
+
+//--------------------------------------------------
 // Description  : Write disable process for serial flash
 // Input Value  : None
 // Output Value : Return _TURE if succeed, else return _FALSE
@@ -1011,7 +1049,7 @@ bit ScalerFlashErasePage(BYTE ucBank, BYTE ucPage)
         ScalerFlashDetectFlashType();
     }
 
-    ScalerFlashWREN(ucBank, ucPage); AWTO_NV_EV(3);
+    AwtoFlashWren(ucBank, ucPage); AWTO_NV_EV(3);
 
     // Sector Erase
     MCU_SET_BYTE_WITH_CKCON(MCU_FF60_COMMON_INST_EN, 0xB8, _CKCON_MCU_SLOW_CYCLE);
@@ -1027,7 +1065,7 @@ bit ScalerFlashErasePage(BYTE ucBank, BYTE ucPage)
 
     MCU_FF61_COMMON_OP_CODE = 0xFF; AWTO_NV_EV(4);
 
-    ScalerFlashWRDis();
+    AwtoFlashWrDis();
 
     AwtoFlashWrEnd();
 

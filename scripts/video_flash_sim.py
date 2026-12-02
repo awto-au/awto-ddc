@@ -9,7 +9,7 @@ usage: AWTO_SIM_CORE=fast video_flash_sim.py BIN MAP [--image IMG] [--sectors 1]
 - Cases: clean (flip) | plain (identity) | copy0-record (one record bad in copy 0 -> read from copy 1) | all-copies (one record bad everywhere -> lost) |
   sector-crc (header CRC of one sector wrong) | live (capture not frozen -> refused) | no-ladder (neither line 0 nor line 1079 holds a ladder -> refused) | timeouts (bursts missing -> re-reads, next copy).
 - Write cases (test cmd 0x13, flash model = FF60 common instructions + FF78..FF7C port, MX25L8006E BP protection, every erase / program logged):
-  w-clean (erase + 16 pages + read-back = the pattern, SR 0x9C after) | w-retry (bad record in copy 0 + burst timeouts in both phases) |
+  w-clean (erase + 16 pages + read-back = the pattern, SR 0 after: block protect off) | w-retry (bad record in copy 0 + burst timeouts in both phases) |
   w-all-bad (record bad in every copy -> lost in the pre-pass, NO erase) | w-guard (one sector that is not the scratch sector -> guard refuses, NO erase / program) |
   w-two (two sectors -> refused before anything) | w-live (not frozen -> refused). Every write case: no erase / program outside the scratch sector.
 - Flash mode (Dan 2026-12-02): every write case ends with flash mode off; LED (P3.5, the one LED) toggles per page, on (ok) / slow blink (error)
@@ -42,10 +42,11 @@ TC_VFWRITE, TC_VFIMAGE, TC_VFENGINE = 0x13, 0x14, 0x15        # AWTO_TC_VFWRITE 
 IE = 0xA8                                           # SFR IE: bit 7 = EA
 IMG_SECTORS = (0x00, 0x01, 0x10, 0x25, 0x33)        # image cases: bank 0 sectors 0 / 1 (vectors, common), bank 1 common, two banked sectors
 SCRATCH = E.SCRATCH_ADDR >> 12                      # fw/test/video_flash.c VF_WR_SECTOR_ADDR
-SR_PROT, SR_OPEN = 0x9C, 0x02
+SR_PROT, SR_OPEN = 0x9C, 0x00
 P3, D2_PIN, D3_PIN = 0xB0, 0xFE32, 0xFE2C           # P3.5 LED, P3.6 held low; D2 / D3 cable status cells (wake_sim.py, 1 = no cable)
 WR_FLAGS_ALL = 0x0D                                 # video_flash.c VF_WR_F_ERASED | VERIFIED | PROTECTED
 WR_F_BYTES = 0x10                                   # video_flash.c VF_WR_F_BYTES: page engine failed, FF7B byte path
+WR_F_WRSR = 0x20                                    # VF_WR_F_WRSR: the run found block protect set, wrote SR = 0
 TBP_TYP_MS = 0.009                                  # MX25L8006E tBP typ (byte program)
 TC_KEY_SOURCE = 0x05                                # test cmd: SOURCE key injected through AwtoKeyRoute (fw/test/testcmd.c #33)
 LED_HOLD_MS = 2000                                  # video_flash.c VF_LED_HOLD_MS
@@ -319,7 +320,7 @@ def write_cases(r: Run, cases: list[str]) -> None:
         r.pb.drop = {2 * ddr_of(F.record_burst(0, 7) + 3, "180"): 10} if case == "w-retry" else {}   # 8 in the pre-pass (-> copy 1), 2 in the write phase
         fl = r.fl
         fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] = old
-        fl.erases, fl.programs, fl.wrsr, fl.refused, fl.sr = [], [], [], 0, SR_PROT
+        fl.erases, fl.programs, fl.wrsr, fl.refused, fl.sr = [], [], [], 0, SR_OPEN     # as booted: AwtoFlashOpenBoot
         fl.on_erase = fl.on_page = None
         seen: dict = {}
         if case == "w-events":
@@ -373,7 +374,7 @@ def write_cases(r: Run, cases: list[str]) -> None:
         nv = range(NV_LO, NV_HI)
         r.check(all(before[i] == fl.mem[i] for i in range(len(before)) if i >> 12 != SCRATCH and i not in nv)
                 and not [x for x in fl.programs[:n_pr] if x in nv], f"{case}: every other flash byte unchanged (the settings store only by a flush after the run)")
-        r.check(fl.sr == SR_PROT, f"{case}: status register protected (0x9C) at the end", f"{fl.sr:#04x}")
+        r.check(fl.sr == SR_OPEN and not fl.wrsr, f"{case}: SR 0 at the end, no WRSR in the run (SDK path, block protect off)", f"{fl.sr:#04x} {fl.wrsr}")
         r.check(fm_after == 0 and any("flash mode off" in ln for ln in sysl), f"{case}: flash mode left (flag 0, 'flash mode off' line)")
         frz_in_fm = [x for x in r.w.frz if x[2]]
         r.check(not frz_in_fm, f"{case}: capture freeze registers never written in flash mode", str(frz_in_fm[:3]))
@@ -398,8 +399,8 @@ def write_cases(r: Run, cases: list[str]) -> None:
             r.check(v["wr_ign"] >= 4, f"w-events: {v['wr_ign']} event(s) counted as ignored")
         elif case in ("w-clean", "w-retry"):
             r.check(v["state"] == ST_OK and v["why"] == 0 and fl.erases == [SCRATCH * F.SECTOR] and v["wr_pages"] == 16 and v["wr_bad"] == 0
-                    and v["wr_flags"] == WR_FLAGS_ALL and v["wr_sr"] == SR_PROT and v["wr_before"] == sum(b != 0xFF for b in old),
-                    f"{case}: one erase, 16 pages, read-back CRC ok, SR 0x9C", str(v))
+                    and v["wr_flags"] == WR_FLAGS_ALL and v["wr_sr"] == SR_OPEN and v["wr_before"] == sum(b != 0xFF for b in old),
+                    f"{case}: one erase, 16 pages, read-back CRC ok, SR 0", str(v))
             r.check(sect == img[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR], f"{case}: flash sector == the test pattern (independent compare)")
             tog = sum(1 for i in range(1, len(led_run)) if led_run[i][1] != led_run[i - 1][1])
             r.check(tog >= 15 and led_run[-1][1:] == (1, 0) and any("power LED on (write ok)" in ln for ln in sysl),
@@ -426,7 +427,8 @@ def engine_cases(r: Run, cases: list[str]) -> None:
     fwimg = bytes(r.fl.mem)                             # the firmware image as the model holds it
     for case in cases:
         fl = r.fl
-        fl.erases, fl.programs, fl.wrsr, fl.refused, fl.sr, fl.ea, fl.tl = [], [], [], 0, SR_PROT, set(), []
+        fl.erases, fl.programs, fl.wrsr, fl.refused, fl.ea, fl.tl = [], [], [], 0, set(), []
+        fl.sr = SR_PROT if case == "i-clean" else SR_OPEN        # i-clean: a flash left protected (I2C flasher / old image)
         n_halt = len(fl.halts)
         fl.on_erase = fl.on_page = None
         fl.pp_broken, fl.pages_pp = case == "i-ppfail", 0
@@ -465,7 +467,7 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             say(f"      TIMING {case}: {len(fl.erases)} sectors, {npg} pages; engine CPU (sim wall, first erase -> last page start) {cpu:.1f} ms "
                 f"= {cpu / max(npg, 1):.2f} ms per page; chip typ (FF60 halts) {', '.join(f'op {op:#04x} {v:.0f} ms' for op, v in sorted(chip.items()))}"
                 f" + page programs {pp:.0f} ms ({fl.pages_pp} through the page engine); WRSR count {len(fl.wrsr)}")
-        r.check(not fl.refused and fl.sr == SR_PROT, f"{case}: nothing refused by protection, SR 0x9C at the end", f"refused {fl.refused} SR {fl.sr:#04x}")
+        r.check(not fl.refused and fl.sr == SR_OPEN, f"{case}: nothing refused by protection, SR 0 at the end", f"refused {fl.refused} SR {fl.sr:#04x}")
         listed = {x for x in secs}
         r.check(all(before[i] == fl.mem[i] for i in range(len(before)) if (i >> 12) not in listed and not NV_LO <= i < NV_HI),
                 f"{case}: no byte outside the listed sectors changed")
@@ -474,11 +476,12 @@ def engine_cases(r: Run, cases: list[str]) -> None:
                     and all(fl.mem[x * F.SECTOR:(x + 1) * F.SECTOR] == img[x * F.SECTOR:(x + 1) * F.SECTOR] for x in secs)
                     and any("byte path used" in ln for ln in lines), "i-ppfail: page engine never finishes -> re-erase, FF7B byte path, image written", str(v))
         if case in ("e-clean", "i-clean"):
-            r.check(fl.pages_pp == v["wr_pages"] and v["wr_flags"] == WR_FLAGS_ALL, f"{case}: every page through the page engine", f"{fl.pages_pp}")
-            r.check(fl.wrsr == [fl.wrsr[0], SR_PROT] and fl.wrsr[0] != SR_PROT, f"{case}: one WRSR per BP row run + one re-protect", str(fl.wrsr))
+            r.check(fl.pages_pp == v["wr_pages"] and v["wr_flags"] == WR_FLAGS_ALL | (WR_F_WRSR if case == "i-clean" else 0),
+                    f"{case}: every page through the page engine (flags {v['wr_flags']:#x})", f"{fl.pages_pp}")
+            r.check(fl.wrsr == ([SR_OPEN] if case == "i-clean" else []), f"{case}: WRSR only on a protected flash (one), none on an open one", str(fl.wrsr))
             want = secs if case == "e-clean" else E.sector_order(secs)
             r.check(case != "e-clean" or v["wr_before"] == F.SECTOR - F.PAGES_PER_SECTOR, "e-clean: the engine counted the old content before its erase (4096 - 16 bytes 0xFF)", str(v["wr_before"]))
-            r.check(v["state"] == ST_OK and v["wr_done"] == len(secs) and v["wr_flags"] == WR_FLAGS_ALL and fl.ea == {0},
+            r.check(v["state"] == ST_OK and v["wr_done"] == len(secs) and v["wr_flags"] & ~WR_F_WRSR == WR_FLAGS_ALL and fl.ea == {0},
                     f"{case}: every sector written + verified, EA = 0 at every erase / program", str(v))
             r.check(order == want and (case == "e-clean" or set(order[-2:]) == {0, 1}), f"{case}: erase order = header order (boot_last: bank 0 common sectors last)", str(order))
             r.check(all(fl.mem[x * F.SECTOR:(x + 1) * F.SECTOR] == img[x * F.SECTOR:(x + 1) * F.SECTOR] for x in secs), f"{case}: flash == the image in every listed sector")
@@ -507,6 +510,7 @@ def main() -> int:
     n_pages = plan.header.pages
     npg = len(plan.records)
     say(f"video_flash_sim {a.bin.name}: sectors {sec}, {n_pages} page records + {plan.header.hdr_records} header")
+    r.check(r.fl.sr == SR_OPEN and r.fl.wrsr == [SR_OPEN], "boot: a protected flash (0x9C) opened once (AwtoFlashOpenBoot, one WRSR)", str(r.fl.wrsr))
     for case in cases:
         rot = "off" if case == "plain" else "180"
         mem = ddr_bursts(plan, rot)

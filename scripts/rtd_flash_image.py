@@ -842,7 +842,7 @@ class Opts:
     no_backup: bool = False
     full: bool = False
     verify: str = "crc"
-    reprot: int | None = 0x9C
+    reprot: int | None = None                       # block protect stays off (Dan 2026-12-02); a protected flash is opened once
     backup_dir: Path = DUMPS
     manifest: Path | None = None
     tag: str = ""
@@ -1054,7 +1054,7 @@ def main() -> int:
     ap.add_argument("--serial", required=True)
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--backup-dir", type=Path, default=DUMPS)
-    ap.add_argument("--reprotect", default="0x9C")
+    ap.add_argument("--reprotect", default="none", help="SR to leave after the write; default none: block protect stays off (Dan 2026-12-02)")
     ap.add_argument("--no-backup", action="store_true",
                     help="skip the dump reads (unit already runs our own build); incremental by the flash-state manifest")
     ap.add_argument("--full", action="store_true", help="ignore the manifest: write every image sector")

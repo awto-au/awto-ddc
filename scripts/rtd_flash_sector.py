@@ -19,7 +19,7 @@ Sequence (--write): backup -> (if protected) release flash WP# (scaler GPIO: sys
   -> engine program opcode setup (0x6D=0x02, 0x71=0xFF, 0x66=0x00) -> standalone WREN -> sector erase (op 0x20)
   -> blank check -> program 16 x 256 B pages (op 0x02) -> read back + compare -> "VERIFY OK" ->
   RE-PROTECT (see below) -> reset.
-  --reprotect VALUE    : (default 0x9C = factory SRWD|BP2..0 on Macronix C2 20 14; 'none' = skip) After VERIFY OK
+  --reprotect VALUE    : (default none = block protect stays off, Dan 2026-12-02; 0x9C = factory SRWD|BP2..0) After VERIFY OK
                          ONLY: WP# released (if not already) -> WREN+WRSR(VALUE) via the same engine path as unprotect
                          -> RDSR must equal VALUE (masked 0x9C) -> WP# GPIO restored to its pre-release values
                          (asserted, as factory). Runs even if the sector started unprotected. On ANY earlier failure
@@ -785,7 +785,8 @@ def main():
     ap.add_argument("--expect-current", type=Path)
     ap.add_argument("--backup-dir", type=Path)
     ap.add_argument("--no-reset", action="store_true")
-    ap.add_argument("--reprotect", default="0x9C", help="SR value to leave after VERIFY OK (default 0x9C factory); 'none' skips")
+    ap.add_argument("--reprotect", default="none", help="SR value to leave after VERIFY OK; default none: block protect stays off "
+                    "(Dan 2026-12-02, the firmware's address guards protect); 0x9C = factory SRWD|BP2..0")
     a = ap.parse_args()
     a.reprotect = None if a.reprotect.lower() == "none" else int(a.reprotect, 0)
     if a.selftest:

@@ -57,10 +57,10 @@ BA	0A	n	flash frame write REFUSED by the address guard: sector index %	error
 BA	0B	n	flash frame write:scratch sector erased (held % non-blank bytes)	flash
 BA	0C	n	flash frame write:% page(s) programmed	flash
 BA	0D	n	flash frame write:% page(s) read back different	error
-BA	0E	n	flash frame write:read-back CRC32 ok, status register % (156 = 0x9C protected)	flash
+BA	0E	n	flash frame write:read-back CRC32 ok, status register % (0 = block protect off)	flash
 BA	0F	n	flash frame write:read-back CRC32 DIFFERS, status register %	error
 BA	10	ms	flash frame write phase took %	flash
-BA	11	n	flash frame write stopped (7 guard, 8 lost, 9 erase, 10 verify, 12 protect, 13 time, 15 chip):%	error
+BA	11	n	flash frame write stopped (7 guard, 8 lost, 9 erase, 10 verify, 12 status register, 13 time, 15 chip):%	error
 BA	12	ms	flash frame write:erase still busy (WIP) after %	error
 BA	13	n	flash mode:ignored key % (front key id)	warning
 BA	14	n	flash mode:power / mode target % held until the write ends (power << 4 | mode reset)	warning

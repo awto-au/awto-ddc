@@ -43,6 +43,8 @@
 bit ScalerFlashWrite(BYTE ucBank, WORD usAddr, WORD usLength, BYTE *pucData);
 extern void AwtoFlashWrBegin(void);                                // fw/nvram/flash_clk.c
 extern void AwtoFlashWrEnd(void);
+extern void AwtoFlashWren(BYTE ucBank, BYTE ucPage);                // ScalerCommonNVRam.c: no WRSR on MX25L8006E (block protect off)
+extern void AwtoFlashWrDis(void);
 
 //****************************************************************************
 // FUNCTION DEFINITIONS
@@ -166,7 +168,7 @@ bit ScalerFlashWrite(BYTE ucBank, WORD usAddr, WORD usLength, BYTE *pucData)
         {
             for(usIndex = usCurrentAddr - usAddr; usIndex < (usCurrentAddr - usAddr) + usCurrentLength; usIndex++)
             {
-                ScalerFlashWREN(ucBank, ucPage);
+                AwtoFlashWren(ucBank, ucPage);
 
                 // When Flash Write SR Use EWSR Mode,Page Program Need Use 0x06 OP Code
                 if((MCU_FF60_COMMON_INST_EN & 0xE0) == _BIT7)
@@ -220,11 +222,11 @@ bit ScalerFlashWrite(BYTE ucBank, WORD usAddr, WORD usLength, BYTE *pucData)
                 MCU_FF63_EWSR_OP_CODE = 0x50;
             }
 
-            ScalerFlashWRDis();
+            AwtoFlashWrDis();
         }
         else
         {
-            ScalerFlashWREN(ucBank, ucPage);
+            AwtoFlashWren(ucBank, ucPage);
 
             // When Flash Write SR Use EWSR Mode, Page Program Need Use 0x06 OP Code
             if((MCU_FF60_COMMON_INST_EN & 0xE0) == _BIT7)
@@ -280,7 +282,7 @@ bit ScalerFlashWrite(BYTE ucBank, WORD usAddr, WORD usLength, BYTE *pucData)
                 MCU_FF63_EWSR_OP_CODE = 0x50;
             }
 
-            ScalerFlashWRDis();
+            AwtoFlashWrDis();
         }
 
         // Assign New usCurrentLength and usLeftLength

@@ -197,17 +197,18 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
 #define VF_OP_RDSR              0x05                    // MX25L8006E RDSR op code (datasheet command table)
 #define VF_SR_WIP               0x01                    // MX25L8006E status register: write in progress
 #define VF_SR_PROT_MASK         0x9C                    // SRWD | BP2..0
-#define VF_SR_PROTECTED         0x9C                    // tFlashInformation MX25L8006E ucProtectWRSR: what ScalerFlashWRDis leaves
+#define VF_SR_OPEN              0x00                    // block protect off (Dan 2026-12-02): the address guards are the protection
 #define VF_WRSR_LIMIT_MS        50                      // tW max 40 ms (MX25L8006E) x 1.25: WIP poll after a WRSR
 #define VF_PP_LIMIT_MS          5                       // tPP max 3 ms x 1.25 = 3.75 ms, + 1 TF2 tick of granularity: page engine idle / WIP clear
 #define VF_PROG_BUSY            0x20                    // FF6F prog_en: write 1 = start the page program, 0 = finished (regdb PROGRAM_INSTRUCTION)
 #define VF_PROG_BUF_RDY         0x10                    // FF6F prog_buf_wr_en: the program SRAM (FF70) takes data
 enum { VF_PP_TRY, VF_PP_PAGE, VF_PP_BYTES };
-#define VF_ROW_NONE             0xFF            // s_ucVfPp: page engine untried / proven this run / failed (byte path)
+            // s_ucVfPp: page engine untried / proven this run / failed (byte path)
 #define VF_WIP_LIMIT_MS         250                     // tSE max 200 ms (MX25L8006E datasheet) x 1.25: WIP poll after the erase halt; expiry logged, write stopped
 #define VF_WR_F_ERASED          0x01                    // ucWrFlags (0x02 was the post-erase blank check: dropped, the read-back CRC32 catches a bad erase)
 #define VF_WR_F_VERIFIED        0x04
-#define VF_WR_F_PROTECTED       0x08
+#define VF_WR_F_SR_OPEN         0x08                    // SR read back after the run: BP / SRWD clear, WIP clear
+#define VF_WR_F_WRSR            0x20                    // the run found BP set and wrote SR = 0 (once)
 #define VF_WR_F_BYTES           0x10                    // the page engine failed its first page: the run used the FF7B byte path
 #define VF_NO_SECTOR            0xFFFF
 /* Bank-14 flash engine (test cmds 0x14 image, 0x15 scratch): the SDK's register sequence for MX25L8006E (ScalerFlashWREN / ErasePage / Write /
@@ -215,20 +216,13 @@ enum { VF_PP_TRY, VF_PP_PAGE, VF_PP_BYTES };
  * the common area (bank 14's own common copy is never written). docs/video-flash-design.md 13. */
 #define VF_INST_WRSR            0x68                    // FF60 com_inst 011 (write after WREN), 1 byte written (ScalerFlashSetWRSR)
 #define VF_INST_ERASE           0xB8                    // com_inst 101 erase, 3 address bytes (ScalerFlashErasePage)
-#define VF_INST_CMD             0x20                    // com_inst 001, op code only (ScalerFlashSetWREN)
 #define VF_INST_RDSR            0x42                    // com_inst 010 read, 1 byte read (ScalerFlashReadSR)
 #define VF_INST_GO              0x01                    // FF60 bit0: start; the MCU halts until the SPI command ends
 #define VF_OP_WRSR              0x01                    // MX25L8006E op codes (datasheet command table)
 #define VF_OP_SE                0x20
-#define VF_OP_WRDI              0x04
 #define VF_OP_PP                0x02
 #define VF_OP_NONE              0xFF                    // FF61 / FF6D idle value the SDK leaves
 #define VF_PAGE_ADDR_MASK       0xF0                    // FF65: sector address bits 15:12
-#define VF_SR_ROW_B0_7          0x12                    // WREN rows for MX25L8006E: BP protects only the banks above the target
-#define VF_SR_ROW_B8_11         0x0E
-#define VF_SR_ROW_B12_13        0x0A
-#define VF_SR_ROW_B14           0x06
-#define VF_SR_ROW_B15           0x02
 #define VF_CKCON_MOVX           (_BIT2 | _BIT1 | _BIT0)
 #define VF_FF60(x)              { CKCON = (CKCON & ~VF_CKCON_MOVX) | _CKCON_MCU_SLOW_CYCLE; MCU_FF60_COMMON_INST_EN = (x); \
                                   CKCON = (CKCON & ~VF_CKCON_MOVX) | _CKCON_MOVX_DEFAULT_CYCLE; }      // MCU_SET_BYTE_WITH_CKCON without its constant branch (W126)
@@ -305,7 +299,6 @@ static u8 VfGuard(u32 ulA, u16 usLen);
 static void VfuLed(u8 ucOn);
 static u8 XD s_ucVfPp;                                  // VF_PP_*: how the engine programs a page this run
 static u16 XD s_usVfPg0;                                // pages written before the current sector (page-engine fallback redoes it)
-static u8 XD s_ucVfRow;                                 // SR row the engine set (VF_ROW_NONE = protected)
 
 #pragma place bank(14)
 static void VfReg(void)                                 // before every command: LEN, late flag (ddr_note path of hostnote.c, port B)
@@ -941,12 +934,12 @@ static void VfStepVerify(void)                          // whole sector read bac
         }
     }
     g_stAwtoVf.ucWrFlags |= VF_WR_F_VERIFIED;
-    if((g_stAwtoVf.ucWrSr & VF_SR_PROT_MASK) != VF_SR_PROTECTED)
+    if((g_stAwtoVf.ucWrSr & (VF_SR_PROT_MASK | VF_SR_WIP)) != VF_SR_OPEN)
     {
         VfFail(VF_W_PROTECT);
         return;
     }
-    g_stAwtoVf.ucWrFlags |= VF_WR_F_PROTECTED;
+    g_stAwtoVf.ucWrFlags |= VF_WR_F_SR_OPEN;
     if(g_stAwtoVf.usWrBad != 0)
     {
         VfFail(VF_W_VERIFY);
@@ -1007,29 +1000,16 @@ static u8 VfuWrsr(u8 ucSr)                              // ScalerFlashSetWRSR: W
 }
 
 #pragma place bank(14)
-static u8 VfuUnprotect(u8 ucBank)                       // ScalerFlashWREN rows for MX25L8006E (BP keeps the banks above the target protected):
-{                                                       // one WRSR per run of sectors with the same row (SR wear, tW), VfuProtect at the end
-    u8 XD r = (ucBank <= 7) ? VF_SR_ROW_B0_7 : (ucBank <= 11) ? VF_SR_ROW_B8_11 : (ucBank <= 13) ? VF_SR_ROW_B12_13 : (ucBank == 14) ? VF_SR_ROW_B14 : VF_SR_ROW_B15;
-
-    if(r == s_ucVfRow)
+static u8 VfuUnprotect(void)                            // block protect stays off (Dan 2026-12-02): one WRSR(0) only if SR has BP / SRWD set
+{
+    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+    MCU_FF6D_PROGRAM_OP_CODE = VF_OP_PP;                // FF7B byte path gate (the page engine and SE send their own WREN)
+    if((VfuRdsr() & VF_SR_PROT_MASK) == 0)
     {
         return 1;
     }
-    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
-    MCU_FF6D_PROGRAM_OP_CODE = VF_OP_PP;
-    s_ucVfRow = r;
-    return VfuWrsr(r);
-}
-
-#pragma place bank(14)
-static void VfuProtect(void)                            // ScalerFlashWRDis for MX25L8006E: WRSR(protect), WRDI; every exit of the write phase
-{
-    s_ucVfRow = VF_ROW_NONE;
-    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
-    (void)VfuWrsr(VF_SR_PROTECTED);                     // the SR read back at the end of the run decides (why 12)
-    VfuSet(VF_INST_CMD, VF_OP_WRDI);
-    VfuGo(VF_INST_CMD);
-    MCU_FF6D_PROGRAM_OP_CODE = VF_OP_NONE;
+    g_stAwtoVf.ucWrFlags |= VF_WR_F_WRSR;
+    return VfuWrsr(VF_SR_OPEN);
 }
 
 #pragma place bank(14)
@@ -1227,7 +1207,7 @@ static u8 VfuSector(void)                               // one sector: guard, un
     }
     s_usVfRecBase = s_usVfRec;
     s_usVfPg0 = g_stAwtoVf.usWrPages;
-    w = (VfuUnprotect((u8)(ulA >> VF_BANK_SHIFT)) != 0) ? VfuSectorPages(ulA) : VF_W_PROTECT;
+    w = VfuSectorPages(ulA);
     if(w == VF_W_PP_ENGINE)
     {
         s_ucVfPp = VF_PP_BYTES;                         // the SDK's FF7B byte path for the rest of the run
@@ -1264,7 +1244,7 @@ static void VfStepEngine(void)                          // the whole write phase
     }
     if(g_ucFlashType != _FLASH_MX25L8006E)
     {
-        VfFail(VF_W_CHIP);                              // the engine's WRSR rows are this chip's (ScalerCommonNVRamWren_gen.inc)
+        VfFail(VF_W_CHIP);                              // SR bits / page engine sequence are this chip's
         return;
     }
     AwtoFlashWrBegin();                                 // in-spec SPI clock for SE / PP / WRSR (bank 12: called while every bank is intact)
@@ -1272,15 +1252,12 @@ static void VfStepEngine(void)                          // the whole write phase
     EA = 0;
     s_ucVfEa0 = 1;
     s_usVfRec = s_ucVfHdrRec;
-    s_ucVfRow = VF_ROW_NONE;
+    w = (VfuUnprotect() != 0) ? VF_W_OK : VF_W_PROTECT;
     for(s_usVfSec = 0; (s_usVfSec < s_usVfNsec) && (w == VF_W_OK); s_usVfSec++)
     {
         w = (VfuEntry() == 0) ? VF_W_WR_LOST : VfuSector();
     }
-    if(s_ucVfRow != VF_ROW_NONE)
-    {
-        VfuProtect();                                   // ok or failed: 0x9C before the SR read, the halt or the return
-    }
+    MCU_FF6D_PROGRAM_OP_CODE = VF_OP_NONE;
     g_stAwtoVf.ucWrSr = VfuRdsr();
     if((w != VF_W_OK) && (s_ucVfWr == VF_MODE_IMAGE) && ((g_stAwtoVf.ucWrFlags & VF_WR_F_ERASED) != 0))
     {
@@ -1297,13 +1274,13 @@ static void VfStepEngine(void)                          // the whole write phase
     if(w == VF_W_OK)
     {
         g_stAwtoVf.ucWrFlags |= VF_WR_F_VERIFIED;
-        if((g_stAwtoVf.ucWrSr & VF_SR_PROT_MASK) != VF_SR_PROTECTED)
+        if((g_stAwtoVf.ucWrSr & (VF_SR_PROT_MASK | VF_SR_WIP)) != VF_SR_OPEN)
         {
             w = VF_W_PROTECT;
         }
         else
         {
-            g_stAwtoVf.ucWrFlags |= VF_WR_F_PROTECTED;
+            g_stAwtoVf.ucWrFlags |= VF_WR_F_SR_OPEN;
         }
     }
     if(w != VF_W_OK)

@@ -257,6 +257,7 @@ void main(void)
     AwtoStackPaint();
     AwtoWdtInit();
     AwtoFlashWindowCheck();
+    AwtoFlashOpenBoot();                    // block protect off (Dan 2026-12-02): one WRSR only on a protected flash
     do
     {
         AwtoDiagInit();
