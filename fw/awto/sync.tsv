@@ -71,6 +71,7 @@ BA	18	-	flash mode:power LED slow blink (write error)	error
 BA	19	-	flash mode:power LED back to the system state	flash
 BA	1A	-	flash frame write refused:the watchdog counts flash halts (FFEA sf_hlt_wdt_en off)	error
 BA	1B	n	flash mode:ignored port change % (port x 256 + cable 1, clock 2, link 4, DDC 8, AUX 16)	warning
+BA	1C	n	flash frame write:page program engine failed its first page (sector index %): byte path used	warning
 D0	01	-	boot:cold power-up (no valid canary in RAM)	boot
 D0	02	pc	boot:watchdog bite, %	error
 D0	03	-	boot:warm reset, no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning

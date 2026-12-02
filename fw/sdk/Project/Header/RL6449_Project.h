@@ -76,9 +76,8 @@
 #define AWTO_LED_ON                                             1
 #define AWTO_LED_BREATHE                                        2
 #define AWTO_LED_FLASH                                          3       // flash: ISR breathing off; video flash drives the pin (#403), prepare 0x71 = off, held through ISP (#404)
-extern void AwtoLedFlash(unsigned char ucOn);   // flash mode only: 1 = lit
 extern void SysMachineLedNow(void);             // the current state's LED again (flash mode exit)
-#define AWTO_LED_PIN(on)                                        { isr_g_ucAwtoLedMode = AWTO_LED_FLASH; bLED_ON = ((on) != 0); }   // flash mode only: the bank-14 engine (EA = 0, led.c may be mid-rewrite)
+#define AWTO_LED_PIN(on)                                        { isr_g_ucAwtoLedMode = AWTO_LED_FLASH; bLED_ON = ((on) != 0); }   // flash mode only: video_flash.c (bank 14 code, no call into a bank that may be mid-rewrite)
 #define AWTO_SW_EV_LED                                          0x1C    // LED change: arg AWTO_LED_*, ring value = system state (AWTO_SYS_*)
 extern volatile __xdata unsigned char isr_g_ucAwtoLedMode;
 extern volatile __xdata unsigned char isr_g_ucAwtoLedPhase;

@@ -26,7 +26,7 @@ LOG = ROOT / "tmp/logs/vf_recovery_size.log"
 # (group, roots): one fixed input mode on DP D1 (the only DP RX in our build)
 GROUPS = [
     ("services: timer / delay / WDT / LED", ["_ScalerTimerDelayXms", "_ScalerTimerPollingFlagProc", "_AwtoWdtInit",
-                                             "_AwtoWdtPoke", "_AwtoDelayXus", "_AwtoMs", "_AwtoLedSet", "_AwtoLedFlash"]),
+                                             "_AwtoWdtPoke", "_AwtoDelayXus", "_AwtoMs", "_AwtoLedSet"]),
     ("chip init: MCU, clock, pinshare, DDC + EDID RAM", ["_ScalerMcuInitial", "_SysPowerMcuClock", "_ScalerPinshareInitial",
                                                          "_ScalerMcuDdcRamEnable", "_UserCommonInterfaceLoadEmbeddedEdidDataByPort"]),
     ("DDR: DDR PLL + DDR2 PHY / DC init", ["_ScalerMemoryPowerControl"]),

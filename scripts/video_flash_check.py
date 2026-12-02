@@ -500,9 +500,16 @@ PAGE_B = 256
 SE_TYP_S, SE_MAX_S = 0.040, 0.200        # MX25L8006E Table (datasheet v1.6): tSE, tW, tBP typ / max
 TW_TYP_S, TW_MAX_S = 0.005, 0.040
 TBP_TYP_S, TBP_MAX_S = 9e-6, 50e-6
+TPP_TYP_S = 0.0006                       # page program typ (MX25L8006E tPP): the engine's page path
+
+
+def sr_row(bank: int) -> int:
+    """video_flash.c VfuUnprotect: the MX25L8006E BP row that leaves `bank` writable."""
+    return 0x12 if bank <= 7 else 0x0E if bank <= 11 else 0x0A if bank <= 13 else 0x06 if bank == 14 else 0x02
 VF_TC_WRITE = 0x13                       # AWTO_TC_VFWRITE
 WR_WORST_S = 3.2                         # one scratch-sector run at MX25L8006E maxima (tW 40 ms, tSE 200 ms, tBP 50 us): video_flash.c VF_RUN_LIMIT_MS
 WR_FLAGS_ALL = 0x0D                      # video_flash.c VF_WR_F_ERASED | VERIFIED | PROTECTED (0x02 blank check dropped)
+WR_F_BYTES = 0x10                        # VF_WR_F_BYTES: the page engine failed its first page, the run used the FF7B byte path
 SR_PROTECTED = 0x9C                      # SRWD | BP2..0 (MX25L8006E), what the SDK WRDis leaves
 POLL_ERR_MAX = 40                        # struct polls that NAK in a row (flash halts make the MCU deaf <= 200 ms; ~30 ms per poll) before the host gives up
 VF_BYTES = 20                            # StAwtoVf (fw/test/video_flash.c): 4 bytes, then 8 big-endian words
@@ -581,7 +588,8 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
             FT.pattern_cmd("quit")
             say(f"run not finished: capture left frozen, host window closed after {time.monotonic() - t_on:.2f} s")
         d.io.close()
-    say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')})")
+    say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')}); page program: "
+        f"{'FF7B byte path (page engine failed)' if res.get('wr_flags', 0) & WR_F_BYTES else 'page engine'}")
     return res
 
 
@@ -592,7 +600,7 @@ def vf_block(d, addr: int) -> bytes:
 
 def write_ok(res: dict, plan: E.Plan) -> bool:
     return (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_pages") == plan.header.pages and res.get("wr_bad") == 0
-            and res.get("wr_flags") == WR_FLAGS_ALL and (res.get("wr_sr", 0) & SR_PROTECTED) == SR_PROTECTED)
+            and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL and (res.get("wr_sr", 0) & SR_PROTECTED) == SR_PROTECTED)
 
 
 def write(a) -> int:
@@ -650,15 +658,16 @@ def image(a) -> int:
     plan = E.plan(img, secs, None, SESSION, F.COPIES)
     pages = plan.header.pages
     pre = FW_REC_S * (len(plan.records) + len(secs))
-    typ = len(secs) * (SE_TYP_S + 2 * TW_TYP_S + FW_REC_S) + pages * (FW_REC_S + 2 * TW_TYP_S + PAGE_B * TBP_TYP_S)
-    worst = len(secs) * (SE_MAX_S + 2 * TW_MAX_S + FW_REC_S) + pages * (FW_REC_S + 2 * TW_MAX_S + PAGE_B * TBP_MAX_S)
+    rows = len({sr_row(i * F.SECTOR // 0x10000) for i in secs})        # one WRSR per BP row run (host order) + one re-protect
+    typ = len(secs) * (SE_TYP_S + FW_REC_S) + pages * (FW_REC_S + TPP_TYP_S) + (rows + 1) * TW_TYP_S
+    worst = len(secs) * (SE_MAX_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_MAX_S) + (2 * rows + 1) * TW_MAX_S   # byte-path fallback
     hold = round(PRE_READ_S + FW_FIXED_S + FW_MARGIN * (pre + worst), 1)
     say(f"stage 7 starting: {len(secs)} sectors ({pages} pages, {len(plan.records)} records), projected {pre + typ:.0f} s "
         f"(pre-pass {pre:.1f} s + write {typ:.1f} s at datasheet typ), datasheet worst {pre + worst:.0f} s, hold limit {hold} s; "
         f"image {Path(a.image).name}; skipped {skipped}; order boot_last, first {plan.header.sectors[0][0]:#x}, last {plan.header.sectors[-1][0]:#x}")
     res = _run_write(a, plan, VF_TC_IMAGE, hold, POLL_IMAGE_S)
     ok = (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_done") == len(secs) and res.get("wr_pages") == pages
-          and res.get("wr_bad") == 0 and res.get("wr_flags") == WR_FLAGS_ALL)
+          and res.get("wr_bad") == 0 and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL)
     say(f"VERDICT {'IMAGE SELF-WRITE OK: ' + str(len(secs)) + ' sectors erased, programmed and CRC-verified by the firmware' if ok else 'IMAGE SELF-WRITE NOT OK'}")
     (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "sectors": secs, "last": plan.header.sectors[-1][0], "result": res}))
     return 0 if ok else 1

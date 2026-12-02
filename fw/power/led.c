@@ -26,10 +26,3 @@ void AwtoLedSet(unsigned char ucMode, unsigned char ucState)
     g_ucAwtoLedPins = MCU_FFE3_PORT3_PIN_REG;
     AWTO_PNL_LOG(AWTO_SW_EV_LED, ucMode, ucState);      // "LED: <mode> (<state>)" (sync.tsv 1C)
 }
-
-void AwtoLedFlash(unsigned char ucOn)               // #403 flash mode: pin set by the self-write, ISR breathing off
-{
-    isr_g_ucAwtoLedMode = AWTO_LED_FLASH;
-    bLED_ON = (ucOn != 0);
-    g_ucAwtoLedPins = MCU_FFE3_PORT3_PIN_REG;
-}

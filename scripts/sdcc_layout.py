@@ -137,6 +137,11 @@ class Region:
         return best[0]
 
 
+# The bank-14 video-flash engine (#403): internal fns repacked every build (a sticky bank fragments into slot-sized holes);
+# only its #pragma place fns; stub targets (fns other banks call) and consts keep their offsets: old banks still reach bank 14.
+REPACK_MODULES = ("video_flash",)
+
+
 def slack_slot(rid, size):
     """Dev layout slot: room to grow in place. Common is tight (it is copied into every bank); banks have a free tail."""
     return size + 4 + size // 32 if rid == "C" else size + 8 + size // 8
@@ -174,8 +179,11 @@ def assign(items, layout, common_lo, common_hi, nbanks, bank_cap, log=print, res
         regs[b] = Region(b, 0, bank_cap - (reserve or {}).get(b, 0))
     by_key = {it.key: it for it in items}
     moved = {}
+    entries = {"_" + k[1].split("__", 1)[1] for k in by_key if k[0] == "stub" and "__" in k[1]}       # fns called through a bank stub
     if sticky:                                              # dev layout: a chunk keeps (region, offset, slot) while it still fits its slot
         for it in items:
+            if it.module in REPACK_MODULES and it.fixed and not it.is_const and it.key[1] not in entries:
+                continue                                    # repacked every build: its internals move, its entry points stay
             row = layout.rows.get(it.key)
             if row and row[0] == it.region and row[2] >= it.slot and row[2] > 0 and regs[it.region].place_at(it.key, row[1], row[2]):
                 continue
