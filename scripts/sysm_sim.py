@@ -93,7 +93,7 @@ class Run:
         self.led = LED.LedWatch(self)
         self.bus = S.SimBus(a.bin, a.map, "sysm-" + a.bin.stem, None, boot=False, video=a.mode,
                             devs=[StateWatch(self, pwr, mode), self.eng, w1c, self.led])
-        self.led_addr = re.search(r"\s_g_ucAwtoLedMode\b", mp) is not None
+        self.led_addr = re.search(r"\s_isr_g_ucAwtoLedMode\b", mp) is not None
         self.led_table = []
         self.m = self.bus.m
         self.pwr = pwr
@@ -160,9 +160,9 @@ class Run:
         for x in new:
             say(f"    {x}")
         self.phase_lines.setdefault(title, []).extend(new)
-        st = next((m.group(1) for x in reversed(self.lines_seen) if (m := re.search(r"system:in .+? for \d+ms->(.+?):", x))), None)
+        st, since = LED.state_since(self.lines_seen, self.t(), self.bus.diag_t2())   # LED edges in this state only
         LED.sample(self.m, self.led, st, self.phase if self.phase != "boot" else "cold boot",
-                   self.m.addr("isr_g_ucAwtoLedMode") if self.led_addr else None, self.led_check, self.led_table)
+                   self.m.addr("isr_g_ucAwtoLedMode") if self.led_addr else None, self.led_check, self.led_table, since)
         return new
 
     def led_check(self, ok, what, detail=""):

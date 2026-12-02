@@ -78,11 +78,36 @@ def judge_lines(lines, check):
     return len(trans)
 
 
-def sample(m, watch, state, phase, mode_addr, check, table):
-    """pins and isr_g_ucAwtoLedMode now vs the current system state (state name from the last transition line)"""
+def state_since(lines, t_now, t2_now):
+    """(state, sim time its LED started) from the last 'system:in A for Nms->B:' ring line; ring ms = usT2Isr (t2_now).
+    A = POWER DOWN: B's LED started at the POWER DOWN entry (it shows its target at once)"""
+    st, ms = None, None
+    for x in reversed(lines):
+        if m := re.search(r"(\d+):system:in (.+?) for \d+ms->(.+?):", x):
+            if st is None:
+                st = m.group(3)
+            ms = int(m.group(1))
+            if m.group(2) != "POWER DOWN":
+                break
+    return st, None if ms is None else t_now - ((t2_now - ms) & 0xFFFF)
+
+
+def edges_since(watch, t0):
+    """P3.5 edges recorded at sim time >= t0"""
+    n, prev = 0, None
+    for t, _, p35, _ in watch.rec:
+        if prev is not None and p35 != prev and t >= t0:
+            n += 1
+        prev = p35
+    return n
+
+
+def sample(m, watch, state, phase, mode_addr, check, table, since=None):
+    """pins and isr_g_ucAwtoLedMode now vs the current system state (state name from the last transition line).
+    since: sim time the state was entered; edges count from there, else the whole phase (a phase can end in another state)"""
     v = m.rd(P3, 1, "sfr")[0]
     p35, p36 = v >> 5 & 1, v >> 6 & 1
-    edges = watch.edges.get(phase, 0)
+    edges = watch.edges.get(phase, 0) if since is None else edges_since(watch, since)
     got = pins_led(p35, p36, edges)
     mode = MODE_LED.get(m.rd(mode_addr)[0], "?") if mode_addr is not None else None
     want = STATE_LED.get(state)
@@ -92,7 +117,7 @@ def sample(m, watch, state, phase, mode_addr, check, table):
 
 
 def print_table(say, table):
-    say("  LED per state (phase, state, want, P3.5, P3.6, P3.5 edges in phase, isr_g_ucAwtoLedMode):")
+    say("  LED per state (phase, state, want, P3.5, P3.6, P3.5 edges in the state, isr_g_ucAwtoLedMode):")
     for ph, st, w, a, b, e, mo in table:
         say(f"    {ph:16s} {st:16s} {w!s:26s} {a} {b} {e:5d} {mo}")
 
