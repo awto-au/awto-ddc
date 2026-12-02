@@ -117,6 +117,8 @@ def patch(img: bytearray, map_text: str, asm_dir: Path) -> dict:
         crc = crc_of(img, key, d, lens[key])
         d[D_CRC:D_CRC + 4] = crc.to_bytes(4, "big")
         img[lo:lo + DESC] = d
+        hi = lo + ZONE                                   # zone tail 0x00, never run: no blank sector a video install could not send (#415)
+        img[lo + lens[key]:hi] = bytes(hi - lo - lens[key])
         out[key] = {"len": lens[key], "crc": crc, "free": ZONE - lens[key]}
     at = map_areas(map_text).get("CH" + MAIN_CRC, (None, 0))[0]
     if at is None or at % BANK < BASE or any(zone_of(k)[0] <= at < zone_of(k)[1] for k in COPIES):
