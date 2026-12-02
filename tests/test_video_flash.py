@@ -615,7 +615,7 @@ def test_armed_run_host_messages(tmp_path, monkeypatch, verify, arm):
     import video_flash_check as K
     vf = 0xE000
     mp = tmp_path / "x.map"
-    mp.write_text(f"     0000{vf:04X}  _g_stAwtoVf\n     00012345  _AwtoVfArm\n")
+    mp.write_text(f"D:   0000{vf:04X}  _g_stAwtoVf\nC:   00062B00  _AwtoVfArm                         video_flash\n")
     slave = _Slave(vf, FT.TESTCMD)
 
     dbg_cls = T.Dbg

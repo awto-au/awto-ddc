@@ -738,8 +738,10 @@ def has_sym(map_path: str | None, name: str) -> bool:
 
 
 def arm_ok(map_path: str | None) -> bool:
-    """The image runs the one-command arm (AwtoVfArm) and writes the device manifest from the frame (same build generation, #403)."""
-    return has_sym(map_path, "AwtoVfArm")
+    """The image runs the one-command arm (AwtoVfArm) and writes the device manifest from the frame (same build generation, #403).
+    A code symbol: its map line starts with 'C:' (SL.sym reads XDATA lines only)."""
+    import re
+    return map_path is not None and re.search(r"^C:\s+[0-9A-F]{8}\s+_AwtoVfArm\b", Path(map_path).read_text(errors="replace"), re.M) is not None
 
 
 class MsgCount:
