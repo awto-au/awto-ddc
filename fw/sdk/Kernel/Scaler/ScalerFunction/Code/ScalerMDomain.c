@@ -519,7 +519,7 @@ EnumMemoryWorkMode ScalerMDomainMemoryConfig(void)
             ucMemoryConfig = _MEMORY_WORK_MODE;
         }
 
-        if(g_ucAwtoMemForce != 0)                   // test cmd 0x0C (#165): frame buffer at the current timing
+        if(g_ucAwtoMemForce != 0)                   // test cmds 0x0C (#165) / 0x19 (#418): frame buffer at the current timing
         {
             ucMemoryConfig = _MEMORY_WORK_MODE;
         }

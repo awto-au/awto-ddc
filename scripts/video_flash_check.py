@@ -11,7 +11,8 @@ usage: ./dev.py video-flash [--unit N] fw [--image BIN] [--sectors 1,2,3|all]   
                                                                                     by `flash --banks 14`); --isp-verify: ISP read of the last sector written
        ./dev.py video-flash [--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S]   hardware: frame on screen, freeze, read, restore
        ./dev.py video-flash check [READS.json]                                                  offline: decode + compare a saved read set
-- No flash write, no firmware change: frame mode 0x0C, the host window, capture freeze (P5_27 / P45_27 bit2), MCU_DC reads (ddr_capture_check).
+- No flash write, no firmware change: flash-frame mode 0x19 (frame buffer, rotation off) + firmware freeze 0x1A of both chips on one frame
+  (images with g_stAwtoFrz, #418; older: 0x0C + host P5_27 / P45_27 writes), the host window, MCU_DC reads (ddr_capture_check).
 - Frame = incremental sector list of IMAGE (default: the unit's flashed image), 7 copies, 16 levels, filler everywhere else.
 - Read plan, port B first (a timeout falls back to port A for that burst, no retries): copy 0 = ladder + every record, copy 1 = ladder + header record,
   then port A ladder of copy 0. Reads stop at the screen cap; marker = ladder + sync of copy 0 seen after the window starts.
@@ -57,6 +58,86 @@ FILLER_SEED = 1
 PANEL_WIN = (0, 0, 3840, 200)            # --regs: DCR window, top 200 panel rows (differs between the frame and its 180-degree turn)
 PANEL_TH1, PANEL_TH2 = 512, 768          # DCR thresholds (10 bit): mid grey, 3/4
 DCR_READY_S = 1.0                        # DCR ready poll: 2 frames (33 ms) but one register read is ~65 ms over NVIDIA (3 messages x 20 ms pause, #406); ~15 polls
+
+
+TC_MEM_FLASH, TC_FLASH_FREEZE = 0x19, 0x1A     # RL6449_Project.h AWTO_TC_MEM_FLASH / AWTO_TC_FLASH_FREEZE (#418)
+FRZ_OK, FRZ_BOTH = 1, 3                        # AWTO_FRZ_ST_OK; g_stAwtoFrz.ucHeld = cap_frz_on M1 | M2 << 1
+FRZ_ST = {0: "no result", 1: "same frame", 2: "a frame start split the M1 / M2 writes on every try", 3: "refused: not in frame-buffer mode",
+          4: "no input frame start (IVS timeout)"}
+FRZ_WAIT_S = 0.5                         # firmware freeze: <= 3 x 16.7 ms (IVS at 60 Hz) + 1 IVS = 67 ms, but one struct read is ~60 ms
+                                         # over NVIDIA (#406): ~6 polls; expiry raises (capture state unknown)
+MODE_WAIT_S = 2.5                        # test cmd -> FRC display on (P5_AC 0x01): SELECT_LIMIT_S of mem_mode.py; expiry is logged
+P5_AC_FRAME = 0x01                       # DISP_M1_DISP_CTRL1: disp_disp_en, disp_src_sel 00 (from capture) = frame buffer
+CAP_ROT = (0x0549, 0x4549)               # regdb CAP_M1_ROTATION / CAP_M2_ROTATION (bit 0 rotation_cw180_en)
+DIAG_HOLD = 0xF6FF                       # diag block + 0x2F: hold byte (docs/diag-block.md)
+
+
+class Capture:
+    """Frame mode + freeze for the running image (#418). An image whose map has g_stAwtoFrz: flash-frame mode (test cmd 0x19: frame buffer,
+    rotation off whatever the user's Rotate), firmware freeze of both chips after one IVS (0x1A), frame drawn unmirrored, both ports
+    plain. Older images: 0x0C + host P5_27 / P45_27 writes (frames apart over NVIDIA), Rotate 180 frame, orientation per chip (#405)."""
+
+    def __init__(self, map_path: str | None):
+        self.addr = None
+        if map_path:
+            try:
+                self.addr = SL.sym(Path(map_path), "g_stAwtoFrz")
+            except SystemExit:
+                pass
+        self.flash = self.addr is not None
+        say(f"capture: {'flash-frame mode 0x19 + firmware freeze 0x1A' if self.flash else 'legacy 0x0C + host freeze (image without g_stAwtoFrz)'}")
+
+    def frame(self, lv: np.ndarray) -> np.ndarray:
+        return E.frame_from_levels(lv, rotate180=not self.flash)
+
+    def mode(self, d, FT) -> None:
+        if not self.flash:
+            FT.frame_mode(d.io)
+            return
+        FT.cmd(d.io, TC_MEM_FLASH)
+        t = time.monotonic()
+        while time.monotonic() - t < MODE_WAIT_S and FT.prd(d.io, FT.P5_AC) != P5_AC_FRAME:
+            pass
+        v = FT.prd(d.io, FT.P5_AC)
+        say(f"flash-frame mode: P5_AC {v:02x} after {time.monotonic() - t:.2f} s ({'frame buffer' if v == P5_AC_FRAME else 'NOT frame buffer'}), "
+            f"CAP_M1_ROTATION {FT.prd(d.io, CAP_ROT[0]):02x} CAP_M2_ROTATION {FT.prd(d.io, CAP_ROT[1]):02x}")
+
+    def freeze(self, d, FT) -> None:
+        if not self.flash:
+            FT.freeze(d.io, True)
+            return
+        seq0 = d.block(self.addr, 4)[0]
+        FT.cmd(d.io, TC_FLASH_FREEZE)
+        t = time.monotonic()
+        r = d.block(self.addr, 4)
+        while r[0] == seq0 and time.monotonic() - t < FRZ_WAIT_S:
+            r = d.block(self.addr, 4)
+        st, tr, held = r[1], r[2], r[3]
+        say(f"firmware freeze: {FRZ_ST.get(st, st) if r[0] != seq0 else 'no result in ' + str(FRZ_WAIT_S) + ' s'}, try {tr}, "
+            f"cap_frz_on after the next frame start M1 {held & 1} M2 {held >> 1 & 1}")
+        if r[0] == seq0 or st != FRZ_OK or held != FRZ_BOTH:
+            raise RuntimeError(f"firmware freeze not on one frame on both chips: {list(r)}")
+
+    def release(self, d, FT, proc=None, t_on: float | None = None) -> None:
+        """Window closed (proc), then both chips unfrozen and the user's rotation / SDK memory choice back (0x0D; the firmware unfreezes M1 + M2 together)."""
+        if not self.flash:
+            if proc is not None:
+                FT.finish(d, proc, t_on, clear=False)
+            else:
+                FT.freeze(d.io, False)
+                FT.cmd(d.io, FT.TC_SDK)
+            return
+        if proc is not None:
+            FT.pattern_cmd("quit")
+            T_log(f"pattern on screen {time.monotonic() - t_on:.2f} s")
+            proc.wait(timeout=3)
+        FT.cmd(d.io, FT.TC_SDK)
+        T_log(f"hold byte (diag+0x2F) {FT.prd(d.io, DIAG_HOLD):02x} P5_AC {FT.prd(d.io, FT.P5_AC):02x}")
+
+
+def T_log(s: str) -> None:
+    import ddr_frame_test as T
+    T.log(s)
 
 
 def host_lines() -> list[str]:
@@ -320,9 +401,10 @@ def probe(a) -> int:
     import ddr_frame_test as T
     import ddr_freeze_test as FT
     T.LOG = LOG
+    cap = Capture(a.map)
     img = Path(a.image).read_bytes()
     plan = E.plan(img, [int(x, 0) for x in a.sectors.split(",")], None, SESSION, F.COPIES)
-    E.write_frame(E.frame_from_levels(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
+    E.write_frame(cap.frame(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
     todo = probe_plan(F.COPIES) * a.repeat
     say(f"probe: {len(todo)} reads, ports b/a, copies 0,1, candidate lines e, 1079-e, +-1")
     d = T.Dbg(a.unit, a.bus)
@@ -330,7 +412,7 @@ def probe(a) -> int:
     out = []
     proc = t_on = None
     try:
-        FT.frame_mode(d.io)
+        cap.mode(d, FT)
         snap = C.snapshot(d)
         say(f"CAP_M1_ROTATION {snap.get('CAP_M1_ROTATION')}, CAP_M2_ROTATION {snap.get('CAP_M2_ROTATION')}")
         rdr = {"b": C.Reader(d, "b"), "a": C.Reader(d, "a")}
@@ -342,7 +424,7 @@ def probe(a) -> int:
         t = time.monotonic()
         while time.monotonic() - t < LAND_S:
             pass
-        FT.freeze(d.io, True)
+        cap.freeze(d, FT)
         t_frz = time.monotonic() - t_on
         for port, b, c in todo:
             t0 = time.monotonic()
@@ -351,11 +433,7 @@ def probe(a) -> int:
                         "t": round(time.monotonic() - t_on, 3), "ms": round(1000 * (time.monotonic() - t0))})
         say(f"probe reads {len(out)} in {time.monotonic() - t_on - t_frz:.1f} s after the freeze")
     finally:
-        if proc is not None:
-            FT.finish(d, proc, t_on, clear=False)
-        else:
-            FT.freeze(d.io, False)
-            FT.cmd(d.io, FT.TC_SDK)
+        cap.release(d, FT, proc, t_on)
         d.io.close()
     for r in out:
         r["what"] = classify(r["hex"])
@@ -377,8 +455,9 @@ def send(a) -> int:
     img = img_path.read_bytes()
     sectors = [int(x, 0) for x in a.sectors.split(",")]
     plan = E.plan(img, sectors, None, SESSION, F.COPIES)
+    cap = Capture(a.map)
     lv = E.memory_levels(plan, FILLER_SEED)
-    E.write_frame(E.frame_from_levels(lv), C.FRAME_FILE)
+    E.write_frame(cap.frame(lv), C.FRAME_FILE)
     h = plan.header
     steps = sample_plan(plan, F.COPIES, a.record, a.copy0)
     both_plan = [(p_, lab, first, n) for p_, c in (("a", 0), ("a", 1), ("b", 1))
@@ -466,7 +545,7 @@ def send(a) -> int:
         say(f"rotation_cw180_en M1+M2 -> {int(on)}")
 
     try:
-        FT.frame_mode(d.io)
+        cap.mode(d, FT)
         regsnap("frame mode, before window", 3)
         snap = C.snapshot(d)
         rdr["b"] = C.Reader(d, "b")
@@ -485,7 +564,7 @@ def send(a) -> int:
         regsnap("window up, before freeze", 3)
         orient_samples("live (not frozen)", 4)
         panel_samples("live (not frozen)", 8)
-        FT.freeze(d.io, True)
+        cap.freeze(d, FT)
         t_frz = time.monotonic() - t_on
         say(f"freeze on at {t_frz:.2f} s after window start")
         regsnap("just after freeze", 3)
@@ -504,6 +583,8 @@ def send(a) -> int:
         regsnap("hold, after orientation reads", 3)
         if None in flips.values():
             raise RuntimeError(f"orientation of a port not found: {flips}")
+        if cap.flash and any(flips.values()):            # rotation off: one fixed write order, the ladder is at line 0 on both chips
+            raise RuntimeError(f"flash-frame mode but a port is not plain: {flips}")
         stop = False
         a_ladder: list[dict] = []
         for label, first, n in steps:
@@ -551,12 +632,9 @@ def send(a) -> int:
     finally:
         if a.rot_hold:
             rot_cw180(True)                              # idempotent: never leave the double switch off
+        cap.release(d, FT, proc, t_on)
         if proc is not None:
-            FT.finish(d, proc, t_on, clear=False)
             screen_s = round(time.monotonic() - t_on, 2)
-        else:
-            FT.freeze(d.io, False)
-            FT.cmd(d.io, FT.TC_SDK)
         regsnap("restored")
         d.io.close()
         if a.regs:
@@ -647,7 +725,8 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
     import ddr_frame_test as T
     import ddr_freeze_test as FT
     T.LOG = LOG
-    E.write_frame(E.frame_from_levels(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
+    cap = Capture(a.map)
+    E.write_frame(cap.frame(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
     addr = SL.sym(Path(a.map), "g_stAwtoVf")
     d = T.Dbg(a.unit, a.bus)
     n_log = len(host_lines())
@@ -657,7 +736,7 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
     sent = False
     try:
         _console_note(d, a, f"video flash: test cmd {tc:#04x}, {len(plan.header.sectors)} sector(s), {plan.header.pages} page(s): start")
-        FT.frame_mode(d.io)
+        cap.mode(d, FT)
         t_on = time.monotonic()
         proc = C.pattern_start(FT, a.connector)
         while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in host_lines()[n_log:]):
@@ -665,7 +744,7 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
         t = time.monotonic()
         while time.monotonic() - t < LAND_S:
             pass
-        FT.freeze(d.io, True)
+        cap.freeze(d, FT)
         seq0 = parse_vfw(vf_block(d, addr))["seq"]
         if getattr(a, "verify", False):
             d.wr(addr, VF_GO_VERIFY)                    # ucGo bit 7: the full pre-pass before the erase (default off, Dan 2026-12-02)
@@ -701,7 +780,7 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
             FT.pattern_cmd("quit")
             say(f"run ended in the self-reset; host window closed after {time.monotonic() - t_on:.2f} s")
         elif proc is not None and (res.get("done", False) or not sent):
-            FT.finish(d, proc, t_on, clear=False)
+            cap.release(d, FT, proc, t_on)
             say(f"flash frame on screen {time.monotonic() - t_on:.2f} s")
             if not getattr(a, "changed_from", None):     # an install: the map is the old image's, the exit reset boots NEW (console Always)
                 _console_note(d, a, f"video flash: {VF_WHY.get(res.get('why', -1), '?')}, {res.get('wr_done', 0)} sector(s) written, "
@@ -885,7 +964,8 @@ def fwrun(a) -> int:
     img = img_path.read_bytes()
     sectors = None if a.sectors == "all" else [int(x, 0) for x in a.sectors.split(",")]
     plan = E.plan(img, sectors, None, SESSION, F.COPIES)
-    E.write_frame(E.frame_from_levels(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
+    cap = Capture(a.map)
+    E.write_frame(cap.frame(E.memory_levels(plan, FILLER_SEED)), C.FRAME_FILE)
     n_rec = len(plan.records) + len(plan.header.sectors)              # + one header re-read per sector
     hold = round(PRE_READ_S + FW_REC_S * n_rec * FW_MARGIN + FW_FIXED_S, 1)
     say(f"fw pre-validate: {len(plan.header.sectors)} sectors, {plan.header.pages} page records; hold limit {hold} s "
@@ -896,7 +976,7 @@ def fwrun(a) -> int:
     proc = t_on = None
     res: dict = {}
     try:
-        FT.frame_mode(d.io)
+        cap.mode(d, FT)
         t_on = time.monotonic()
         proc = C.pattern_start(FT, a.connector)
         while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in host_lines()[n_log:]):
@@ -904,7 +984,7 @@ def fwrun(a) -> int:
         t = time.monotonic()
         while time.monotonic() - t < LAND_S:
             pass
-        FT.freeze(d.io, True)
+        cap.freeze(d, FT)
         seq0 = parse_vf(d.block(addr, VF_BYTES))["seq"]
         FT.pwr(d.io, FT.TESTCMD, VF_TC)
         t_cmd = time.monotonic()
@@ -914,11 +994,7 @@ def fwrun(a) -> int:
                 break
         res["host_s"] = round(time.monotonic() - t_cmd, 2)
     finally:
-        if proc is not None:
-            FT.finish(d, proc, t_on, clear=False)
-        else:
-            FT.freeze(d.io, False)
-            FT.cmd(d.io, FT.TC_SDK)
+        cap.release(d, FT, proc, t_on)
         d.io.close()
     n_sec = len(plan.header.sectors)
     ok = (res.get("state") == 2 and res["why"] == 0 and res["sectors"] == n_sec and res["pages"] == plan.header.pages
@@ -944,7 +1020,7 @@ def main() -> int:
     ap.add_argument("--bus", type=int)
     ap.add_argument("--connector", default="DP-3")
     ap.add_argument("--image")
-    ap.add_argument("--map", help="fw: map of the running image (g_stAwtoVf)")
+    ap.add_argument("--map", help="map of the running image: g_stAwtoVf (fw / write / image), g_stAwtoFrz = flash-frame capture (#418)")
     ap.add_argument("--sectors", default=",".join(map(str, SECTORS_DEFAULT)))
     ap.add_argument("--sector", default=hex(E.SCRATCH_ADDR), help="write / isp-read: flash address of the sector (write: the scratch sector only)")
     ap.add_argument("--expect", choices=("blank", "pattern", "image"), default="pattern", help="isp-read: compare with a blank sector, the test pattern or --image")

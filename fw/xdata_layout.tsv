@@ -49,7 +49,6 @@ RL6449_Series_Measure	0xd700	2614	15
 ScalerFRC	0xd700	2629	15
 settings_glue	0xd700	2644	15
 ScalerCommonNVRam	0xd700	2659	14
-testcmd	0xd700	2673	14
 SysJudge	0xd700	2687	13
 UserCommonAdjust	0xd700	2700	12
 audio	0xd700	2712	12
@@ -130,6 +129,7 @@ diag	0xe380	59	55
 text_layer	0xe380	114	67
 sync	0xe780	37	745
 console	0xe780	782	348
+testcmd	0xe780	1130	19
 vf_writer_a	0xe780	1196	22
 ScalerCommonDebug	0xe780	1226	363
 awto_settings_settings	0xe780	1589	350

@@ -1350,6 +1350,13 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_MEM_LOG_KEPT                                       0x22    // #365 power saving / off entered, memory + PLLs + clocks kept: value = power action
 #define AWTO_MEM_LOG_KEPT_OK                                    0x23    // #365 wake: DC registers intact, no re-init: value = DC_PHY_TMCTRL3 tmfaw A << 16 | B
 #define AWTO_MEM_LOG_KEPT_RESET                                 0x24    // #365 wake: DC registers reset (or memory never up), full init: same value
+#define AWTO_MEM_LOG_FLASH                                      0x07    // #418 flash-frame mode: frame buffer forced + rotation off, display setting re-run
+#define AWTO_MEM_LOG_FRZ_OK                                     0x08    // #418 M1 + M2 capture frozen right after one IVS, no IVS between: value = try
+#define AWTO_MEM_LOG_FRZ_SPLIT                                  0x09    // #418 a frame start fell between the M1 and M2 writes on every try: value = tries
+#define AWTO_MEM_LOG_FRZ_NO_FB                                  0x0A    // #418 freeze refused: not a frame-buffer memory select (value = select)
+#define AWTO_MEM_LOG_FRZ_NO_IN                                  0x0B    // #418 freeze: no input frame start (IVS wait timed out); nothing written
+#define AWTO_MEM_LOG_FRZ_HELD                                   0x0C    // #418 after the next frame start: cap_frz_on M1 | M2 << 1 (3 = both held)
+#define AWTO_MEM_LOG_UNFRZ                                      0x0D    // #418 M1 + M2 capture unfrozen back to back (test cmd 0x0D)
 // #353: failed frame-buffer M-domain set-ups in one display setting before the memory power cycle (once per episode).
 // 2 leaves ~7 of the ~10 tries the 2.5 s judge timer allows to retry after it; Dan's call (#353).
 #define AWTO_MEM_REINIT_AFTER                                   2
@@ -1363,9 +1370,29 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 extern void AwtoOsdRoll(unsigned char ucOn);    // FRAME_CTRL_18 roll-up on / off, the 180 setting while the OSD is rotated (fw/osd/text_layer.c)
 extern void AwtoOsdBlend(void);                                // OSD blend + osd_transparency, every awto screen (fw/osd/text_layer.c)
 #define AWTO_TC_MEM_FRAME                                       0x0C    // test cmd: force memory work mode (frame buffer) for the current timing
-#define AWTO_TC_MEM_SDK                                         0x0D    // test cmd: back to the SDK's choice (line buffer at 4K60)
+#define AWTO_TC_MEM_SDK                                         0x0D    // test cmd: back to the SDK's choice (line buffer at 4K60); unfreezes M1 + M2 first
+#define AWTO_TC_MEM_FLASH                                       0x19    // test cmd: flash-frame mode = frame buffer + rotation off, user Rotate kept (#418; shadows OSD event 9)
+#define AWTO_TC_FLASH_FREEZE                                    0x1A    // test cmd: freeze M1 + M2 capture after one input frame start, same frame (#418; shadows OSD event 10)
+#define AWTO_MEM_FORCE_FRAME                                    1       // g_ucAwtoMemForce: frame buffer (0x0C)
+#define AWTO_MEM_FORCE_FLASH                                    2       // g_ucAwtoMemForce: frame buffer + rotation off (0x19)
+#define AWTO_FRZ_TRIES                                          3       // freeze tries when a frame start splits the M1 / M2 writes
+// #418 flash-frame freeze result, read by scripts/video_flash_check.py: seq++ per freeze request, state AWTO_FRZ_ST_*, try, cap_frz_on M1 | M2 << 1
+typedef struct
+{
+    unsigned char ucSeq;
+    unsigned char ucState;
+    unsigned char ucTry;
+    unsigned char ucHeld;
+} StAwtoFrz;
+#define AWTO_FRZ_ST_OK                                          1
+#define AWTO_FRZ_ST_SPLIT                                       2
+#define AWTO_FRZ_ST_NO_FB                                       3
+#define AWTO_FRZ_ST_NO_IN                                       4
+extern __xdata StAwtoFrz g_stAwtoFrz;
+extern unsigned char AwtoFrzWrite(unsigned char ucOn);        // fw/test/testcmd.c; global so the map (delay_inventory) names them
+extern void AwtoFlashFreeze(void);
 #define AWTO_TC_HOST_TIME                                       0x0E    // test cmd: AwtoHtSync(g_stAwtoHt.aucPend) (#157 over 0x35)
-extern __xdata unsigned char g_ucAwtoMemForce;  // 1 = ScalerMDomainMemoryConfig returns _MEMORY_WORK_MODE (FRC builds); RAM only, 0 at boot
+extern __xdata unsigned char g_ucAwtoMemForce;  // AWTO_MEM_FORCE_*: ScalerMDomainMemoryConfig returns _MEMORY_WORK_MODE (FRC builds); RAM only, 0 at boot
 #define AWTO_SYNC_EV_WAKE_TMDS                                  0xDC    // arg = port: a TMDS clock woke the monitor, value = clock 0.1 MHz (IOSC ref)
 #define AWTO_SYNC_EV_OSDP                                       0xE8    // #226 OSD SRAM probe (test cmd 0x0F): arg 1 done (value = addresses written), 3 refused (OSD on)
 #define AWTO_TC_OSD_SRAM_PROBE                                  0x0F    // test cmd: write / read back markers in the OSD font + map SRAM (M1 and M2) from the MCU

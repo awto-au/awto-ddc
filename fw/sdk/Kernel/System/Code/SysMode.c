@@ -203,7 +203,8 @@ void SysModeSetUpDisplayInitialization(void)
 
 #if(_DISPLAY_ROTATION_SUPPORT == _ON)
     // Set rotation
-    SET_ROT_TYPE(UserInterfaceGetRotationDegree());
+    // #418 flash-frame mode: rotation off (fixed capture line order), the user's Rotate stays stored
+    SET_ROT_TYPE((g_ucAwtoMemForce == AWTO_MEM_FORCE_FLASH) ? _ROT_DISABLE : UserInterfaceGetRotationDegree());
     SET_ROT_DISP_SIZE(UserInterfaceGetRotationDisplayType());
 #endif
 

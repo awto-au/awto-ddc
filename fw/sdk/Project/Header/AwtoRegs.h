@@ -32,6 +32,10 @@
 #define AWTO_R_ADC_REG2                                 0x00DA
 #define AWTO_R_DCLK_FINE_TUNE_OFFSET_MSB                0x01C4
 #define AWTO_R_DCLK_FINE_TUNE_OFFSET_LSB                0x01C5
+#define AWTO_R_CAP_M1_DDR_CTRL1                         0x0527
+#define AWTO_F_CAP_M1_DDR_CTRL1_CAP_FRZ_EN              0x04
+#define AWTO_R_CAP_M1_STATUS                            0x052A
+#define AWTO_F_CAP_M1_STATUS_CAP_FRZ_ON                 0x20
 #define AWTO_R_CAP_M1_FIFO_STATUS                       0x052B
 #define AWTO_R_DISP_M1_FIFO_STATUS                      0x05B0
 #define AWTO_R_OSC_TRIM_CNT                             0x06A4
@@ -114,6 +118,10 @@
 #define AWTO_R_FRAME_CTRL_41                            0x3A41
 #define AWTO_R_FRAME_CTRL_43                            0x3A43
 #define AWTO_R_OSD_SU_CRTL                              0x3AC0
+#define AWTO_R_CAP_M2_DDR_CTRL1                         0x4527
+#define AWTO_F_CAP_M2_DDR_CTRL1_CAP_FRZ_EN              0x04
+#define AWTO_R_CAP_M2_STATUS                            0x452A
+#define AWTO_F_CAP_M2_STATUS_CAP_FRZ_ON                 0x20
 #define AWTO_R_CAP_M2_FIFO_STATUS                       0x452B
 #define AWTO_R_DISP_M2_FIFO_STATUS                      0x45B0
 #define AWTO_R_P71_HDMI_CTRL_01                         0x7101

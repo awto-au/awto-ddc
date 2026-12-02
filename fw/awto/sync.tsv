@@ -319,6 +319,13 @@ E3	03	-	frame buffer requested:already forced
 E3	04	-	SDK memory choice requested:already
 E3	05	n	memory force % stored (not ACTIVE):next display setting
 E3	06	-	frame buffer refused:FRC not built (_AWTO_FRC off)	warning
+E3	07	-	flash-frame mode (test cmd 0x19):frame buffer forced, rotation off, display setting re-run
+E3	08	n	flash freeze:M1 + M2 capture frozen after one frame start, same frame (try %)
+E3	09	n	flash freeze FAILED:a frame start fell between the M1 and M2 writes on all % tries, capture left live	warning
+E3	0A	n	flash freeze refused:not in frame-buffer mode (memory select %)	warning
+E3	0B	n	flash freeze:no input frame start (IVS wait timed out, try %), nothing frozen	warning
+E3	0C	n	flash freeze:cap_frz_on after the next frame start, M1 + 2 x M2 = % (3 = both held)
+E3	0D	-	capture unfrozen on M1 + M2 together (test cmd 0x0D)
 E3	10	n	memory select:frame-sync line buffer (force %)
 E3	11	n	memory select:frame-sync frame buffer (force %)
 E3	12	n	memory select:free-run frame buffer (force %)

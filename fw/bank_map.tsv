@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1416	11	0x49ec	13
-const	_AwtoPutIniFlg_tName_10000_2954	7	0x06db	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1418	11	0x404b	19
+const	_AwtoPutIniFlg_tName_10000_2956	7	0x06db	17
 const	_OperationFactoryTable	13	0x1800	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1394	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1396	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -194,7 +194,7 @@ const	___str_42	7	0x0a8a	11
 const	___str_43	7	0x0a95	27
 const	___str_44	7	0x0ab0	15
 const	___str_45	7	0x0abf	13
-const	___str_46	10	0x8e36	19
+const	___str_46	7	0x04ae	19
 const	___str_47	7	0x4209	27
 const	___str_48	7	0x0acc	12
 const	___str_49	7	0x55f4	15
@@ -293,7 +293,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1418	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1420	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x1c86	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -342,7 +342,7 @@ const	_tAwtoSyncNameRow	7	0x1642	512
 const	_tAwtoSyncRowArg	7	0x209a	491
 const	_tAwtoSyncRowId	7	0x2285	491
 const	_tAwtoSyncTxtOff	10	0x036d	1283
-const	_tAwtoSyncTxtS	10	0x0870	24616
+const	_tAwtoSyncTxtS	10	0x0870	28702
 const	_tAwtoSysByExt	5	0x6e41	13
 const	_tAwtoTxtOffS	7	0x1842	116
 const	_tAwtoTxtS	7	0x18b6	965
@@ -402,9 +402,9 @@ const	_tOSD_FACTORY_RGB_TABLE	3	0x0d74	14
 const	_tOSD_FACTORY_WIN0	C	0x0890	10
 const	_tPALETTE_MAIN_MENU	9	0x0000	62
 const	_tPALETTE_RTD_LOGO	9	0x003e	62
-const	_tSD_H_COEF_128_TAPS	10	0x0000	152
+const	_tSD_H_COEF_128_TAPS	C	0x240b	136
 const	_tSD_SU_COEF_128_TAPS	6	0x89a9	152
-const	_tSD_V_COEF_64_TAPS	10	0x0098	80
+const	_tSD_V_COEF_64_TAPS	C	0x2493	70
 const	_tSysLed	2	0x0066	22
 const	_tSysMode	2	0x007c	22
 const	_tSysPower	2	0x0092	22
@@ -634,6 +634,7 @@ fn	_AwtoFitCheck	7	0x4967	62
 fn	_AwtoFl	12	0x9c24	96
 fn	_AwtoFlIo	3	0x8e9c	173
 fn	_AwtoFlashDraw	6	0xbaea	846
+fn	_AwtoFlashFreeze	5	0x45f6	291
 fn	_AwtoFlashOpenBoot	12	0x0f13	55
 fn	_AwtoFlashScreen	6	0x4a0e	50
 fn	_AwtoFlashWindowCheck	6	0xa14b	9
@@ -642,6 +643,7 @@ fn	_AwtoFlashWrDis	12	0x8503	28
 fn	_AwtoFlashWrEnd	12	0x9bd3	81
 fn	_AwtoFlashWren	12	0x0f4a	32
 fn	_AwtoFreqUpdate	4	0x9ae5	747
+fn	_AwtoFrzWrite	5	0x7937	100
 fn	_AwtoGpioConSet	7	0x9b0e	65
 fn	_AwtoGpioEnsure	7	0x9b4f	102
 fn	_AwtoGpioLog	7	0x9bb5	108
@@ -691,7 +693,7 @@ fn	_AwtoKeyStep	5	0x550d	620
 fn	_AwtoKeyTestSet	5	0x5924	18
 fn	_AwtoLedSet	2	0x9906	94
 fn	_AwtoLnDelta	7	0x8e20	911
-fn	_AwtoLnJoins	10	0x6fae	498
+fn	_AwtoLnJoins	7	0x7271	498
 fn	_AwtoLoopBusy	0	0x8a65	156
 fn	_AwtoLoopIdle	0	0x76e4	12
 fn	_AwtoLoopPace	0	0x76f0	1210
@@ -818,7 +820,7 @@ fn	_AwtoPutPad	7	0x5516	176
 fn	_AwtoPutPass	7	0x7a2d	231
 fn	_AwtoPutPassName	6	0x9493	72
 fn	_AwtoPutPins	7	0xa97f	192
-fn	_AwtoPutReal	10	0x6c53	843
+fn	_AwtoPutReal	7	0xc2c4	909
 fn	_AwtoPutSat	7	0x7b14	56
 fn	_AwtoPutSdHead	7	0x7b4c	99
 fn	_AwtoPutSdone	7	0x7baf	425
@@ -927,7 +929,7 @@ fn	_AwtoSyncSw	5	0x95ef	153
 fn	_AwtoSyncT2Start	2	0x9e8b	374
 fn	_AwtoSyncTail	2	0xa001	116
 fn	_AwtoSyncTiming	0	0x9de7	145
-fn	_AwtoSyncTxt	10	0x6898	316
+fn	_AwtoSyncTxt	10	0x788e	308
 fn	_AwtoSyncVisit	0	0x9e78	219
 fn	_AwtoSyncWdtMs	C	0x1f2f	118
 fn	_AwtoSysLog	2	0x9ccd	145
@@ -2035,7 +2037,7 @@ fn	_ScalerRotationSetEnable	0	0x121a	41
 fn	_ScalerRotationSetRotInputSlowerFasterStyle	6	0x3c37	54
 fn	_ScalerScalingGetFIFOScalingSize	1	0x25b8	181
 fn	_ScalerScalingSetScalingDown	4	0x3d38	2649
-fn	_ScalerScalingSetScalingDownCoef	10	0x69d4	230
+fn	_ScalerScalingSetScalingDownCoef	4	0x9f6d	221
 fn	_ScalerScalingSetScalingUp	4	0x4791	1394
 fn	_ScalerScalingSetScalingUpCoef	6	0x3c6d	131
 fn	_ScalerScalingUpdateFIFOScalingSize	1	0x266d	3063
@@ -2862,10 +2864,6 @@ stub	0__UserInterfaceTimerEventProc	0	0xa0a2	8
 stub	0__UserOsdHandler	0	0xa09a	8
 stub	0__dp_wr16	0	0xa202	8
 stub	0__set_get	0	0xa20a	8
-stub	10__AwtoPutClock	10	0x8e49	8
-stub	10__AwtoPutNumL	10	0x8e51	8
-stub	10__AwtoPutNumW	10	0x6f9e	8
-stub	10__AwtoSyncAt	10	0x6fa6	8
 stub	10__AwtoWdtBite	10	0x8e5e	8
 stub	11__AwtoAudioTestStep	11	0x9a8c	8
 stub	11__AwtoDbgLinkStart	11	0x9aac	8
@@ -3724,10 +3722,8 @@ stub	7__AwtoDiagConsole	7	0xa7e0	8
 stub	7__AwtoHoldBlocksDisable	7	0xa7f8	8
 stub	7__AwtoInText	7	0xa7e8	8
 stub	7__AwtoKeyConSet	7	0xa820	8
-stub	7__AwtoLnJoins	7	0x02e4	8
 stub	7__AwtoOsdRoll	7	0xa848	8
 stub	7__AwtoPutPassName	7	0xa7f0	8
-stub	7__AwtoPutReal	7	0x0d37	8
 stub	7__AwtoRbPrime	7	0xa828	8
 stub	7__AwtoSyncAt	7	0xa818	8
 stub	7__AwtoSyncConPoll	7	0xa800	8

@@ -36,7 +36,7 @@
 123b	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5730	Get Color Space YUV420	0
 12e5	Analog	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:2957	ucNcode	0
 12ee	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:412	Audio D2: WatchDog	0
-1363	Scaler	Kernel/System/Code/SysMode.c:687	DRR Get IVF from SPD info	0
+1363	Scaler	Kernel/System/Code/SysMode.c:688	DRR Get IVF from SPD info	0
 13c0	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:1213	Rx1 got the HDCP!	0
 1446	Analog	Kernel/User Common Function/Code/UserCommonNVRamSystem.c:1482	4. Match presetmode	0
 1446	Analog	Kernel/User Common Function/Code/UserCommonNVRamSystem.c:943	4. Match presetmode	0
@@ -75,7 +75,7 @@
 230e	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:434	MemoryCheck Fail in Display Setting	0
 2372	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1557	_COLORIMETRY_EXT_RGB_SRGB	0
 23d0	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Scaling.c:589	ulHSDBW	1
-243d	Scaler	Kernel/System/Code/SysMode.c:666	DRR new Vfreq max	0
+243d	Scaler	Kernel/System/Code/SysMode.c:667	DRR new Vfreq max	0
 248e	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4042	DE Only Mode	0
 25bb	FRC	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1579	4. FRC Size	1
 25fc	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:425	Cec RX Read Finished	0
@@ -165,7 +165,7 @@
 473b	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1426	DVT	1
 4857	System	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:616	FS fine tune, Dclk larger than panel spec => Modify Htotal'	1
 488d	System	Kernel/System/Code/SysJudge.c:867	Input Timing HTotal	1
-488f	System	Kernel/System/Code/SysMode.c:304	SysModeResetState!!	1
+488f	System	Kernel/System/Code/SysMode.c:305	SysModeResetState!!	1
 48c6	FRC	Kernel/Scaler/ScalerFunction/Code/ScalerFRC.c:582	-D addr3 FRC	1
 4944	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:503	Interlace: detect by flag	0
 4944	Measure	Kernel/Scaler/ScalerFunction/Code/ScalerMeasure.c:235	Interlace: detect by flag	0
@@ -307,7 +307,7 @@
 887f	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4620	HDMI AVI info frame has changed	0
 88a4	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5815	Get Pixel Repetition Error	0
 8903	System	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:584	_Last_line_Dclk_smaller	1
-8adb	Scaler	Kernel/System/Code/SysMode.c:714	DRR Get IVF from user define	0
+8adb	Scaler	Kernel/System/Code/SysMode.c:715	DRR Get IVF from user define	0
 8b05	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3395	4. VCO is not band10, reset Icp	0
 8b29	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1567	_COLORIMETRY_EXT_RGB_SCRGB	0
 8b60	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1022	7. DP Long HPD	0
@@ -578,7 +578,7 @@ f4b9	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4504	TM
 f4b9	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4512	TMDS Format Changed	0
 f4e9	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:3706	7. VBIOS Check !!!!!!!	0
 f54b	Analog	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:3262	5. Measure Sum I Fail	0
-f588	Scaler	Kernel/System/Code/SysMode.c:707	DRR Get IVF from EDID analysis	0
+f588	Scaler	Kernel/System/Code/SysMode.c:708	DRR Get IVF from EDID analysis	0
 f5ca	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:420	Audio D3: WatchDog	0
 f5ea	Mst	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:1333	MST Switch Long Plug : 2	0
 f6d1	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1455	_COLORIMETRY_RGB_SCRGB	0
@@ -593,7 +593,7 @@ f8c0	System	Kernel/System/Code/SysDP.c:208	HPD - Low	1
 f8c0	System	Kernel/System/Code/SysDP.c:292	HPD - Low	1
 f8c0	System	Kernel/System/Code/SysDP.c:422	HPD - Low	1
 f97d	System	Kernel/System/Code/SysSource.c:2916	7. Bingo Next Port!!!!!!!	1
-fabd	Scaler	Kernel/System/Code/SysMode.c:721	DRR not Get IVF	0
+fabd	Scaler	Kernel/System/Code/SysMode.c:722	DRR not Get IVF	0
 fafe	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1735	Misc change: Color Depth	0
 fb52	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4099	Deep Color Mode Detected	0
 fb5c	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio_SeptPhy.c:570	False : D3 HDMI Audio DB Retry	0

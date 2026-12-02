@@ -1806,7 +1806,7 @@ def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int
             return rc
         return _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--expect", "pattern", *sec)   # outside the debug link
     img = [] if "--image" in extra else ["--image", _flashed(u)["image"]]
-    fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] in (["fw"], ["image"]) else []
+    fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] in (["fw"], ["image"], ["send"], ["probe"]) else []   # send / probe: g_stAwtoFrz (#418)
     if extra[:1] == ["image"] and "--changed-from" in extra and not {"--part", "--run", "--copy"} & set(extra):
         new = Path(extra[extra.index("--image") + 1]) if "--image" in extra else Path(img[1])
         rc = _video_install_runs(n, u, b, img, fwmap, extra, new)

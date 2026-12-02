@@ -3131,28 +3131,100 @@ static void AwtoOsdHwPoll(void)
 }
 #endif
 
-// #165 step 2: memory work mode for the current timing; one sync line per request (E3), one per resulting select change
-static void AwtoMemForce(BYTE ucOn)
+extern void ScalerTimerClrEventStatus(EnumWaitEventType enumEvent);  // RL6449_Series_TimerFunction.c (scaler-internal header)
+extern BYTE ScalerTimerGetEventStatus(EnumWaitEventType enumEvent);
+
+// #418: M1 + M2 capture freeze bits written back to back; 1 = no frame start (IVS) between the two writes.
+// Interrupts stay on: an ISR delay that lets an IVS in is caught by the flag and retried.
+BYTE AwtoFrzWrite(BYTE ucOn)
+{
+    BYTE ucIvs;
+
+    ScalerTimerClrEventStatus(_EVENT_IVS);
+    ScalerSetBit(AWTO_R_CAP_M1_DDR_CTRL1, ~AWTO_F_CAP_M1_DDR_CTRL1_CAP_FRZ_EN, (ucOn != 0) ? AWTO_F_CAP_M1_DDR_CTRL1_CAP_FRZ_EN : 0);
+    ScalerSetBit(AWTO_R_CAP_M2_DDR_CTRL1, ~AWTO_F_CAP_M2_DDR_CTRL1_CAP_FRZ_EN, (ucOn != 0) ? AWTO_F_CAP_M2_DDR_CTRL1_CAP_FRZ_EN : 0);
+    ucIvs = ScalerTimerGetEventStatus(_EVENT_IVS);
+    return (ucIvs == 0);
+}
+
+__xdata StAwtoFrz g_stAwtoFrz;
+
+// test cmd 0x1A (#418): freeze both chips on the same input frame: writes just after IVS (back porch, ~0.4 ms to IEN_START at 4K60;
+// the front porch after IEN_STOP is only a few lines), retried if an IVS split them
+void AwtoFlashFreeze(void)
+{
+    BYTE ucTry;
+    BYTE ucState = AWTO_FRZ_ST_SPLIT;
+
+    g_stAwtoFrz.ucTry = 0;
+    g_stAwtoFrz.ucHeld = 0;
+    if((GET_MEMORY_SELECT() == _FRAME_SYNC_LINE_BUFFER) || (GET_MEMORY_SELECT() == _FREE_RUN_NO_INPUT))
+    {
+        ucState = AWTO_FRZ_ST_NO_FB;
+        AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_FRZ_NO_FB, GET_MEMORY_SELECT());
+    }
+    else
+    {
+        for(ucTry = 1; ucTry <= AWTO_FRZ_TRIES; ucTry++)
+        {
+            g_stAwtoFrz.ucTry = ucTry;
+            if(ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE)
+            {
+                ucState = AWTO_FRZ_ST_NO_IN;
+                AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_FRZ_NO_IN, ucTry);
+                break;
+            }
+            if(AwtoFrzWrite(1) != 0)
+            {
+                ucState = AWTO_FRZ_ST_OK;
+                AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_FRZ_OK, ucTry);
+                break;
+            }
+            AwtoFrzWrite(0);                            // split: both live again, next frame start
+        }
+        if(ucState == AWTO_FRZ_ST_SPLIT)
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_FRZ_SPLIT, AWTO_FRZ_TRIES);
+        }
+        else if(ucState == AWTO_FRZ_ST_OK)
+        {
+            ScalerTimerWaitForEvent(_EVENT_IVS);        // the freeze takes hold at a frame start: status of both after it
+            g_stAwtoFrz.ucHeld = ((ScalerGetByte(AWTO_R_CAP_M1_STATUS) & AWTO_F_CAP_M1_STATUS_CAP_FRZ_ON) != 0) |
+                                 (((ScalerGetByte(AWTO_R_CAP_M2_STATUS) & AWTO_F_CAP_M2_STATUS_CAP_FRZ_ON) != 0) << 1);
+            AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_FRZ_HELD, g_stAwtoFrz.ucHeld);
+        }
+    }
+    g_stAwtoFrz.ucState = ucState;
+    g_stAwtoFrz.ucSeq++;
+}
+
+// #165 step 2 / #418: memory work mode for the current timing (AWTO_MEM_FORCE_*); one sync line per request (E3), one per resulting select change
+static void AwtoMemForce(BYTE ucMode)
 {
 #if(_FRC_SUPPORT == _OFF)
-    if(ucOn != 0)
+    if(ucMode != 0)
     {
         AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_NO_FRC, 0);
         return;
     }
 #endif
-    if(ucOn == g_ucAwtoMemForce)
+    if(ucMode == 0)                                     // release: both chips unfrozen together before the re-set
     {
-        AwtoSyncPush(AWTO_SYNC_EV_MEM, (ucOn != 0) ? AWTO_MEM_LOG_ALREADY_FORCED : AWTO_MEM_LOG_ALREADY_SDK, 0);
+        AwtoFrzWrite(0);
+        AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_UNFRZ, 0);
+    }
+    if(ucMode == g_ucAwtoMemForce)
+    {
+        AwtoSyncPush(AWTO_SYNC_EV_MEM, (ucMode != 0) ? AWTO_MEM_LOG_ALREADY_FORCED : AWTO_MEM_LOG_ALREADY_SDK, 0);
         return;
     }
-    g_ucAwtoMemForce = ucOn;
+    g_ucAwtoMemForce = ucMode;
     if(SysModeGetModeState() != _MODE_STATUS_ACTIVE)
     {
-        AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_STORED, ucOn);
+        AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_STORED, ucMode);
         return;
     }
-    AwtoSyncPush(AWTO_SYNC_EV_MEM, (ucOn != 0) ? AWTO_MEM_LOG_FORCE : AWTO_MEM_LOG_RELEASE, 0);
+    AwtoSyncPush(AWTO_SYNC_EV_MEM, (ucMode == AWTO_MEM_FORCE_FLASH) ? AWTO_MEM_LOG_FLASH : (ucMode != 0) ? AWTO_MEM_LOG_FORCE : AWTO_MEM_LOG_RELEASE, 0);
     g_ucAwtoMstepN = 0;                                 // log the M-domain steps of this set-up too
     SysMachineRequest(AWTO_SYS_REQ_MODE | _MODE_ACTION_RESET_TO_DISPLAY_SETTING, AWTO_SYS_BY_MEMTEST);
 }
@@ -3482,9 +3554,13 @@ void AwtoDiagTestCmd(void)
             SysMachineRequest(_POWER_STATUS_OFF, AWTO_SYS_BY_TESTCMD);
         }
     }
-    else if((ucCmd == AWTO_TC_MEM_FRAME) || (ucCmd == AWTO_TC_MEM_SDK))   // #165 frame buffer forced / SDK choice
+    else if((ucCmd == AWTO_TC_MEM_FRAME) || (ucCmd == AWTO_TC_MEM_SDK) || (ucCmd == AWTO_TC_MEM_FLASH))   // #165 / #418 memory mode
     {
-        AwtoMemForce(ucCmd == AWTO_TC_MEM_FRAME);
+        AwtoMemForce((ucCmd == AWTO_TC_MEM_FRAME) ? AWTO_MEM_FORCE_FRAME : (ucCmd == AWTO_TC_MEM_FLASH) ? AWTO_MEM_FORCE_FLASH : 0);
+    }
+    else if(ucCmd == AWTO_TC_FLASH_FREEZE)              // #418 both chips frozen on one input frame
+    {
+        AwtoFlashFreeze();
     }
     else if(ucCmd == AWTO_TC_HOST_TIME)                // #157 host time over the debug link (DDC/CI is off while it is on)
     {
