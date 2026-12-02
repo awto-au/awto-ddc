@@ -25,6 +25,10 @@
 #define VFW_B_BANK              13
 #define VFW_IMG_END             0xF0000UL               // image = banks 0-14; bank 15 (settings, manifest, scratch) never in an image run
 #define VFW_SCRATCH             0xF8000UL               // stage 4 scratch sector (bank 15 page 8): the only target of a scratch run
+#define VFW_MANIFEST            0xFD000UL               // device manifest sector (scripts/flash_manifest.py MANIFEST_ADDR): image runs, last listed sector only
+#define VFW_MAN_COMMIT          0xFDF00UL               // its commit page (COMMIT_AT): 'AWOK' programmed last; blank = no valid manifest
+#define VFW_MAN_BANK            0x0F                    // VFW_MANIFEST address bits 23..16 / 15..12 (the copy's guard compares bytes)
+#define VFW_MAN_HI              0xD0
 #define VFW_4K                  4096U
 /* entry ops (AwtoVfw_<X>(op)); arguments / results in g_stAwtoVfw + g_stAwtoVf, page payload in g_aucAwtoVfPage */
 #define VFW_OP_ORIENT           0                       // ladder of copy 0 at DDR line 0 or 1079: sets ucFlip; VF_OK or not
@@ -40,9 +44,11 @@
 #define VFW_PG_N                30                      // cells written per update (the rest of the row padded with spaces)
 #define VFW_GO_RUN              0x01                    // g_stAwtoVf.ucGo: start a check run
 #define VFW_GO_VERIFY           0x80                    // ... with a write cmd: full pre-pass (every record) before the erase; default off (Dan 2026-12-02)
+#define VFW_GO_ARM_SHIFT        1                       // test cmd AWTO_TC_VFARM: ucGo bits 3..1 = the armed run (0 image A, 1 image B, 2 scratch A,
+#define VFW_GO_ARM_MASK         0x0E                    // 3 scratch B, 4 scratch SDK path), bit 7 verify; 0 = image A, no verify
 
 enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL, VF_W_ORIENT,
-       VF_W_GUARD, VF_W_WR_LOST, VF_W_ERASE, VF_W_VERIFY, VF_W_NSEC, VF_W_PROTECT, VF_W_TIME, VF_W_WDT, VF_W_CHIP, VF_W_COPY, VF_W_RANGE };    // ucWhy
+       VF_W_GUARD, VF_W_WR_LOST, VF_W_ERASE, VF_W_VERIFY, VF_W_NSEC, VF_W_PROTECT, VF_W_TIME, VF_W_WDT, VF_W_CHIP, VF_W_COPY, VF_W_RANGE, VF_W_NOFRAME };    // ucWhy
 #define VF_WR_F_ERASED          0x01                    // ucWrFlags (0x02 was the post-erase blank check: dropped, the read-back CRC32 catches a bad erase)
 #define VF_WR_F_VERIFIED        0x04
 #define VF_WR_F_SR_OPEN         0x08                    // SR read back after the run: BP / SRWD clear, WIP clear
@@ -131,7 +137,8 @@ typedef struct                                          // no-init run result (A
     WORD usMs;                                          // EA = 0 write phase, ms (watchdog-counter sum, flash halts included)
     BYTE ucCheck;                                       // VFW_RES_SEED ^ bytes 0..12
 } StAwtoVfRes;
-#define VFW_RES_MAGIC           0x56                    // 'V'
+#define VFW_RES_MAGIC           0x57                    // 'W' = record version 2 (the magic byte is the version)
+#define VFW_RES_MAGIC_V1        0x56                    // 'V' = version 1 (images up to 67f7cd10), same 14 B layout: read and reported too
 #define VFW_RES_SEED            0x5A
 #define VFW_RES_N               13                      // bytes under ucCheck
 

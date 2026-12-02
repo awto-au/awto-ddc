@@ -3240,6 +3240,48 @@ static void AwtoMemForce(BYTE ucMode)
     SysMachineRequest(AWTO_SYS_REQ_MODE | _MODE_ACTION_RESET_TO_DISPLAY_SETTING, AWTO_SYS_BY_MEMTEST);
 }
 
+// #403 armed flash run (fw/test/video_flash.c): SDK memory choice back (unfreezes both chips first), as 0x0D
+void AwtoMemFlashOff(void)
+{
+    AwtoMemForce(0);
+}
+
+// flash-frame mode request (as 0x19), only in ACTIVE (else AwtoMemForce only stores it and a set-up already past the M-domain never sees it):
+// 0 = not ACTIVE (ask again), 1 = set-up requested (wait for g_ucAwtoMemSetN to move), 2 = flash-frame mode already forced
+BYTE AwtoMemFlashReq(void)
+{
+    if(SysModeGetModeState() != _MODE_STATUS_ACTIVE)
+    {
+        return 0;
+    }
+    if(g_ucAwtoMemForce == AWTO_MEM_FORCE_FLASH)
+    {
+        return 2;
+    }
+    AwtoMemForce(AWTO_MEM_FORCE_FLASH);
+    return 1;
+}
+
+// 1 = flash-frame mode runs (ACTIVE, frame buffer); AWTO_VF_ARM_SETTLE_IVS frame starts waited first, so DDR holds the live input
+BYTE AwtoMemFlashReady(void)
+{
+    BYTE ucN;
+
+    if((g_ucAwtoMemForce != AWTO_MEM_FORCE_FLASH) || (SysModeGetModeState() != _MODE_STATUS_ACTIVE) ||
+       (GET_MEMORY_SELECT() == _FRAME_SYNC_LINE_BUFFER) || (GET_MEMORY_SELECT() == _FREE_RUN_NO_INPUT))
+    {
+        return 0;
+    }
+    for(ucN = 0; ucN < AWTO_VF_ARM_SETTLE_IVS; ucN++)
+    {
+        if(ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE)
+        {
+            return 0;                                   // no input frame start: not ready (the arm limit ends it)
+        }
+    }
+    return 1;
+}
+
 static __xdata unsigned int s_usAwtoHoldCancel;  // usT2Isr at the last OSD_DISABLE cancel
 
 // test cmd 0x3A: demo log, AWTO_DEMO_LINES lines AWTO_DEMO_MS apart (Dan 2026-11-13: console scroll / wrap): "line N test 1234567890...",
@@ -3572,6 +3614,12 @@ void AwtoDiagTestCmd(void)
     else if(ucCmd == AWTO_TC_FLASH_FREEZE)              // #418 both chips frozen on one input frame
     {
         AwtoFlashFreeze();
+    }
+    else if(ucCmd == AWTO_TC_VFARM)                     // #403 one-command run: the console shows the run's lines; mode, frame, freeze in video_flash.c
+    {
+        AwtoDiagConsole(1);
+        g_ucAwtoConAuto = 0;
+        AwtoVfArm();
     }
     else if(ucCmd == AWTO_TC_HOST_TIME)                // #157 host time over the debug link (DDC/CI is off while it is on)
     {

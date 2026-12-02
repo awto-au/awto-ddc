@@ -108,7 +108,7 @@ EXTENSIVE = {
     "conkeep": "~6 s CPU (marks in the ring: console close / reopen keeps them, flood, watchdog reset keeps the previous boot)",
     "sysm": "~10 s CPU (power / mode machine chain)",
     "sync": "~11 s CPU (sync-log sim boots)",
-    "vflash": "~15 s CPU (flash-in-video pre-validate, test cmd 0x12: 8 cases against a simulated DDR on MCU_DC port B)",
+    "vflash": "~56 s CPU (flash-in-video: pre-validate, scratch / image writes, dual writer, armed runs 0x1B, device manifest last; simulated DDR on MCU_DC port B)",
     "vfdual": "<1 s (dual writer: zones, bank 14 = copy A only, no call out of a copy, descriptors / CRCs, EDID in one sector)",
     "dramlog": "~40 s CPU (DRAM log image: boot, two 34000-line fills = wrap + stamps above 65 s, watchdog reset keeps the history)",
     "osdfitsim": "~21 s CPU (24 OSD shots x 2 timings, fit guard watched; the static half osdfit is normal)",
@@ -161,6 +161,7 @@ for _k in ("keys", "wdt", "wake", "crash", "monitor", "conwrap", "edgesweep"):  
     SKIP_IF_MISSING[_k + "_full"] = SKIP_IF_MISSING.get(_k, ())
     LIMIT_OF[_k + "_full"] = LIMIT_OF.get(_k, LIMIT_S)
 LIMIT_OF["crash"] = LIMIT_OF["crash_full"] = 60
+LIMIT_OF["vflash"] = 170                  # 3x the cold run (56 s wall, 36 cases incl. the #403 arm + manifest cases, 2026-12-02)
 LIMIT_OF["edgesweep_full"] = 260          # 3x the cold run (86 s wall at load 22, 2026-11-27)
 SKIP_IF_MISSING["monitor_real"] = SKIP_IF_MISSING["monitor"]
 LIMIT_OF["monitor_real"] = 90

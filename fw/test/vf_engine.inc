@@ -110,6 +110,13 @@ const u8 CD tcVfwDesc[VFW_DESC_B] = {VFW_MAGIC0, VFW_MAGIC1, VFW_MAGIC2, VFW_MAG
 #define VF_PP_LIMIT_MS          4                       // tPP max 3 ms (MX25L8006E) x 1.25: WIP poll after a page program; expiry = page failed
 #define VF_PROG_EN              _BIT5                   // FF6F prog_en (regdb PROGRAM_INSTRUCTION)
 #define VF_PROG_WIN             0xE000                  // the page engine's data: XDATA 0xE000.. (SDK _XDATA_MAP_ACCESS; #415)
+#define VF_PPC_CRUMB            (AWTO_BLK_ADDR + 0)     // #415 scratch page path breadcrumbs (bl-knob no-init bytes, survive a WDT reset): step
+#define VF_PPC_PAGE             (AWTO_BLK_ADDR + 1)     // pages done before this one (low byte)
+#define VF_PPC_FF6F             (AWTO_BLK_ADDR + 2)     // FF6F right after the start
+#define VF_PPC_OK               (AWTO_BLK_ADDR + 3)     // 1 = WIP clear in time
+#define VF_PPC_BAD              (AWTO_BLK_ADDR + 4)     // read-back bytes that differ (256 = 0)
+enum { VF_PPC_SWAP_IN = 0xC1, VF_PPC_WREN, VF_PPC_START, VF_PPC_SWAP_OUT, VF_PPC_WIP, VF_PPC_VERIFY, VF_PPC_DONE };
+#define VF_PAGE_ADDR_MASK       0xF0                    // FF65: sector address bits 15:12
 #define VF_INST_GO              0x01                    // FF60 bit0: start; the MCU halts until the SPI command ends
 #define VF_CKCON_MOVX           (_BIT2 | _BIT1 | _BIT0)
 #define VF_FF60(x)              { CKCON = (CKCON & ~VF_CKCON_MOVX) | _CKCON_MCU_SLOW_CYCLE; MCU_FF60_COMMON_INST_EN = (x); \
@@ -412,6 +419,10 @@ static u8 VfOk(u32 ulA, u16 usLen)                      // address guard (compil
     {
         return (u8)((ulA >= VFW_SCRATCH) && ((ulA + usLen) <= (VFW_SCRATCH + VFW_4K)));
     }
+    if(((u8)(ulA >> VF_BANK_SHIFT) == VFW_MAN_BANK) && (((u8)(ulA >> VF_PAGE_SHIFT) & VF_PAGE_ADDR_MASK) == VFW_MAN_HI))
+    {
+        return (u8)(g_stAwtoVfw.usSec + 1 == g_stAwtoVfw.usNsec);     // device manifest (callers stay inside one sector): last listed sector only
+    }
     return (u8)(((ulA + usLen) <= VFW_IMG_END) && (((ulA + usLen) <= VF_OWN_LO) || (ulA >= VF_OWN_HI)));
 }
 
@@ -541,9 +552,11 @@ static void VfuSwap(void)                               // page buffer <-> the p
 static u8 VfuProgram(void)                              // g_aucAwtoVfPage to the page at FF64-66, then read back; 1 = programmed and equal
 {
     u8 i;
+    u8 n;
     u8 ok = 1;
+    u8 pp = (u8)((g_stAwtoVfw.ucRun == VFW_RUN_SCRATCH) && ((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0));
 
-    if((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) != 0)     // fallback: FF7B port, one byte program per write (the SDK path)
+    if(pp == 0)                                         // image runs, fallback: FF7B port, one byte program per write (the SDK path)
     {
         VfuPort();
         i = 0;
@@ -553,29 +566,45 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
         }
         while(++i != 0);
     }
-    else
+    else                                                // page engine: scratch runs only until #415 is closed (coordinator rule)
     {
-        VfuSwap();                                      // page engine: data from XDATA 0xE000.. (FF70 is ignored with isp_en = 0, #415)
+        AWTO_XB(VF_PPC_PAGE) = (u8)g_stAwtoVf.usWrPages;
+        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_SWAP_IN;
+        VfuSwap();                                      // data from XDATA 0xE000.. (FF70 is ignored with isp_en = 0, #415)
+        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_WREN;
         VfuSet(VF_INST_WREN, VF_OP_WREN);
         VfuGo(VF_INST_WREN);
         MCU_FF71_PROGRAM_LENGTH = (u8)(VF_PAGE_B - 1);
+        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_START;
         CKCON = (CKCON & ~VF_CKCON_MOVX) | _CKCON_MOVX_9_CYCLE; // 9-cycle MOVX start (SDK MCU_SET_BIT_WITH_CKCON); a plain MOVX start hangs (#415)
         MCU_FF6F_PROGRAM_INSTRUCTION |= VF_PROG_EN;     // the MCU halts until the page program ends (prog_en clear, WIP clear: #415)
         CKCON = (CKCON & ~VF_CKCON_MOVX) | _CKCON_MOVX_DEFAULT_CYCLE;
+        AWTO_XB(VF_PPC_FF6F) = MCU_FF6F_PROGRAM_INSTRUCTION;
+        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_SWAP_OUT;
         VfuSwap();                                      // the live XDATA under the window back
+        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_WIP;
         ok = VfuWip(VF_PP_LIMIT_MS);                    // a page still running fails the read-back below
+        AWTO_XB(VF_PPC_OK) = ok;
+        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_VERIFY;
     }
     VfuPort();
     i = 0;
+    n = 0;
     do
     {
         if(AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT) != g_aucAwtoVfPage[i])
         {
             ok = 0;
+            n++;
         }
     }
     while(++i != 0);
     VfFlashOff();
+    if(pp != 0)
+    {
+        AWTO_XB(VF_PPC_BAD) = n;
+        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_DONE;
+    }
     return ok;
 }
 

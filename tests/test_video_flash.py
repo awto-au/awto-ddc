@@ -553,3 +553,98 @@ def test_install_runs_dual_writer():
     assert K.install_runs([0x25, 0xD3]) == [("a", [0x25, 0xD3])]
     assert K.install_runs([0x25, 0xE2]) == [("b", [0x25, 0xE2])]
     assert K.install_runs([0x00, 0xD3, 0xE2, 0xE3]) == [("a", [0x00, 0xD3]), ("b", [0xE2, 0xE3])]
+
+
+def test_plan_manifest_is_the_last_sector():
+    """#403: the device manifest of the image (flash_manifest.build = rtd_flash_image's bytes) is the frame's last sector, pages ascending
+    (commit page 0xF00 last); the header's image id stays the image's."""
+    import flash_manifest as FM
+    img = make_image(sectors=20)
+    p = E.plan(img, [1, 17, 3], None, 1, manifest=True)
+    assert [e[0] for e in p.header.sectors][-1] == E.MAN_SECTOR
+    man = FM.build(img)
+    _s, mask, crc = p.header.sectors[-1]
+    assert crc == F.crc32(man) and mask == E.page_mask(man) and mask >> 15 & 1
+    assert p.header.image_id == FM.image_id(img)
+    assert p.header.page_tags()[-1] == E.MAN_SECTOR * F.PAGES_PER_SECTOR + 15
+    assert p.records[-1][F.OFF_PAY:F.OFF_CRC] == man[FM.COMMIT_AT:]
+
+
+class _Slave:
+    """0x35 debug slave over a byte dict: byte writes (0x01 hi, 0x03 value, 0x3B lo), block reads (0x3C + read); the test cmd byte ends the
+    run at once (seq + 1, state ok). Counts messages."""
+
+    def __init__(self, vf: int, testcmd: int):
+        self.mem, self.vf, self.tc, self.msgs = {vf + 1: 5, vf + 2: 2}, vf, testcmd, 0
+        self.hi = self.val = self.cmd = None
+
+    def write(self, dev8, sub, data):
+        self.msgs += 1
+        if sub == 0x01:
+            self.hi = data[0]
+        elif sub == 0x03:
+            self.val = data[0]
+        elif sub == 0x3B:
+            a = self.hi << 8 | data[0]
+            self.mem[a] = self.val
+            if a == self.tc:
+                self.mem[self.vf + 1] += 1
+        elif sub == 0x3C:
+            self.cmd = bytes(data)
+        return True
+
+    def read(self, dev8, sub, n):
+        self.msgs += 1
+        lo, hi, ln, seq = self.cmd
+        d = bytes(self.mem.get((hi << 8 | lo) + i, 0) for i in range(ln))
+        return d + bytes([(seq + lo + hi + sum(d)) & 0xFF])
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("verify,arm", [(False, 3), (True, 6)])
+def test_armed_run_host_messages(tmp_path, monkeypatch, verify, arm):
+    """#403 one-command run: seq read before the window (2 messages), arm = test cmd 0x1B (3; + 3 for ucGo when not 0), one 4-byte poll (2)
+    and the whole result (4). No mode / freeze / console / restore traffic from the host."""
+    import types
+
+    import ddr_capture_check as C
+    import ddr_frame_test as T
+    import ddr_freeze_test as FT
+    import video_flash_check as K
+    vf = 0xE000
+    mp = tmp_path / "x.map"
+    mp.write_text(f"D:   0000{vf:04X}  _g_stAwtoVf\nC:   00062B00  _AwtoVfArm                         video_flash\n")
+    slave = _Slave(vf, FT.TESTCMD)
+
+    dbg_cls = T.Dbg
+
+    def dbg(unit, bus):
+        d = dbg_cls.__new__(dbg_cls)
+        d.bus, d.io, d.n_tx = bus, slave, 0
+        return d
+    monkeypatch.setattr(dbg_cls, "_raw", lambda self, s: None)
+    monkeypatch.setattr(T, "Dbg", dbg)
+    monkeypatch.setattr(C, "pattern_start", lambda F_, c: types.SimpleNamespace(wait=lambda timeout=None: 0))
+    monkeypatch.setattr(FT, "pattern_cmd", lambda s: None)
+    monkeypatch.setattr(K, "host_lines", lambda: ["x raw y"])
+    monkeypatch.setattr(K.E, "write_frame", lambda f, out: None)
+    monkeypatch.setattr(K.E, "memory_levels", lambda p, seed: np.zeros(8, np.uint8))
+    monkeypatch.setattr(K.E, "frame_from_levels", lambda lv, rotate180=True: lv)
+    a = types.SimpleNamespace(map=str(mp), unit=3, bus=1, connector="DP-3", verify=verify)
+    assert K.arm_ok(a.map)
+    res = K._run_write(a, None, K.COPY_TC["a"], 5.0, 0.0)
+    assert res["done"] and res["msgs"] == {"before window": 2, "arm": 2 + arm, "end": 2 + arm + 6}
+
+
+def test_install_sends_the_edid_sector_and_reads_the_raw_record():
+    """#403 (67f7cd10 on unit 3): the EDID sector also holds bank 6's common copy, so an install must send it; the raw run record decodes."""
+    import video_flash_check as K
+    img = bytearray(b"\xff" * (16 * F.SECTOR))
+    img[0x2000:0x2800] = b"\x11" * 0x800
+    secs, skipped = K.image_sectors(bytes(img))
+    assert 2 in secs and not skipped
+    assert K.parse_res(bytes.fromhex("5600000d000200ac09ea0055223b")) == {"ver": 1, "copy": 0, "why": 0, "wr_flags": 13, "wr_sr": 0, "seq": 2,
+                                                                          "wr_done": 172, "wr_pages": 2538, "halt": 0, "wr_ms": 21794}
+    assert K.parse_res(bytes.fromhex("5600000d000200ac09ea0055223c")) is None

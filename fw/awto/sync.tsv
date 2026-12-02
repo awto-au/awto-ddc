@@ -51,7 +51,7 @@ BA	04	n	flash frame check:% record(s) lost in every copy	error
 BA	05	n	flash frame check:% sector(s) match the header CRC32	flash
 BA	06	n	flash frame check:% sector(s) differ from the header CRC32	error
 BA	07	ms	flash frame check took %	flash
-BA	08	n	flash frame check refused (1 not frozen, 2 header, 6 no ladder, 11 not one sector, 14 watchdog, 16 writer copy stale, 17 ladder not on 16k+8: wrong range / dither):%	error
+BA	08	n	flash frame check refused (1 not frozen, 2 header, 6 no ladder, 11 not one sector, 14 watchdog, 16 writer copy stale, 17 ladder not on 16k+8: wrong range / dither, 18 no flash frame after the arm):%	error
 BA	09	n	flash frame check:% MCU_DC read(s) repeated after a timeout	warning
 BA	0A	n	flash frame write REFUSED by the address guard: sector index %	error
 BA	0B	n	flash frame write:scratch sector erased (held % non-blank bytes)	flash
@@ -76,6 +76,11 @@ BA	1D	n	flash frame write before this reset:copy % (0 A, 1 B) ok	flash
 BA	1E	n	flash frame write before this reset:% sector(s) written + verified	flash
 BA	1F	n	flash frame write before this reset FAILED (copy << 8 | why):%	error
 BA	20	n	flash frame write:% sector(s) erased	flash
+BA	21	n	flash frame armed:run % (0 image A, 1 image B, 2 scratch A, 3 scratch B, 4 scratch SDK; +128 verify)	flash
+BA	22	ms	flash frame armed:flash-frame mode up after %	flash
+BA	23	ms	flash frame armed:frame seen in DDR and frozen after %	flash
+BA	24	-	flash frame armed:capture back to the SDK memory mode	flash
+BA	25	n	flash frame write before this reset:run record unreadable (magic %, check byte wrong), cleared	warning
 D0	01	-	boot:cold power-up (no valid canary in RAM)	boot
 D0	02	pc	boot:watchdog bite, %	error
 D0	03	-	boot:warm reset, no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning

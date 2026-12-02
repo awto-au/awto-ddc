@@ -54,7 +54,7 @@ typedef uint32_t u32;
 #define VF_CRC_BYTES            4
 #define VF_PAGE_BLANK_FILL      VF_BLANK
 
-enum { VF_S_IDLE, VF_S_ORIENT, VF_S_HDR, VF_S_ENTRY, VF_S_PAGE, VF_S_DONE, VF_S_ERASE, VF_S_PROG, VF_S_VERIFY, VF_S_ENGINE };
+enum { VF_S_IDLE, VF_S_ORIENT, VF_S_HDR, VF_S_ENTRY, VF_S_PAGE, VF_S_DONE, VF_S_ERASE, VF_S_PROG, VF_S_VERIFY, VF_S_ENGINE, VF_S_ARM };
 enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_HEADER            1                       // sync lines: arg
 #define VF_EV_PAGES_OK          2
@@ -86,6 +86,11 @@ enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_RES_SECS          0x1E
 #define VF_EV_RES_FAIL          0x1F
 #define VF_EV_ERASED_N          0x20                    // image run: sectors erased (BA 0B = the scratch sector's old bytes)
+#define VF_EV_ARM               0x21                    // armed run (test cmd AWTO_TC_VFARM): run code, mode up, frame frozen, SDK mode back
+#define VF_EV_ARM_MODE          0x22
+#define VF_EV_ARM_FRAME         0x23
+#define VF_EV_ARM_BACK          0x24
+#define VF_EV_RES_BAD           0x25                    // a run record (known version) whose check byte fails: cleared, logged
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
 /* Flash mode run limit: datasheet worst case of one scratch-sector run on the SDK path (MX25L8006E Table: tW 40 ms, tSE 200 ms, tBP 50 us):
@@ -108,6 +113,11 @@ enum { VF_MODE_CHECK, VF_MODE_SDK, VF_MODE_IMAGE, VF_MODE_ENGINE };       // s_u
 /* AwtoVfWriteStart(test cmd - AWTO_TC_VFWRITE + 1): 1 SDK path, 2 image A, 3 scratch A, 4 image B, 5 scratch B */
 #define VF_WS_SDK               1
 #define VF_WS_LAST              5
+/* armed run: test cmd -> frame in DDR within the mode switch (SELECT_LIMIT_S 2.5 s, scripts/mem_mode.py) + 1.25 x the host's draw -> DDR
+ * budget (LAND_S 0.25 s, video_flash_check.py); expiry = why VF_W_NOFRAME, SDK memory mode back, nothing written */
+#define VF_ARM_LIMIT_MS         2800
+#define VF_ARM_CODES            5                       // ucGo arm codes (video_flash.h VFW_GO_ARM_*)
+static const u8 CD tcVfArmMode[VF_ARM_CODES] = {2, 4, 3, 5, VF_WS_SDK};      // arm code -> AwtoVfWriteStart mode
 
 __xdata StAwtoVf g_stAwtoVf;
 __xdata StAwtoVfw g_stAwtoVfw;
@@ -139,6 +149,11 @@ static u8 XD s_ucVfLed;                                 // 0 none, else the resu
 static u16 XD s_usVfLedT0;
 static u8 XD s_ucVfBooted;                              // first poll: copy check + the result of a run that ended in a reset
 static u8 XD s_ucVfVerify;                              // write run with the full pre-pass (VFW_GO_VERIFY); default: header + guard only
+static u8 XD s_ucVfArmGo;                               // armed run: ucGo as the host wrote it (arm code, verify)
+static u8 XD s_ucVfArmed;                               // 1 = this run was armed: its end puts the SDK memory mode back (unless it reset)
+static u8 XD s_ucVfArmStep;                             // 0 = flash-frame request to make (ACTIVE), 1 = waiting for its set-up, 2 = for the frame's ladder
+static u8 XD s_ucVfArmNew;                              // AwtoMemFlashReq: 1 = set-up requested (wait for g_ucAwtoMemSetN to move), 2 = forced already
+static u8 XD s_ucVfArmN0;
 __xdata BYTE g_ucAwtoFlashMode;                         // RL6449_Project.h: flash mode
 static u8 XD s_aucVfPort[VF_PORTS];                     // port status (cable / clock / link / DDC / AUX) at flash mode entry: changes are logged, not acted on
 __xdata BYTE g_ucAwtoFlashIgn;
@@ -276,7 +291,7 @@ static void VfPreReport(void)                           // pre-validate outcome 
         }
     }
     if((g_stAwtoVf.ucWhy == VF_W_HEADER) || (g_stAwtoVf.ucWhy == VF_W_NOT_FROZEN) || (g_stAwtoVf.ucWhy == VF_W_ORIENT) || (g_stAwtoVf.ucWhy == VF_W_NSEC) ||
-       (g_stAwtoVf.ucWhy == VF_W_WDT) || (g_stAwtoVf.ucWhy == VF_W_COPY) || (g_stAwtoVf.ucWhy == VF_W_RANGE))
+       (g_stAwtoVf.ucWhy == VF_W_WDT) || (g_stAwtoVf.ucWhy == VF_W_COPY) || (g_stAwtoVf.ucWhy == VF_W_RANGE) || (g_stAwtoVf.ucWhy == VF_W_NOFRAME))
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_REFUSED, g_stAwtoVf.ucWhy);
     }
@@ -376,6 +391,12 @@ static void VfFinish(void)                              // VF_S_DONE and every f
         s_usVfLedT0 = (u16)AwtoMs();
         VfuLed(1);                                      // ok: solid on; error: slow blink from on (AwtoVfPoll)
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, s_ucVfLed, 0);
+    }
+    if(s_ucVfArmed != 0)                                // after flash mode is off: the mode request must not be dropped
+    {
+        s_ucVfArmed = 0;
+        AwtoMemFlashOff();
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ARM_BACK, 0);
     }
     s_ucVfState = VF_S_IDLE;
     s_ucVfWr = VF_MODE_CHECK;
@@ -519,6 +540,10 @@ static u8 VfGuard(u32 ulA, u16 usLen)                   // 1 = [ulA, ulA + usLen
 
     if(s_ucVfWr == VF_MODE_IMAGE)
     {
+        if(ulA == VFW_MANIFEST)
+        {
+            return (u8)((usLen == VFW_4K) && (s_usVfSec + 1 == s_usVfNsec));    // device manifest: last listed sector only (written after the image)
+        }
         ulOwn = (u32)((s_ucVfCopy == VFW_COPY_A) ? VFW_A_BANK : VFW_B_BANK) << VF_BANK_SHIFT;
         return (u8)(((ulA + usLen) <= VFW_IMG_END) && (((ulA + usLen) <= ulOwn) || (ulA >= ulOwn + 0x10000UL)));
     }
@@ -789,6 +814,33 @@ static void VfClockAdd(u16 usMs)                        // the EA = 0 write phas
 }
 
 #pragma place group(vf_main)
+static u8 VfManOff(void)                                // image run, right before the copy's first erase: the device manifest goes invalid
+{                                                       // (as the I2C flasher: a run that stops leaves no valid manifest); 1 = done
+    u32 XD ulT;
+    u8 XD v;
+
+    VfFlashAt(VFW_MAN_COMMIT);
+    v = AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT);
+    VfFlashOff();
+    if(v == VF_BLANK)
+    {
+        return 1;                                       // no commit word: invalid already
+    }
+    AWTO_WDT_FEED(AWTO_WDT_S_POLL);
+    (void)UserCommonFlashErasePage((BYTE)(VFW_MANIFEST >> VF_BANK_SHIFT), (BYTE)((VFW_MANIFEST >> VF_4K_SHIFT) & (VF_PAGES_PER_4K - 1)));
+    ulT = AwtoMs();
+    while((VfReadSr() & VF_SR_WIP) != 0)
+    {
+        AWTO_WDT_FEED(AWTO_WDT_S_POLL);
+        if((AwtoMs() - ulT) >= VF_WIP_LIMIT_MS)
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+#pragma place group(vf_main)
 static void VfStepEngine(void)                          // the whole write phase in the copy (EA = 0); an image run that erased returns only by a reset
 {
     u8 XD w;
@@ -808,6 +860,11 @@ static void VfStepEngine(void)                          // the whole write phase
         return;
     }
     g_stAwtoVfw.ucRun = (s_ucVfWr == VF_MODE_IMAGE) ? VFW_RUN_IMAGE : VFW_RUN_SCRATCH;
+    if((g_stAwtoVfw.ucRun == VFW_RUN_IMAGE) && (VfManOff() == 0))
+    {
+        VfFail(VF_W_ERASE);                             // manifest erase still busy after VF_WIP_LIMIT_MS: no image sector touched
+        return;
+    }
     g_stAwtoVfw.ucHdrRec = s_ucVfHdrRec;
     g_stAwtoVfw.usNsec = s_usVfNsec;
     AwtoConVfRow();                                     // progress row for the copy (console bank: every bank is intact here)
@@ -850,6 +907,87 @@ void AwtoVfWriteStart(BYTE ucMode)                      // test cmds 0x13..0x17 
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_WDT, 0);
         VfFail(VF_W_WDT);                               // the WDT would count a 200 ms erase halt against its 200.1 ms warning (docs/watchdog.md wd8)
     }
+}
+
+#pragma place group(vf_main)
+void AwtoVfArm(void)                                    // test cmd AWTO_TC_VFARM: the whole run from one host message; ucGo = arm code + verify
+{
+    u8 XD c = (u8)((g_stAwtoVf.ucGo & VFW_GO_ARM_MASK) >> VFW_GO_ARM_SHIFT);
+
+    if(s_ucVfState != VF_S_IDLE)
+    {
+        return;                                         // one run at a time
+    }
+    s_ucVfArmGo = g_stAwtoVf.ucGo;
+    g_stAwtoVf.ucGo = 0;
+    AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ARM, s_ucVfArmGo >> VFW_GO_ARM_SHIFT);
+    g_stAwtoVf.ucState = VF_ST_RUN;
+    g_stAwtoVf.ucWhy = VF_W_OK;
+    s_ucVfWr = VF_MODE_CHECK;
+    s_ucVfWrPhase = 0;
+    s_ucVfArmed = 1;
+    s_ulVfT0 = AwtoMs();
+    if(c >= VF_ARM_CODES)
+    {
+        VfFail(VF_W_NSEC);                              // unknown run code: nothing armed
+        return;
+    }
+    VfCopies();
+    s_ucVfCopy = ((c == 1) || (c == 3)) ? VFW_COPY_B : VFW_COPY_A;
+    if((c == 4) && (g_stAwtoVf.ucAOk == 0))
+    {
+        s_ucVfCopy = VFW_COPY_B;                        // SDK path: reads only, whichever copy checks out (as AwtoVfStart)
+    }
+    if(((s_ucVfCopy == VFW_COPY_A) ? g_stAwtoVf.ucAOk : g_stAwtoVf.ucBOk) == 0)
+    {
+        VfFail(VF_W_COPY);                              // before the mode switch: nothing changed on screen
+        return;
+    }
+    s_ucVfArmStep = 0;
+    s_ucVfState = VF_S_ARM;
+}
+
+#pragma place group(vf_main)
+static void VfStepArm(void)                             // flash-frame set-up done -> the frame's ladder at DDR line 0 -> freeze -> the write run
+{
+    if((AwtoMs() - s_ulVfT0) >= VF_ARM_LIMIT_MS)
+    {
+        VfFail(VF_W_NOFRAME);
+        return;
+    }
+    if(s_ucVfArmStep == 0)
+    {
+        s_ucVfArmN0 = g_ucAwtoMemSetN;
+        s_ucVfArmNew = AwtoMemFlashReq();
+        if(s_ucVfArmNew == 0)
+        {
+            return;                                     // a set-up is running (e.g. the previous run's restore): ask when ACTIVE
+        }
+        s_ucVfArmStep = 1;
+    }
+    if(s_ucVfArmStep == 1)
+    {
+        if(((s_ucVfArmNew == 1) && (g_ucAwtoMemSetN == s_ucVfArmN0)) || (AwtoMemFlashReady() == 0))
+        {
+            return;                                     // the set-up this arm asked for has not run yet
+        }
+        s_ucVfArmStep = 2;
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ARM_MODE, (WORD)(AwtoMs() - s_ulVfT0));
+    }
+    if((VfCall(VFW_OP_ORIENT) != VF_W_OK) || (g_stAwtoVfw.ucFlip != 0))
+    {
+        return;                                         // desktop still captured (rotation off: the frame's ladder is at line 0)
+    }
+    AwtoFlashFreeze();
+    if(g_stAwtoFrz.ucState != AWTO_FRZ_ST_OK)
+    {
+        VfFail(VF_W_NOT_FROZEN);
+        return;
+    }
+    AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ARM_FRAME, (WORD)(AwtoMs() - s_ulVfT0));
+    s_ucVfState = VF_S_IDLE;
+    g_stAwtoVf.ucGo = s_ucVfArmGo & VFW_GO_VERIFY;
+    AwtoVfWriteStart(tcVfArmMode[(s_ucVfArmGo & VFW_GO_ARM_MASK) >> VFW_GO_ARM_SHIFT]);
 }
 
 #pragma place group(vf_main)
@@ -916,6 +1054,11 @@ static void VfPass(void)                                // VF_RECORDS_PER_PASS s
         {
             VfStepEngine();
         }
+        else if(s_ucVfState == VF_S_ARM)
+        {
+            VfStepArm();
+            break;                                      // one ladder probe per main pass
+        }
         else
         {
             VfFinish();
@@ -936,11 +1079,17 @@ static void VfBoot(void)                                // first poll: which cop
     {
         c ^= p[i];
     }
-    if((g_stAwtoVfRes.ucMagic != VFW_RES_MAGIC) || (g_stAwtoVfRes.ucCheck != c))
+    i = g_stAwtoVfRes.ucMagic;
+    if((i != VFW_RES_MAGIC) && (i != VFW_RES_MAGIC_V1))
     {
         return;                                         // cold RAM or no run before this reset
     }
-    g_stAwtoVfRes.ucMagic = 0;                          // reported once
+    g_stAwtoVfRes.ucMagic = 0;                          // reported or cleared once: never left for a later boot (#403 handoff)
+    if(g_stAwtoVfRes.ucCheck != c)
+    {
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_BAD, i);
+        return;
+    }
     g_stAwtoVf.ucWhy = g_stAwtoVfRes.ucWhy;
     g_stAwtoVf.ucState = ((g_stAwtoVfRes.ucWhy == VF_W_OK) && (g_stAwtoVfRes.ucHalt == 0)) ? VF_ST_OK : VF_ST_FAIL;
     g_stAwtoVf.ucWrFlags = g_stAwtoVfRes.ucFlags;

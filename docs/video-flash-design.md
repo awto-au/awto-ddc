@@ -544,7 +544,7 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 - Descriptor: 'AWVW', copy, bank, length, tag (CRC32 of video_flash.h), CRC32 over the bank's common copy + descriptor + copy. `fw_build` patches it (`scripts/vf_writer.py`) and writes both CRCs into main's `tcAwtoVfCrc`. Main calls a copy only if its flash bytes give this build's CRC (`VfCopyCheck`, at the first poll and before every run: `ucAOk` / `ucBOk`, line `flash frame writer copies:N`). Stale = any byte of the copy or its bank's common differs = refused (why 16).
 - Run end (image runs that erased): the copy writes a 12 B no-init result (`AWTO_VFRES_ADDR`, below the sync ring) and soft-resets (FFEE sof_rst; WDT as backstop). The next boot (`VfBoot`) reports it in `g_stAwtoVf` with seq + 1 and lines `write before this reset ...`. A failure after an erase still halts (LED slow blink, ISP rescue): a mixed image is never booted on purpose.
 - Test cmds: 0x14 A over a sector list, 0x15 A scratch, 0x16 B over a sector list, 0x18 B scratch (0x17 = OSD event 7, used by `key_sim_test` / `card_shot`).
-- Host (`video_flash_check.install_runs`, `dev.py video-flash image --changed-from`): bank 14 untouched -> A writes everything; bank 13 untouched -> B writes everything; both touched -> run 1 = A over all but bank 14 (bank 13 main code must not stay mixed under B), self-reset into NEW, run 2 = B over bank 14. Then the ISP manifest step as before. `flash --banks 14` stays as a fallback.
+- Host (`video_flash_check.install_runs`, `dev.py video-flash image --changed-from`): bank 14 untouched -> A writes everything; bank 13 untouched -> B writes everything; both touched -> run 1 = A over all but bank 14 (bank 13 main code must not stay mixed under B), self-reset into NEW, run 2 = B over bank 14. The device manifest: section 16 (legacy images: the ISP manifest step). `flash --banks 14` stays as a fallback.
 - Bank 14 differs between two images exactly when copy A is stale for the new main (its bytes or the common area changed): such installs take two runs. Today the common area changes with most builds.
 - Sizes at c9684580 (dev layout): A 5 624 B, B 5 624 B of 6 144; bank 6 53 250 / 55 296 B slots; bank 13 37 279; bank 14 5 624. XDATA +72 B (`g_stAwtoVfw`, copies' locals 21 B each), IRAM unchanged (the copies' DATA locals are overlaid: `sdcc_overlay` now reads `.inc` sources).
 - Sim (`scripts/video_flash_sim.py`): d-a-full / d-b-full (A 186 sectors / 2 675 pages, B 178 / 2 552 incl. bank 14, from a corrupted flash; gate `vflash_full`, extensive), d-a-own / d-b-own, d-a-stale, d-cut1 (cut after the erase of B's zone sector while A writes bank 13), d-cut2 (cut while B writes bank 14). Gate `vfdual` = `vf_writer.py check`.
@@ -553,3 +553,49 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 - Fetch: address bytes only when changed, the next burst of a record read ahead while the current one decodes. Engine CPU per page in fw_sim (MCU_DC 38.7 us modelled): 4.32 ms (tree) -> 3.61 (ladder LUT) -> 3.59 (address bytes) -> 3.38 (read ahead) -> 2.72 (format 2) -> 2.48 ms (+ #416 items, pokes every 50 ms).
 - Copy size 6 040 of 6 144 B (104 B free).
 - Migration: one I2C full flash per unit (new layout); afterwards installs go over video.
+
+## 16. Install overhead: device manifest in the frame, one-command arm (Dan 2026-12-02, #403; offline, not on hardware)
+Before (hardware, 14-19 changed sectors): 35-38 s per install = firmware write ~2 s + ISP manifest step 12-15 s (`rtd_flash_image --manifest-only`: final CRC 4.7 s, manifest 2.8 s, ISP enter / exit) + ~9 s host set-up before the frame.
+
+### Device manifest as the frame's last sector
+- Host: `video_flash_encode.plan(..., manifest=True)` appends sector 0xFD = `flash_manifest.build(NEW)` (the bytes `rtd_flash_image` writes) after the `boot_last` order. Pages 0-3 (header + CRC32 table) and 15 (commit `AWOK`) are non-blank; pages go ascending, so the commit page is the last page of the run.
+- Which run carries it: the last run of the install (`install_runs`, `--part k/n` with k = n), and only when the image that executes that run has `AwtoVfArm` in its map (same build generation). Else the legacy ISP step runs (`dev.py` reads `manifest` in `tmp/logs/video_flash_image.json`).
+- Guards: main's `VfGuard` and the copy's `VfOk` accept 0xFD000 only as the last listed sector (pre-pass refuses it elsewhere before any erase: sim m-guard). Copy guard compares address bytes (callers stay inside one sector); +51 B per copy (6 091 of 6 144 B).
+- Invalidation (as the I2C flasher): main erases 0xFD000 right before the copy's write phase of every image run, if its commit page is not blank (SDK erase, EA = 1, WIP poll 250 ms = why 9). Then the copy writes the image sectors, then the manifest sector (erase, 5 pages, read-back CRC32 vs the header).
+- Failure before the manifest: the manifest stays erased = invalid (not the old one): the next `dev.py flash` takes the no-manifest path (hardware CRC diff of every sector). Same as an aborted I2C flash. A failure after an erase halts for ISP as before.
+- Proof of the image: the per-sector read-back CRC32 of every written sector (replaces the ISP final CRC). Unwritten sectors are trusted to equal the flash record's running image; the next I2C flash's truth check (CRC8 per skipped run) still covers drift.
+- Host after the run: shared flash record + archive + `tmp/fw/<serial>-flash-state.json` (all sectors = NEW, source write), no ISP session.
+
+### One-command arm: test cmd 0x1B `AWTO_TC_VFARM`
+- `g_stAwtoVf.ucGo` = run code << 1 (0 image A, 1 image B, 2 scratch A, 3 scratch B, 4 scratch SDK path) | 0x80 verify; 0 = image A without verify, so the usual install writes only the test cmd.
+- Firmware: console open (as 0x26), arm line, copy check, flash-frame request (as 0x19, only in ACTIVE: `AwtoMemFlashReq`), wait for that M-domain set-up (`g_ucAwtoMemSetN` moves) + ACTIVE + frame buffer + 2 frame starts (DDR = live input), then per main pass the ladder of copy 0 at DDR line 0 (rotation off), then the 0x1A freeze, then the write run (`AwtoVfWriteStart`). Its end puts the SDK memory mode back itself (as 0x0D); an image run ends in its reset.
+- Limit `VF_ARM_LIMIT_MS` 2 800 ms (mode switch 2.5 s + 1.25 x the 0.25 s draw -> DDR budget): expiry = why 18, mode restored, nothing written.
+- Host order: window first (no bus traffic until the draw is logged), then the arm; no `LAND_S` wait, no mode / freeze / console / restore messages.
+- Sync lines BA 21-24: armed (run code), flash-frame mode up after N ms, frame seen + frozen after N ms, SDK mode back.
+
+### Host I2C messages on 0x35 (one install run; dev.py's link on / off not counted, unchanged)
+| step | before (legacy) | after |
+|---|---|---|
+| before the window | console note ~208 (byte writes of a ~60-char note) + 0x19 and P5_AC polls ~30 | seq read 2 |
+| window -> run start | 0x1A + freeze polls ~19, seq 4, test cmd 3 (+3 verify) | arm 3 (+3 when ucGo != 0) |
+| per result poll | 4 | 2 (4 B), whole result 4 once |
+| end without reset | 0x0D 6, log reads 6, console note ~200 | 0 |
+- Legacy counts from the code (~25-35 ms per message on NVIDIA: ~6.6-9.2 s, the ~9 s measured); new counts from `tests/test_video_flash.py::test_armed_run_host_messages` (counting fake slave).
+
+### Sim (`video_flash_sim`, gate `vflash`, 165 checks, 56 s)
+- a-noframe (no frame: why 18 at 2 803 ms, mode back, nothing erased), a-scratch (ucGo 0x04: mode up 566 ms sim, frame + freeze 85 ms later, scratch written, mode back), a-image (3 host messages, 5 sectors + manifest, reset, manifest valid).
+- m-last (old valid manifest: erases 0xFD, image in header order, 0xFD; manifest pages after every image page, commit page last; bytes == `flash_manifest.build`), m-cut (cut after the erase of 0xD3: manifest invalid after the reboot, not the old one; rerun completes), m-guard (manifest listed first: refused, why 7, no erase, old manifest valid).
+- The sim's IVS flag model (`Ivs`, on for the a-* cases only) sets bit 0 of P0_03 / P40_03 at the next 60 Hz frame start after its clear, so the 0x1A same-frame freeze succeeds in the sim.
+
+### Not measured (hardware step)
+- Per-phase times on unit 3: arm -> mode up (sim display set-up ~450 ms; hardware ~217 ms #26), frame -> freeze, write, reset -> first result read, dev.py record. Live-capture ladder reads on port B (#392 timeouts) during the arm.
+- First install from a running image without `AwtoVfArm` goes the legacy way (its copies refuse bank 15): migration install = legacy, the next ones use the new path.
+
+## 17. Cross-version handoff (unit 3, 67f7cd10 install, 2026-12-02 20:11; fix offline)
+- Symptom on hardware: run 1 (ee548d64's copy A, 172 sectors) wrote and verified; after the reset 67f7cd10 ran but its `g_stAwtoVf` stayed zero, the run record kept magic 0x56, test cmd 0x12 changed nothing.
+- Cause: the host left the EDID sector out of the install (`image_sectors` skipped it as "per-unit"). Since the dual writer it is 0x62 = bank 6 offsets 0x2000-0x2FFF: bank 6's copy of the common area 0x2000-0x27FF (42 bytes differ between the two images) + the EDIDs. Bank 6 kept OLD's common tail; `vf_main` (and other bank-6 code) calls common code there, so the flash-in-video poll misbehaved.
+- Proof (`scripts/vf_handoff_sim.py`: OLD's copy-A run in fw_sim, then the mixed flash booted with NEW's map, no-init XDATA carried over): `--skip-edid` reproduces every hardware symptom (record left, `g_stAwtoVf` zero, copy B refused, run 2 why 16); with the sector sent, NEW reports the run, clears the record, refuses A, accepts B, run 2 writes bank 14 + manifest.
+- Fix: the install sends every differing sector, the EDID sector with this unit's EDIDs (`unit_image`, = what `dev.py deploy` writes; the old image is compared the same way). The manifest keeps the shared image's CRCs, as `rtd_flash_image`.
+- Handoff hardening: record address pinned (0xF531, compile-time check `tAwtoVfResPin`); the magic byte is the record version (0x56 v1, 0x57 v2, same 14 B); the boot reports both and clears a known-version record whose check byte fails (line BA 25), never leaves one. The host, after the reset, reads the raw record at 0xF531 too: if NEW has not reported the run, the record is the result (logged WARN).
+- Sim-only effect seen, not explained: with OLD's bank-14 common copy, the sim's 1080p HDMI boot ends in NO SUPPORT (2 bytes at 0x12E, GSINIT); hardware reached ACTIVE in that state. The handoff checks do not need ACTIVE.
+
