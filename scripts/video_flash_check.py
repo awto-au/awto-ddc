@@ -796,13 +796,14 @@ def _run_armed(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
         t_cmd = time.monotonic()
         say(f"armed (test cmd {TC_VFARM:#04x}, ucGo {go:#04x} = run {tc:#04x}{' + verify' if go & VF_GO_VERIFY else ''}) {t_cmd - t_on:.2f} s after the window start")
         done = False
+        cur, want = addr, None
         t_link = time.monotonic()
         while time.monotonic() - t_cmd < hold:
             t = time.monotonic()
             try:
-                h = d.block(addr, VF_HEAD)
-                if h[1] != seq0 and h[2] != VF_ST_RUN:
-                    res = parse_vfw(vf_block(d, addr))
+                h = d.block(cur, VF_HEAD)
+                if (h[1] != seq0 if want is None else h[1] == want) and h[2] != VF_ST_RUN:
+                    res = parse_vfw(vf_block(d, cur))
                     done = True
                     break
             except OSError:
@@ -810,6 +811,8 @@ def _run_armed(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
                 if addr_after is not None and time.monotonic() - t_link >= RELINK_S:
                     t_link = time.monotonic()
                     res, done = _after_reset(a, addr_after, seq0, res)
+                    if res.get("reset"):                 # NEW answers: poll only its address (the old one returned zeros taken as a result, #403)
+                        cur, want = addr_after, (seq0 + 1) & 0xFF
                     if done:
                         break
             while time.monotonic() - t < poll_s:
@@ -874,12 +877,13 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
         t_cmd = time.monotonic()
         say(f"test cmd {tc:#04x} sent {t_cmd - t_on:.2f} s after the window start")
         done = False
+        cur, want = addr, None
         t_link = time.monotonic()
         while time.monotonic() - t_cmd < hold:
             t = time.monotonic()
             try:
-                res = parse_vfw(vf_block(d, addr))
-                if res["seq"] != seq0 and res["state"] != VF_ST_RUN:
+                res = parse_vfw(vf_block(d, cur))
+                if (res["seq"] != seq0 if want is None else res["seq"] == want) and res["state"] != VF_ST_RUN:
                     done = True
                     break
             except OSError:
@@ -887,6 +891,8 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
                 if addr_after is not None and time.monotonic() - t_link >= RELINK_S:
                     t_link = time.monotonic()
                     res, done = _after_reset(a, addr_after, seq0, res)
+                    if res.get("reset"):                 # NEW answers: poll only its address (the old one returned zeros taken as a result, #403)
+                        cur, want = addr_after, (seq0 + 1) & 0xFF
                     if done:
                         break
             while time.monotonic() - t < poll_s:
