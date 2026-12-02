@@ -1849,8 +1849,23 @@ def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: 
 
 
 def _video_install_done(u: dict, n: str, new: Path) -> int:
-    """After `video-flash image --changed-from` (#403): ISP session that CRC-proves the device holds NEW and writes its device
-    manifest (rtd_flash_image --manifest-only; its exit reset boots NEW), then the shared flash record + archive, as a flash does."""
+    """After `video-flash image --changed-from` (#403): the shared flash record + archive, as a flash does. The device manifest: written by
+    the writer copy as the frame's last sector (images with AwtoVfArm; the per-sector read-back CRC32 is the proof), else the legacy ISP
+    session that CRC-proves the device holds NEW and writes it (rtd_flash_image --manifest-only; its exit reset boots NEW)."""
+    res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
+    if res.get("manifest"):
+        import flash_state
+        img = new.read_bytes()
+        path = REPO / "tmp/fw" / f"{u['serial']}-flash-state.json"         # rtd_flash_image's default; MIXED tracking, deploy, unit state
+        st = flash_state.FlashState.load(path, u["serial"], log) or flash_state.FlashState.empty(path, u["serial"])
+        st.sectors[:len(img) // flash_state.SECTOR] = flash_state.sector_hashes(img)
+        st.save(image=new.name.removesuffix(".bin"), image_size=len(img), source="write", commit=flash_state.git_commit(REPO))
+        log(f"video-flash: device manifest for {new.name} written by the unit (last sector of the frame, read-back CRC32); no ISP session")
+        return _video_record(u, n, new)
+    return _video_manifest_isp(u, n, new)
+
+
+def _video_manifest_isp(u: dict, n: str, new: Path) -> int:
     bus = int(_bus(u))
     kind = i2cbus.bus_kind(bus, u.get("bus_kind"))
     with i2cbus.fast_bus(bus) as khz:
@@ -1862,6 +1877,10 @@ def _video_install_done(u: dict, n: str, new: Path) -> int:
     if rc:
         log(f"video-flash: manifest step rc {rc} (tmp/logs/rtd_flash_image.log): flash record NOT updated; the next I2C flash diffs from the device", "WARN")
         return rc
+    return _video_record(u, n, new)
+
+
+def _video_record(u: dict, n: str, new: Path) -> int:
     rec = flash_registry.record(u["serial"], new)
     log(f"video-flash: recorded {rec['tag']} ({rec['sha256'][:12]}) in the shared flash record")
     if _py("fw_archive.py", new):

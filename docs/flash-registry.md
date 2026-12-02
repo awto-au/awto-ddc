@@ -118,4 +118,4 @@ SUMMARY: diff from: device manifest (image_id b88e4d4a); STALE at 1 sector(s)
 ## Follow-ups (not built)
 
 - Firmware boot self-check of its own sectors against the manifest (CRC-32/ISO-HDLC, 16-entry table); `docs/self-flash.md`.
-- Self-flash update writes the manifest the same way (body pages, commit page last).
+- Self-flash update writes the manifest the same way (body pages, commit page last): done for flash-in-video installs, `docs/video-flash-design.md` section 16.

@@ -1397,6 +1397,11 @@ extern unsigned char AwtoFrzWrite(unsigned char ucOn);        // fw/test/testcmd
 extern void AwtoFlashFreeze(void);
 #define AWTO_TC_HOST_TIME                                       0x0E    // test cmd: AwtoHtSync(g_stAwtoHt.aucPend) (#157 over 0x35)
 extern __xdata unsigned char g_ucAwtoMemForce;  // AWTO_MEM_FORCE_*: ScalerMDomainMemoryConfig returns _MEMORY_WORK_MODE (FRC builds); RAM only, 0 at boot
+extern __xdata unsigned char g_ucAwtoMemSetN;   // + 1 per M-domain memory select (ScalerMDomain.c): the armed flash run waits for its own set-up (#403)
+extern void AwtoMemFlashOff(void);               // fw/test/testcmd.c: SDK memory choice back, both chips unfrozen (as 0x0D)
+extern unsigned char AwtoMemFlashReq(void);      // flash-frame mode (as 0x19) in ACTIVE: 0 not ACTIVE, 1 set-up requested, 2 already forced
+extern unsigned char AwtoMemFlashReady(void);    // 1 = flash-frame mode is the running set-up (ACTIVE, frame buffer), then AWTO_VF_ARM_SETTLE_IVS frame starts waited
+#define AWTO_VF_ARM_SETTLE_IVS                                  2       // frame starts after the set-up before DDR counts as live capture (draw -> DDR ~2 frames, data-channels.md)
 #define AWTO_SYNC_EV_WAKE_TMDS                                  0xDC    // arg = port: a TMDS clock woke the monitor, value = clock 0.1 MHz (IOSC ref)
 #define AWTO_SYNC_EV_OSDP                                       0xE8    // #226 OSD SRAM probe (test cmd 0x0F): arg 1 done (value = addresses written), 3 refused (OSD on)
 #define AWTO_TC_OSD_SRAM_PROBE                                  0x0F    // test cmd: write / read back markers in the OSD font + map SRAM (M1 and M2) from the MCU
@@ -1535,6 +1540,8 @@ extern __xdata unsigned int g_usAwtoT2Base;         // 0xFFFF until Timer2 runs 
 #define AWTO_TC_VFIMAGE_B                                       0x16    // test cmd: writer copy B (bank 13) writes every listed image sector (banks 0-12, 14), then resets
 #define AWTO_TC_VFENGINE_B                                      0x18    // test cmd: the scratch sector with copy B (0x17 = OSD event 7, used by key_sim_test / card_shot)
 extern void AwtoVfWriteStart(unsigned char ucMode);     // 1 scratch SDK path, 2 image A, 3 scratch A, 4 image B, 5 scratch B
+#define AWTO_TC_VFARM                                           0x1B    // test cmd: one-command run (#403): console, flash-frame mode, frame seen in DDR, freeze, write run g_stAwtoVf.ucGo (shadows OSD event 11)
+extern void AwtoVfArm(void);
 #define AWTO_SYNC_EV_VFLASH                                     0xBA
 // Flash mode (#403 stage 4, Dan 2026-12-02): set for a self-write run (fw/test/video_flash.c), cleared on every exit. While set: system
 // machine / source / DP / TMDS handlers held (SysMain.c), power + mode requests dropped (SysMachineRequest), keys dropped (AwtoKeyRoute).

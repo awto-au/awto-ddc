@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import flash_manifest as FM
 import fw_sim as FS
 import osd_render as R
 import sync_log as S
@@ -73,6 +74,12 @@ WR_MS_MIN = 0.9                                     # write-phase ms vs the mode
 BOOT_MIN = 30_000_000                               # run at least the sim boot (~25 M to ACTIVE) before reading the diag stage again
 REC_INSTR = 10_000_000                              # per record, pre-pass + write: ~4 M each in the sim (BUDGET line), x1.25
 OWN = {"a": 14, "b": 13}                            # vf_writer.COPIES: the bank each copy never writes
+TC_VFARM = 0x1B                                     # AWTO_TC_VFARM: one-command run (mode, frame in DDR, freeze, write)
+ARM_IMAGE_A, ARM_SCRATCH_A = 0x00, 0x04             # ucGo: arm code << 1 (video_flash.h VFW_GO_ARM_*): 0 image A, 2 scratch A
+W_ERASE, W_NOFRAME = 9, 18                          # VF_W_ERASE / VF_W_NOFRAME
+ARM_LIMIT_MS = 2800                                 # video_flash.c VF_ARM_LIMIT_MS
+MAN = FM.MANIFEST_ADDR
+SETUP_MS = 1000                                     # one display-setting re-run in the sim ~450 ms (mem_mode_sim STEP_S 1.0 s)
 
 
 def say(s: str) -> None:
@@ -181,7 +188,8 @@ class Flash(FS.FlashDev, FS.FlashHalt):
                     self.mem[ad:ad + F.SECTOR] = b"\xff" * F.SECTOR
                     self.tl.append((m.wall_ms, "E"))
                     self.erases.append(ad)
-                    self.ea.add(m.rd(IE, 1, "sfr")[0] >> 7)
+                    if ad != FM.MANIFEST_ADDR:              # main invalidates the manifest (SDK erase, EA = 1) before the copy's EA = 0 phase
+                        self.ea.add(m.rd(IE, 1, "sfr")[0] >> 7)
                     if self.on_erase:
                         self.on_erase(m)
             elif op == 0x05:
@@ -193,6 +201,27 @@ class Flash(FS.FlashDev, FS.FlashHalt):
             m.wr(0xFF60, bytes([m.rd(0xFF60)[0] & 0xFE]))
             return
         FS.FlashDev.on_write(self, m, a)
+
+
+class Ivs(FS.Dev):
+    """IVS event flag (bit 0 of P0_03 / P40_03 STATUS1, write 1 = clear): set again at the next frame start of the sim's wall clock.
+    Off by default (the plain cell reads set after its clear, as before: the 0x1A freeze counts as split); on for the armed-run cases."""
+    reads = writes = (0x0003, 0x4003)
+    FRAME_MS = 1000 / 60
+
+    def __init__(self):
+        self.on = False
+        self.clr: dict[int, float] = {}
+
+    def on_write(self, m, a):
+        if self.on and m.rd(a)[0] & 1:
+            m.wr(a, bytes([m.rd(a)[0] & 0xFE]))
+            self.clr[a] = m.wall_ms
+
+    def on_read(self, m, a):
+        if self.on and a in self.clr and m.wall_ms // self.FRAME_MS > self.clr[a] // self.FRAME_MS:
+            m.wr(a, bytes([m.rd(a)[0] | 1]))
+            del self.clr[a]
 
 
 class Watch(FS.Dev):
@@ -249,7 +278,8 @@ class Run:
         self.fl = Flash(self.img0)
         self.w = Watch()
         self.eng = DdcEngine()
-        self.s = R.Session(a.bin, a.map, "1080p60", devs=[self.pb, self.fl, self.w, self.eng])
+        self.ivs = Ivs()
+        self.s = R.Session(a.bin, a.map, "1080p60", devs=[self.pb, self.fl, self.w, self.eng, self.ivs])
         self.m = self.s.bus.m
         self.sym = S.sym(a.map, "g_stAwtoVf")
         self.vfw = S.sym(a.map, "g_stAwtoVfw")
@@ -313,6 +343,32 @@ class Run:
         if self.reset_seen and not until_reset:
             self.s.bus.dbg_link_on()
         return self.vf(), self.m.wall_ms - w0, [ln for ln in self.lines() if ln not in n0]
+
+    def run_arm(self, go: int, budget: int) -> tuple[dict, float, list[str], int]:
+        """The host side of an armed run: ucGo (only when not 0), test cmd 0x1B; the firmware switches the mode, finds the frame, freezes.
+        Returns (result, sim ms, flash-frame lines, debug-slave messages the host sent)."""
+        self.m.wr(R_CAP_M1_FREEZE, b"\x00")
+        self.m.wr(R_CAP_M2_FREEZE, b"\x00")
+        seq0 = self.vf()["seq"]
+        r0 = self.resets()
+        n0 = set(self.lines())
+        w0 = self.m.wall_ms
+        b = self.s.bus
+        msgs = 0
+        for a_, v_ in ([(self.sym, go)] if go else []) + [(self.diag, TC_VFARM)]:
+            b.write(0x6A, 0x01, bytes([a_ >> 8])) and b.write(0x6A, 0x03, bytes([v_])) and b.write(0x6A, 0x3B, bytes([a_ & 0xFF]))
+            msgs += 3
+        used = 0
+        while used < budget:
+            self.m.run(CHUNK)
+            used += CHUNK
+            v = self.vf()
+            if v["seq"] == (seq0 + 1) & 0xFF and v["state"] in (ST_OK, ST_FAIL):
+                break
+        self.reset_seen = self.resets() - r0
+        if self.reset_seen:
+            self.s.bus.dbg_link_on()
+        return self.vf(), self.m.wall_ms - w0, [ln for ln in self.lines() if ln not in n0], msgs
 
     def lines(self) -> list[str]:
         rows = S.load_rows(S.tsv_for(self.a.map))
@@ -634,6 +690,135 @@ def dual_cases(r: Run, cases: list[str]) -> None:
             fl.mem[poke] ^= 0xFF
 
 
+def man_state(fl) -> str:
+    m, why = FM.parse(bytes(fl.mem[MAN:MAN + F.SECTOR]))
+    return f"valid, image_id {m.image_id:08x}" if m else f"invalid ({why})"
+
+
+def man_cases(r: Run, cases: list[str]) -> None:
+    """Device manifest in the frame (#403): m-last = copy A writes IMG_SECTORS + the manifest of the image as the LAST sector (old valid manifest
+    in flash): main invalidates it before the copy's first erase, the copy writes it after every image sector verified, commit page last;
+    m-cut = power cut while the copy erases a sector (B's zone, the boot survives): after the reboot the manifest is invalid, not the old one;
+    the rerun completes and writes it; m-guard = the manifest listed before an image sector -> refused before any erase, old manifest intact."""
+    img = r.img0
+    for case in cases:
+        fl = r.fl
+        fl.erases, fl.programs, fl.wrsr, fl.refused, fl.ea, fl.tl, fl.sr = [], [], [], 0, set(), [], SR_OPEN
+        fl.on_erase = fl.on_page = None
+        secs = [0x25, 0xD3] if case == "m-cut" else list(IMG_SECTORS)
+        old = bytearray(img)
+        for sct in secs:                                # stale device content: the run must restore the image
+            old[sct * F.SECTOR:(sct + 1) * F.SECTOR] = bytes(x ^ 0x0F for x in img[sct * F.SECTOR:(sct + 1) * F.SECTOR])
+            fl.mem[sct * F.SECTOR:(sct + 1) * F.SECTOR] = old[sct * F.SECTOR:(sct + 1) * F.SECTOR]
+        fl.mem[MAN:MAN + F.SECTOR] = FM.build(bytes(old))       # the running image's valid manifest
+        inval = [MAN]                                   # main erases a valid manifest before the copy's first erase
+        if case == "m-guard":                           # manifest + sector 0x10: boot_last puts the banked 0xFD first
+            pad = bytes(img).ljust(MAN, b"\xff") + FM.build(img)
+            plan = E.plan(pad, [0x10, E.MAN_SECTOR], None, 0x403)
+        else:
+            plan = E.plan(img, secs, None, 0x403, manifest=True)
+        order = [e[0] for e in plan.header.sectors]
+        r.pb.mem, r.pb.n_reads, r.pb.drop = ddr_bursts(plan, "180"), 0, {}
+        budget = BUDGET + REC_INSTR * len(plan.records)
+        if case == "m-cut":
+            def at_erase(m, fl=fl):                     # power cut right after the erase of B's zone sector (main boots without it)
+                if fl.erases[-1] >> 12 == 0xD3:
+                    fl.on_erase = None
+                    r.chip.reset(m)
+            fl.on_erase = at_erase
+            r0 = r.resets()
+            r.run_cmd(tc=TC_VFIMAGE, budget=budget, until_reset=True)
+            r.wait_boot(r0)
+            st = man_state(fl)
+            say(f"[{case}] cut after the erase of 0xd3 (erases {[hex(x >> 12) for x in fl.erases]}); after the reboot the manifest is {st}")
+            r.check(fl.erases[0] == MAN and st.startswith("invalid"), "m-cut: manifest erased before the copy's first erase; after the cut it is "
+                    "invalid (the old one is gone: the next I2C flash diffs from the device)", st)
+            fl.erases, fl.programs = [], []
+            inval = []                                  # the rerun finds it invalid already: no erase before the image
+        v, ms, lines = r.run_cmd(tc=TC_VFIMAGE, budget=budget)
+        st = man_state(fl)
+        prog_s = [x >> 12 for x in fl.programs]
+        say(f"[{case}] state {v['state']} why {v['why']} done {v['wr_done']} pages {v['wr_pages']} reset {r.reset_seen}; header order "
+            f"{[hex(x) for x in order]}; erases {[hex(x >> 12) for x in fl.erases]}; manifest {st}; sim wall {ms:.0f} ms")
+        for ln in lines:
+            say(f"      {ln}")
+        if case == "m-guard":
+            r.check(v["state"] == ST_FAIL and v["why"] == W_GUARD and not fl.erases and not fl.programs and st.startswith("valid"),
+                    "m-guard: manifest not last -> refused by the guard before any erase; the old manifest stays valid", str(v))
+            continue
+        want = FM.build(img)
+        man_pg = [i for i, x in enumerate(prog_s) if x == E.MAN_SECTOR]
+        img_pg = [i for i, x in enumerate(prog_s) if x != E.MAN_SECTOR]
+        r.check(v["state"] == ST_OK and v["wr_done"] == len(secs) + 1 and r.reset_seen == 1 and order[-1] == E.MAN_SECTOR,
+                f"{case}: {len(secs)} sectors + the manifest written + verified, self-reset", str(v))
+        r.check(fl.erases == inval + [x << 12 for x in order], f"{case}: erase order = {'manifest (invalidated by main), ' if inval else ''}"
+                "the image in header order, the manifest (written last)",
+                str([hex(x >> 12) for x in fl.erases]))
+        r.check(bool(man_pg) and bool(img_pg) and min(man_pg) > max(img_pg) and fl.programs[-1] >> 8 == (MAN + FM.COMMIT_AT) >> 8,
+                f"{case}: manifest pages programmed after every image page, the commit page last")
+        r.check(bytes(fl.mem[MAN:MAN + F.SECTOR]) == want and st.startswith("valid")
+                and FM.parse(want)[0].matches(bytes(fl.mem[:len(img)])) == list(range(len(img) // F.SECTOR)),
+                f"{case}: flash manifest == flash_manifest.build(image) (rtd_flash_image's bytes), valid, every sector matches")
+
+
+def arm_cases(r: Run, cases: list[str]) -> None:
+    """One-command run (test cmd 0x1B, #403): a-noframe = no flash frame in DDR -> why 18 after the arm limit, SDK memory mode back, nothing
+    erased; a-scratch = copy A on the scratch sector from ucGo 0x04: flash-frame mode, the frame's ladder at line 0 (rotation off, plain),
+    freeze on one frame (IVS model), write, mode back; a-image = image A from ucGo 0 (no ucGo write: 3 host messages) + the manifest, reset."""
+    img = r.img0
+    force = r.m.addr("g_ucAwtoMemForce")
+    for case in cases:
+        fl = r.fl
+        fl.erases, fl.programs, fl.wrsr, fl.refused, fl.ea, fl.tl, fl.sr = [], [], [], 0, set(), [], SR_OPEN
+        fl.on_erase = fl.on_page = None
+        r.ivs.on = True
+        r.w.frz = []
+        if case == "a-scratch":
+            plan = E.plan(E.test_image(SCRATCH), [SCRATCH], None, 0x403)
+            fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] = bytes(range(256)) * 16
+            go = ARM_SCRATCH_A
+        else:
+            plan = E.plan(img, list(IMG_SECTORS), None, 0x403, manifest=True)
+            for sct in IMG_SECTORS:
+                fl.mem[sct * F.SECTOR:(sct + 1) * F.SECTOR] = bytes(x ^ 0x0F for x in img[sct * F.SECTOR:(sct + 1) * F.SECTOR])
+            go = ARM_IMAGE_A
+        r.pb.mem = {} if case == "a-noframe" else ddr_bursts(plan, "off")
+        r.pb.n_reads, r.pb.drop = 0, {}
+        n_sys = set(r.sys_lines())
+        v, ms, lines, msgs = r.run_arm(go, BUDGET + REC_INSTR * len(plan.records))
+        r.ivs.on = False
+        t_end = r.m.wall_ms
+        while r.m.wall_ms - t_end < SETUP_MS:           # the restore's display set-up runs on: the next case's freeze bits must not race it
+            r.m.run(CHUNK)
+        sysl = r.sys_lines(n_sys)
+        say(f"[{case}] host messages {msgs}; state {v['state']} why {v['why']} done {v['wr_done']} pages {v['wr_pages']} reset {r.reset_seen}; "
+            f"erases {[hex(x >> 12) for x in fl.erases]}; freeze writes {[(hex(a_), b_) for a_, b_, _f in r.w.frz][:6]}; force {r.m.rd(force)[0]}; "
+            f"sim wall {ms:.0f} ms")
+        for ln in lines:
+            say(f"      {ln}")
+        for ln in sysl:
+            if "flash frame" not in ln:
+                say(f"      ring: {ln}")
+        r.check(msgs == (3 if go == 0 else 6), f"{case}: the host sends {msgs} debug-slave messages to start the run")
+        r.check(any("flash frame armed:" in ln for ln in lines), f"{case}: arm lines logged (the run's reset can push the first out of the ring window)")
+        if case == "a-noframe":
+            r.check(v["state"] == ST_FAIL and v["why"] == W_NOFRAME and not fl.erases and not fl.programs and ARM_LIMIT_MS <= ms,
+                    f"a-noframe: no frame -> refused (18) after the {ARM_LIMIT_MS} ms limit, nothing erased", f"{v} {ms:.0f} ms")
+        elif case == "a-scratch":
+            r.check(v["state"] == ST_OK and fl.erases == [SCRATCH * F.SECTOR] and v["wr_flags"] == WR_FLAGS_ALL and
+                    fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] == E.test_image(SCRATCH)[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR],
+                    "a-scratch: flash-frame mode, frame found, frozen, the scratch sector written", str(v))
+            r.check(any("flash-frame mode up" in ln for ln in lines) and any("frame seen in DDR and frozen" in ln for ln in lines),
+                    "a-scratch: mode + frame lines logged")
+            r.check(any(a_ == R_CAP_M1_FREEZE and b_ & FREEZE_BIT for a_, b_, _f in r.w.frz), "a-scratch: the firmware froze the capture itself")
+        else:
+            r.check(v["state"] == ST_OK and v["wr_done"] == len(IMG_SECTORS) + 1 and r.reset_seen == 1 and man_state(fl).startswith("valid"),
+                    "a-image: armed image run + manifest last, self-reset, manifest valid", f"{v} {man_state(fl)}")
+        if case != "a-image":
+            r.check(r.m.rd(force)[0] == 0 and any("capture back to the SDK memory mode" in ln for ln in lines),
+                    f"{case}: the firmware put the SDK memory mode back itself (no host 0x0D)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("bin", type=Path)
@@ -644,11 +829,13 @@ def main() -> int:
     a = ap.parse_args()
     cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts", "e7", "e9", "nibble1", "range",
                        "w-clean", "w-retry", "w-all-bad", "w-guard", "w-two", "w-live",
-                       "e-clean", "e-seccrc", "e-progress", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events"]
+                       "e-clean", "e-seccrc", "e-progress", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events",
+                       "a-noframe", "a-scratch", "m-guard", "m-last", "m-cut", "a-image"]
     wcases = [c for c in cases if c.startswith("w-")]
     ecases = [c for c in cases if c[:2] in ("e-", "i-")]
     dcases = [c for c in cases if c.startswith("d-")]
-    cases = [c for c in cases if c[:2] not in ("w-", "e-", "i-", "d-")]
+    mcases = [c for c in cases if c[:2] in ("m-", "a-")]
+    cases = [c for c in cases if c[:2] not in ("w-", "e-", "i-", "d-", "m-", "a-")]
     _img, sec, plan = load(a)
     r = Run(a)
     n_pages = plan.header.pages
@@ -726,8 +913,10 @@ def main() -> int:
             r.check(v["state"] == ST_FAIL and v["why"] == 17 and v["pages"] == 0, "ladder off 16k + 8: refused (17), nothing decoded", str(v))
     write_cases(r, [c for c in wcases if c != "w-events"])
     engine_cases(r, ecases)
+    arm_cases(r, [c for c in mcases if c.startswith("a-")])     # before w-events: it leaves the input unplugged (the arm needs ACTIVE)
     write_cases(r, [c for c in wcases if c == "w-events"])
     dual_cases(r, dcases)                               # last: chip resets (the sim's eDP retrain after a warm reset fails, w-events reads the LED owner)
+    man_cases(r, [c for c in mcases if c.startswith("m-")])
     say(f"{'PASS' if not r.fails else 'FAIL'}: {r.fails} failed check(s)")
     return 1 if r.fails else 0
 

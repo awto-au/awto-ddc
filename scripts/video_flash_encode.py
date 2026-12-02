@@ -66,8 +66,19 @@ def sector_order(idx: list[int]) -> list[int]:
     return R.boot_last(sorted(set(idx)))
 
 
-def plan(image: bytes, sectors: list[int] | None = None, base: bytes | None = None, session: int = 0, copies: int = F.COPIES) -> Plan:
-    """sectors None and base None: every sector with a non-blank page. base: sectors that differ from it. Else the given list."""
+MAN_SECTOR = FM.MANIFEST_ADDR // F.SECTOR      # fw/test/video_flash.h VFW_MANIFEST: the writer copy takes it only as the last listed sector
+
+
+def plan(image: bytes, sectors: list[int] | None = None, base: bytes | None = None, session: int = 0, copies: int = F.COPIES,
+         manifest: bool = False) -> Plan:
+    """sectors None and base None: every sector with a non-blank page. base: sectors that differ from it. Else the given list.
+    manifest: the device manifest of `image` (flash_manifest.build, as rtd_flash_image writes it) appended as the LAST sector (#403)."""
+    iid = FM.image_id(image)
+    if manifest:
+        if len(image) > FM.MANIFEST_ADDR:
+            raise ValueError(f"image of {len(image)} B reaches the manifest sector {FM.MANIFEST_ADDR:#x}")
+        man = FM.build(image)
+        image = bytes(image).ljust(FM.MANIFEST_ADDR, bytes([F.BLANK])) + man
     n = len(image) // F.SECTOR
     if len(image) % F.SECTOR or n > 256:
         raise ValueError("image must be whole 4096 B sectors, at most 256")
@@ -81,9 +92,9 @@ def plan(image: bytes, sectors: list[int] | None = None, base: bytes | None = No
             sectors = [i for i in range(n) if page_mask(sec(i))]
     if any(not 0 <= i < n for i in sectors):
         raise ValueError(f"sector index outside 0..{n - 1}")
-    order = sector_order(sectors)
+    order = sector_order([i for i in sectors if not manifest or i != MAN_SECTOR]) + ([MAN_SECTOR] if manifest else [])
     ent = [(i, page_mask(sec(i)), F.crc32(sec(i))) for i in order]
-    h = F.Header(session & 0xFFFFFFFF, FM.image_id(image), copies, ent)
+    h = F.Header(session & 0xFFFFFFFF, iid, copies, ent)
     h.pages = len(h.page_tags())
     blob = h.pack().ljust(h.hdr_records * F.PAGE, b"\0")
     recs = [F.pack_record(F.SYNC_HDR, k, blob[k * F.PAGE:(k + 1) * F.PAGE]) for k in range(h.hdr_records)]

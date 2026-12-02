@@ -399,6 +399,10 @@ static u8 VfOk(u32 ulA, u16 usLen)                      // address guard (compil
     {
         return (u8)((ulA >= VFW_SCRATCH) && ((ulA + usLen) <= (VFW_SCRATCH + VFW_4K)));
     }
+    if(((u8)(ulA >> VF_BANK_SHIFT) == VFW_MAN_BANK) && (((u8)(ulA >> VF_PAGE_SHIFT) & VF_PAGE_ADDR_MASK) == VFW_MAN_HI))
+    {
+        return (u8)(g_stAwtoVfw.usSec + 1 == g_stAwtoVfw.usNsec);     // device manifest (callers stay inside one sector): last listed sector only
+    }
     return (u8)(((ulA + usLen) <= VFW_IMG_END) && (((ulA + usLen) <= VF_OWN_LO) || (ulA >= VF_OWN_HI)));
 }
 

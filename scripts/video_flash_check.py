@@ -655,7 +655,8 @@ VF_FIELDS = ("go", "seq", "state", "why", "sectors", "pages", "alt", "lost", "se
 VF_WR_FIELDS = ("wr_sector", "wr_before", "wr_pages", "wr_bad", "wr_ms")
 VF_WHY = {0: "ok", 1: "capture not frozen", 2: "header refused", 3: "record(s) lost", 4: "sector CRC mismatch", 5: "stall", 6: "no ladder at DDR line 0 or 1079",
           7: "address guard", 8: "record lost after the erase", 9: "erase WIP timeout", 10: "read-back CRC", 11: "not one sector", 12: "status register: block protect set or WIP after the run",
-          13: "flash-mode run limit", 14: "watchdog counts flash halts", 15: "flash chip is not MX25L8006E", 16: "writer copy is not this build's (stale or cut)", 17: "ladder not on 16k+8 (wrong range / dither)"}
+          13: "flash-mode run limit", 14: "watchdog counts flash halts", 15: "flash chip is not MX25L8006E", 16: "writer copy is not this build's (stale or cut)", 17: "ladder not on 16k+8 (wrong range / dither)",
+          18: "armed run: no flash frame in DDR before the arm limit (nothing written)"}
 VF_WR_BYTES = 38                         # StAwtoVf with the stage 4 / 7 fields + ucWrCopy / ucAOk / ucBOk (fw/test/video_flash.h)
 VF_TC_IMAGE, VF_TC_ENGINE = 0x14, 0x15   # AWTO_TC_VFIMAGE / AWTO_TC_VFENGINE: copy A (bank 14)
 VF_TC_ENGINE_B = 0x18                    # AWTO_TC_VFENGINE_B: scratch sector with copy B (bank 13)
@@ -722,7 +723,121 @@ def _console_note(d, a, text: str) -> None:
         say(f"WARN diag console note not shown: {e}")
 
 
+TC_VFARM = 0x1B                          # RL6449_Project.h AWTO_TC_VFARM: one-command run (mode, frame seen in DDR, freeze, write)
+ARM_CODE = {0x14: 0, 0x16: 1, 0x15: 2, 0x18: 3, 0x13: 4}     # write test cmd -> video_flash.h VFW_GO_ARM_* code (ucGo bits 3..1)
+ARM_SHIFT = 1
+ARM_LIMIT_S = 2.8                        # video_flash.c VF_ARM_LIMIT_MS: the firmware gives up (why 18) after this, restored, nothing written
+VF_HEAD = 4                              # go, seq, state, why: the poll reads only these (one block read), the whole struct once at the end
+
+
+def has_sym(map_path: str | None, name: str) -> bool:
+    try:
+        return map_path is not None and SL.sym(Path(map_path), name) is not None
+    except SystemExit:
+        return False
+
+
+def arm_ok(map_path: str | None) -> bool:
+    """The image runs the one-command arm (AwtoVfArm) and writes the device manifest from the frame (same build generation, #403)."""
+    return has_sym(map_path, "AwtoVfArm")
+
+
+class MsgCount:
+    """I2C transfers on the debug-link io (each write / read = one message); `mark(name)` snapshots the count (#403 setup cost)."""
+
+    def __init__(self, io):
+        self.io, self.n, self.at = io, 0, {}
+
+    def write(self, *x, **k):
+        self.n += 1
+        return self.io.write(*x, **k)
+
+    def read(self, *x, **k):
+        self.n += 1
+        return self.io.read(*x, **k)
+
+    def mark(self, name: str) -> None:
+        self.at[name] = self.n
+
+    def __getattr__(self, k):
+        return getattr(self.io, k)
+
+
+def _run_armed(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after: int | None) -> dict:
+    """Images with AwtoVfArm (#403): window first, then ONE test cmd (+ ucGo when not 0 = image A, no verify); the firmware switches to
+    flash-frame mode, opens the console, waits for the frame's ladder in DDR, freezes both chips and runs `tc`; its end restores the SDK
+    memory mode itself (or resets into the new image). Host traffic: seq read, arm, result polls of 4 bytes."""
+    import ddr_capture_check as C
+    import ddr_frame_test as T
+    import ddr_freeze_test as FT
+    T.LOG = LOG
+    E.write_frame(E.frame_from_levels(E.memory_levels(plan, FILLER_SEED), rotate180=False), C.FRAME_FILE)
+    addr = SL.sym(Path(a.map), "g_stAwtoVf")
+    go = ARM_CODE[tc] << ARM_SHIFT | (VF_GO_VERIFY if getattr(a, "verify", False) else 0)
+    d = T.Dbg(a.unit, a.bus)
+    d.io = mc = MsgCount(d.io)
+    n_log = len(host_lines())
+    proc = t_on = None
+    res: dict = {}
+    errs = 0
+    sent = False
+    try:
+        seq0 = d.block(addr, VF_HEAD)[1]
+        mc.mark("before window")
+        t_on = time.monotonic()
+        proc = C.pattern_start(FT, a.connector)
+        while time.monotonic() - t_on < DRAW_WAIT_S and not any(" raw " in x for x in host_lines()[n_log:]):
+            pass
+        if go:
+            d.wr(addr, go)
+        d.wr(FT.TESTCMD, TC_VFARM)                   # raises on a NAK: nothing armed, the window closes below
+        sent = True
+        mc.mark("arm")
+        t_cmd = time.monotonic()
+        say(f"armed (test cmd {TC_VFARM:#04x}, ucGo {go:#04x} = run {tc:#04x}{' + verify' if go & VF_GO_VERIFY else ''}) {t_cmd - t_on:.2f} s after the window start")
+        done = False
+        t_link = time.monotonic()
+        while time.monotonic() - t_cmd < hold:
+            t = time.monotonic()
+            try:
+                h = d.block(addr, VF_HEAD)
+                if h[1] != seq0 and h[2] != VF_ST_RUN:
+                    res = parse_vfw(vf_block(d, addr))
+                    done = True
+                    break
+            except OSError:
+                errs += 1
+                if addr_after is not None and time.monotonic() - t_link >= RELINK_S:
+                    t_link = time.monotonic()
+                    res, done = _after_reset(a, addr_after, seq0, res)
+                    if done:
+                        break
+            while time.monotonic() - t < poll_s:
+                pass
+        if not done:
+            say(f"hold limit {hold} s reached before the firmware finished (last {res})")
+        res["host_s"] = round(time.monotonic() - t_cmd, 2)
+        res["poll_errors"] = errs
+        res["done"] = done
+    finally:
+        if proc is not None:                         # the firmware restores its own mode (or reset); a run still going keeps its freeze
+            FT.pattern_cmd("quit")
+            say(f"flash frame on screen {time.monotonic() - t_on:.2f} s"
+                + ("" if res.get("done") or not sent else " (run not finished: capture left frozen)"))
+        mc.mark("end")
+        d.io.close()
+    at = mc.at
+    say(f"I2C messages on 0x35 (this process; the debug link on / off is dev.py's): before the window {at.get('before window', 0)}, "
+        f"arm {at.get('arm', 0) - at.get('before window', 0)}, result polls {at.get('end', 0) - at.get('arm', 0)} "
+        f"({errs} NAKed in the flash halts / reset; after-reset reads on their own link not counted)")
+    res["msgs"] = dict(at)
+    say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')})")
+    return res
+
+
 def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after: int | None = None) -> dict:
+    if arm_ok(a.map):
+        return _run_armed(a, plan, tc, hold + ARM_LIMIT_S, poll_s, addr_after)
     """Frame of `plan` on the unit, freeze, test cmd `tc`, poll g_stAwtoVf every poll_s until the run ends or `hold`; restore (unfreeze, SDK
     memory mode, console). Poll NAKs are counted, not fatal: the MCU is deaf in a flash halt, and for the whole engine phase (EA = 0).
     addr_after (image runs): the run ends in a self-reset into the new image, whose debug link starts parked: while polls NAK, the link is
@@ -897,23 +1012,28 @@ def image(a) -> int:
         size = -(-len(order) // n)
         secs = order[(k - 1) * size:k * size]
         skipped.append(f"part {k}/{n}: {len(secs)} of {len(order)} sectors")
-    plan = E.plan(img, secs, None, SESSION, F.COPIES)
+    last_run = (not a.run or a.run == len(runs)) and (not a.part or a.part.split("/")[0] == a.part.split("/")[1])
+    man = last_run and arm_ok(a.map)             # the executing image writes the device manifest last; earlier runs only invalidate it
+    plan = E.plan(img, secs, None, SESSION, F.COPIES, manifest=man)
+    if man:
+        skipped.append(f"device manifest of {Path(a.image).name} = last sector {E.MAN_SECTOR:#x} (no ISP step)")
+    nsec = len(plan.header.sectors)
     pages = plan.header.pages
-    pre = FW_REC_S * (len(plan.records) + len(secs))
-    typ = len(secs) * (SE_TYP_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_TYP_S)    # FF7B byte programs; no WRSR
-    worst = len(secs) * (SE_MAX_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_MAX_S) + TW_MAX_S   # byte-path fallback
+    pre = FW_REC_S * (len(plan.records) + nsec)
+    typ = (nsec + man) * (SE_TYP_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_TYP_S)    # FF7B byte programs; no WRSR; + the manifest invalidation erase
+    worst = (nsec + man) * (SE_MAX_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_MAX_S) + TW_MAX_S   # byte-path fallback
     hold = round(PRE_READ_S + FW_FIXED_S + FW_MARGIN * (pre + worst), 1)
-    say(f"stage 7 starting: {len(secs)} sectors ({pages} pages, {len(plan.records)} records), projected {pre + typ:.0f} s "
+    say(f"stage 7 starting: {nsec} sectors ({pages} pages, {len(plan.records)} records), projected {pre + typ:.0f} s "
         f"(pre-pass {pre:.1f} s + write {typ:.1f} s at datasheet typ), datasheet worst {pre + worst:.0f} s, hold limit {hold} s; "
         f"image {Path(a.image).name}; skipped {skipped}; order boot_last, first {plan.header.sectors[0][0]:#x}, last {plan.header.sectors[-1][0]:#x}")
     after = SL.sym(Path(a.map_after), "g_stAwtoVf") if a.map_after else SL.sym(Path(a.map), "g_stAwtoVf")
     res = _run_write(a, plan, COPY_TC[key], hold, POLL_IMAGE_S, addr_after=after)
-    ok = (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_done") == len(secs) and res.get("wr_pages") == pages
+    ok = (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_done") == nsec and res.get("wr_pages") == pages
           and res.get("wr_bad") == 0 and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL and res.get("copy") == (0 if key == "a" else 1))
-    say(f"VERDICT {'IMAGE SELF-WRITE OK: copy ' + key.upper() + ', ' + str(len(secs)) + ' sectors erased, programmed and CRC-verified, self-reset' if ok else 'IMAGE SELF-WRITE NOT OK'}"
+    say(f"VERDICT {'IMAGE SELF-WRITE OK: copy ' + key.upper() + ', ' + str(nsec) + ' sectors erased, programmed and CRC-verified' + (' (device manifest last)' if man else '') + ', self-reset' if ok else 'IMAGE SELF-WRITE NOT OK'}"
         f"; copies after the run: A ok {res.get('a_ok')}, B ok {res.get('b_ok')}")
     (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "copy": key, "run": a.run, "runs": len(runs), "sectors": secs,
-                                                                      "last": plan.header.sectors[-1][0], "result": res}))
+                                                                      "last": secs and E.sector_order(secs)[-1], "manifest": bool(man and ok), "result": res}))
     return 0 if ok else 1
 
 

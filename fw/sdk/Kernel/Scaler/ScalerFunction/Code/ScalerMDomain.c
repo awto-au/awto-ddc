@@ -185,6 +185,7 @@ void ScalerMDomainMemorySettings(StructSDRAMDataInfo *pstFIFOSize)
     {
         static __xdata BYTE s_ucAwtoMemSel = _FRAME_SYNC_LINE_BUFFER;  // one sync line per change of the memory select
 
+        g_ucAwtoMemSetN++;
         if(GET_MEMORY_SELECT() != s_ucAwtoMemSel)
         {
             s_ucAwtoMemSel = GET_MEMORY_SELECT();
