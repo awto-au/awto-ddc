@@ -1889,6 +1889,15 @@ def _video_record(u: dict, n: str, new: Path) -> int:
     return 0
 
 
+@command("capture / flash-frame state over the debug link, read-only (scripts/cap_state.py, #415 / #419): P5_AC, CAP_M1/M2 freeze + status, MCU_DC mux, memory force, freeze record, video-flash result; run it BEFORE any reset when a flash frame never lands",
+         args="[--unit N] [--map F] [--scan N]", kind="action")
+def cmd_cap_state(extra: list[str]) -> int:
+    n, u = _unit(extra)
+    given, scan = _opt(extra, "--map"), _opt(extra, "--scan")
+    b = _live_bus(u)
+    return _dbg_py(b, "cap_state.py", "--unit", n, "--bus", b, "--map", Path(_fwmap(u, given)), *(["--scan", scan] if isinstance(scan, str) else []))
+
+
 @command("host-note lines from the DDR note store over the debug link (docs/note-store.md): --last K | --seq S ...",
          args="[--unit N] [--map F] [--last K | --seq S ...]", kind="action")
 def cmd_ddr_notes(extra: list[str]) -> int:
