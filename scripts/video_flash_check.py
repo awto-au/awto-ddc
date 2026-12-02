@@ -2,12 +2,13 @@
 """Flash-over-video stage 2 (awto-ddc#403): show a stage-1 encoded frame on the unit, read a sample back from DDR, decode it on the host.
 
 usage: ./dev.py video-flash [--unit N] fw [--image BIN] [--sectors 1,2,3|all]   stage 3: the unit's own pre-validate of the frozen frame (test cmd 0x12, writes nothing)
-       ./dev.py video-flash [--unit N] write --sector 0xF8000                        stage 4: test pattern frame, the unit writes its scratch sector (test cmd 0x13),
-                                                                                    then an independent ISP read-back (isp-read) + compare; host displays woken first
+       ./dev.py video-flash [--unit N] write --sector 0xF8000 [--isp-verify]         stage 4: test pattern frame, the unit writes its scratch sector (test cmd 0x13);
+                                                                                    --isp-verify: an extra ISP read-back (isp-read) + compare; host displays woken first
        ./dev.py video-flash [--unit N] isp-read --sector 0xF8000 [--expect blank|pattern]   ISP read of one sector + compare (MCU halted, scaler reset after)
        ./dev.py video-flash [--unit N] write --engine                                same with the bank-14 engine (EA = 0, test cmd 0x15)
        ./dev.py video-flash [--unit N] image                                          stage 7: the unit rewrites its running image (banks 0-13, boot_last) from the frame
-       ./dev.py video-flash [--unit N] image --image NEW.bin --changed-from RUNNING.bin  install NEW: only its sectors that differ (bank 14 first by `flash --banks 14`)
+       ./dev.py video-flash [--unit N] image --image NEW.bin --changed-from RUNNING.bin [--isp-verify]  install NEW: only its sectors that differ (bank 14 first
+                                                                                    by `flash --banks 14`); --isp-verify: ISP read of the last sector written
        ./dev.py video-flash [--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S]   hardware: frame on screen, freeze, read, restore
        ./dev.py video-flash check [READS.json]                                                  offline: decode + compare a saved read set
 - No flash write, no firmware change: frame mode 0x0C, the host window, capture freeze (P5_27 / P45_27 bit2), MCU_DC reads (ddr_capture_check).
@@ -494,14 +495,14 @@ IMG_END = 0xE0000                        # video_flash.c VF_IMG_END: banks 0-13
 ISP_READS_MAX = 4                        # isp-read: sector reads until two in a row agree
 BLK = 24                                 # dbg_xdata.BLK_MAX
 POLL_S = 0.25                            # struct poll period (one poll ~30-60 ms over NVIDIA I2C-over-AUX)
-POLL_IMAGE_S = 2.0                       # stage 7: the debug slave is deaf for the whole engine phase (EA = 0): poll sparsely
+POLL_IMAGE_S = 0.5                       # stage 7: result latency; polls in the engine phase (EA = 0, debug slave deaf) NAK and are counted
 PAGE_B = 256
 SE_TYP_S, SE_MAX_S = 0.040, 0.200        # MX25L8006E Table (datasheet v1.6): tSE, tW, tBP typ / max
 TW_TYP_S, TW_MAX_S = 0.005, 0.040
 TBP_TYP_S, TBP_MAX_S = 9e-6, 50e-6
 VF_TC_WRITE = 0x13                       # AWTO_TC_VFWRITE
 WR_WORST_S = 3.2                         # one scratch-sector run at MX25L8006E maxima (tW 40 ms, tSE 200 ms, tBP 50 us): video_flash.c VF_RUN_LIMIT_MS
-WR_FLAGS_ALL = 0x0F                      # video_flash.c VF_WR_F_ERASED | BLANK | VERIFIED | PROTECTED
+WR_FLAGS_ALL = 0x0D                      # video_flash.c VF_WR_F_ERASED | VERIFIED | PROTECTED (0x02 blank check dropped)
 SR_PROTECTED = 0x9C                      # SRWD | BP2..0 (MX25L8006E), what the SDK WRDis leaves
 POLL_ERR_MAX = 40                        # struct polls that NAK in a row (flash halts make the MCU deaf <= 200 ms; ~30 ms per poll) before the host gives up
 VF_BYTES = 20                            # StAwtoVf (fw/test/video_flash.c): 4 bytes, then 8 big-endian words
@@ -596,7 +597,7 @@ def write_ok(res: dict, plan: E.Plan) -> bool:
 
 def write(a) -> int:
     """Stage 4 on the unit: test-pattern frame for the scratch sector, test cmd 0x13 (SDK path) or 0x15 (--engine: the bank-14 engine, EA = 0).
-    The independent ISP read-back is `isp-read` (dev.py runs it right after, outside the debug link)."""
+    An extra ISP read-back is `isp-read` (dev.py --isp-verify, outside the debug link)."""
     sector = int(a.sector, 0)
     if sector != E.SCRATCH_ADDR:
         raise SystemExit(f"refused: {sector:#x} is not the scratch sector {E.SCRATCH_ADDR:#x} (the firmware's address guard would refuse it too); nothing sent")
@@ -659,7 +660,7 @@ def image(a) -> int:
     ok = (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_done") == len(secs) and res.get("wr_pages") == pages
           and res.get("wr_bad") == 0 and res.get("wr_flags") == WR_FLAGS_ALL)
     say(f"VERDICT {'IMAGE SELF-WRITE OK: ' + str(len(secs)) + ' sectors erased, programmed and CRC-verified by the firmware' if ok else 'IMAGE SELF-WRITE NOT OK'}")
-    (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "sectors": secs, "result": res}))
+    (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "sectors": secs, "last": plan.header.sectors[-1][0], "result": res}))
     return 0 if ok else 1
 
 

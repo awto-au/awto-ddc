@@ -12,8 +12,8 @@ usage: AWTO_SIM_CORE=fast video_flash_sim.py BIN MAP [--image IMG] [--sectors 1]
   w-clean (erase + 16 pages + read-back = the pattern, SR 0x9C after) | w-retry (bad record in copy 0 + burst timeouts in both phases) |
   w-all-bad (record bad in every copy -> lost in the pre-pass, NO erase) | w-guard (one sector that is not the scratch sector -> guard refuses, NO erase / program) |
   w-two (two sectors -> refused before anything) | w-live (not frozen -> refused). Every write case: no erase / program outside the scratch sector.
-- Flash mode (Dan 2026-12-02): every write case ends with flash mode off; LED (P3.5 / P3.6 SFR writes) alternates per page, result colour, then the
-  system colour. w-events (last: leaves the sim unplugged): at the erase the D2 cable is pulled and the source goes away (host DPMS off), D3 is
+- Flash mode (Dan 2026-12-02): every write case ends with flash mode off; LED (P3.5, the one LED) toggles per page, on (ok) / slow blink (error)
+  for 2 s, then the system state's LED; P3.6 stays low. w-events (last: leaves the sim unplugged): at the erase the D2 cable is pulled and the source goes away (host DPMS off), D3 is
   plugged, DDC/CI VCP D6 = 4 and test cmd 0x3E (POWER key path) arrive, mid-write a SOURCE key (key router): all ignored + logged, the write
   completes, power / mode state unchanged, capture freeze never written. (P3.0 POWER is not driven: the paced key reader needs >= 5 passes.)
 Log: tmp/logs/video_flash_sim.log ; exit 1 on a failed check.
@@ -43,7 +43,8 @@ IE = 0xA8                                           # SFR IE: bit 7 = EA
 IMG_SECTORS = (0x00, 0x01, 0x10, 0x25, 0x33)        # image cases: bank 0 sectors 0 / 1 (vectors, common), bank 1 common, two banked sectors
 SCRATCH = E.SCRATCH_ADDR >> 12                      # fw/test/video_flash.c VF_WR_SECTOR_ADDR
 SR_PROT, SR_OPEN = 0x9C, 0x02
-P3, D2_PIN, D3_PIN = 0xB0, 0xFE32, 0xFE2C           # P3.5 / P3.6 LED; D2 / D3 cable status cells (wake_sim.py, 1 = no cable)
+P3, D2_PIN, D3_PIN = 0xB0, 0xFE32, 0xFE2C           # P3.5 LED, P3.6 held low; D2 / D3 cable status cells (wake_sim.py, 1 = no cable)
+WR_FLAGS_ALL = 0x0D                                 # video_flash.c VF_WR_F_ERASED | VERIFIED | PROTECTED
 TC_KEY_SOURCE = 0x05                                # test cmd: SOURCE key injected through AwtoKeyRoute (fw/test/testcmd.c #33)
 LED_HOLD_MS = 2000                                  # video_flash.c VF_LED_HOLD_MS
 NV_LO, NV_HI = 0xFB000, 0xFD000                     # settings store (docs/flash-registry.md): the flush gate may write it after a run
@@ -339,7 +340,8 @@ def write_cases(r: Run, cases: list[str]) -> None:
         r.check(fm_after == 0 and any("flash mode off" in ln for ln in sysl), f"{case}: flash mode left (flag 0, 'flash mode off' line)")
         frz_in_fm = [x for x in r.w.frz if x[2]]
         r.check(not frz_in_fm, f"{case}: capture freeze registers never written in flash mode", str(frz_in_fm[:3]))
-        say(f"      LED (ms, P3.5 on, P3.6 standby) during the run: {[(round(t), a_, b_) for t, a_, b_ in led_run][:24]}{' ...' if len(led_run) > 24 else ''}")
+        r.check(all(x[2] == 0 for x in r.w.led), f"{case}: P3.6 stays low (one LED on P3.5)")
+        say(f"      LED (ms, P3.5, P3.6) during the run: {[(round(t), a_, b_) for t, a_, b_ in led_run][:24]}{' ...' if len(led_run) > 24 else ''}")
         say(f"      LED after: {[(round(t), a_, b_) for t, a_, b_ in r.w.led[len(led_run):]][:12]}")
         back = [ln for ln in sysl if "power LED back" in ln]
         r.check(bool(back), f"{case}: LED back to the system state after the hold", f"{len(back)} line(s)")
@@ -347,7 +349,7 @@ def write_cases(r: Run, cases: list[str]) -> None:
             ign = [ln for ln in sysl if "IGNORED:flash mode" in ln or "flash mode:ignored key" in ln or "held until the write ends" in ln]
             for ln in sysl:
                 say(f"      ring: {ln}")
-            r.check(v["state"] == ST_OK and v["wr_flags"] == 0x0F and sect == img[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR],
+            r.check(v["state"] == ST_OK and v["wr_flags"] == WR_FLAGS_ALL and sect == img[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR],
                     "w-events: the write completes, sector == the pattern", str(v))
             r.check(seen.get("fm_at_erase") == 1, "w-events: flash mode on at the erase")
             r.check(any("flash mode:ignored key" in ln for ln in ign), "w-events: front key (SOURCE, key router) ignored + logged")
@@ -359,13 +361,12 @@ def write_cases(r: Run, cases: list[str]) -> None:
             r.check(v["wr_ign"] >= 4, f"w-events: {v['wr_ign']} event(s) counted as ignored")
         elif case in ("w-clean", "w-retry"):
             r.check(v["state"] == ST_OK and v["why"] == 0 and fl.erases == [SCRATCH * F.SECTOR] and v["wr_pages"] == 16 and v["wr_bad"] == 0
-                    and v["wr_flags"] == 0x0F and v["wr_sr"] == SR_PROT and v["wr_before"] == sum(b != 0xFF for b in old),
+                    and v["wr_flags"] == WR_FLAGS_ALL and v["wr_sr"] == SR_PROT and v["wr_before"] == sum(b != 0xFF for b in old),
                     f"{case}: one erase, 16 pages, read-back CRC ok, SR 0x9C", str(v))
             r.check(sect == img[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR], f"{case}: flash sector == the test pattern (independent compare)")
-            col = [x[1:] for x in led_run if x[1] != x[2]]                   # one colour lit (bit writes pass through (0,0) / (1,1))
-            alt = sum(1 for i in range(1, len(col)) if col[i] != col[i - 1])
-            r.check(alt >= 15 and led_run[-1][1:] == (1, 0) and any("power LED on colour (write ok)" in ln for ln in sysl),
-                    f"{case}: LED colours alternate per page ({alt} swaps), on colour at the end", str(led_run[-3:]))
+            tog = sum(1 for i in range(1, len(led_run)) if led_run[i][1] != led_run[i - 1][1])
+            r.check(tog >= 15 and led_run[-1][1:] == (1, 0) and any("power LED on (write ok)" in ln for ln in sysl),
+                    f"{case}: LED toggles per page ({tog} toggles), on at the end", str(led_run[-3:]))
             r.check(any("read-back CRC32 ok" in ln for ln in lines) and any("16 page(s) programmed" in ln for ln in lines), f"{case}: sync lines say so")
             if case == "w-retry":
                 r.check(v["alt"] >= 2 and v["retry"] >= 10, "w-retry: copy fallback in both phases, burst re-reads counted", f"alt {v['alt']} retry {v['retry']}")
@@ -375,9 +376,10 @@ def write_cases(r: Run, cases: list[str]) -> None:
                     f"{case}: refused (why {why}), nothing erased or programmed, the scratch sector keeps its old bytes", str(v))
             if case == "w-guard":
                 r.check(any("REFUSED by the address guard" in ln for ln in lines), "w-guard: the guard line is logged")
-                blink = [x for x in r.w.led[len(led_run):] if x[1] == 0]
-                r.check(sum(1 for i in range(1, len(blink)) if blink[i][2] != blink[i - 1][2]) >= 4 and any("standby colour fast blink" in ln for ln in sysl),
-                        "w-guard: error = standby colour blinking after the run", str(blink[:6]))
+                blink = r.w.led[len(led_run) - 1:]
+                tog = sum(1 for i in range(1, len(blink)) if blink[i][1] != blink[i - 1][1])
+                r.check(tog >= 3 and any("power LED slow blink" in ln for ln in sysl),
+                        f"w-guard: error = LED slow blink after the run ({tog} toggles in the 2 s hold)", str(blink[:6]))
 
 
 def engine_cases(r: Run, cases: list[str]) -> None:
@@ -421,7 +423,7 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         if case in ("e-clean", "i-clean"):
             want = secs if case == "e-clean" else E.sector_order(secs)
             r.check(case != "e-clean" or v["wr_before"] == F.SECTOR - F.PAGES_PER_SECTOR, "e-clean: the engine counted the old content before its erase (4096 - 16 bytes 0xFF)", str(v["wr_before"]))
-            r.check(v["state"] == ST_OK and v["wr_done"] == len(secs) and v["wr_flags"] == 0x0F and fl.ea == {0},
+            r.check(v["state"] == ST_OK and v["wr_done"] == len(secs) and v["wr_flags"] == WR_FLAGS_ALL and fl.ea == {0},
                     f"{case}: every sector written + verified, EA = 0 at every erase / program", str(v))
             r.check(order == want and (case == "e-clean" or set(order[-2:]) == {0, 1}), f"{case}: erase order = header order (boot_last: bank 0 common sectors last)", str(order))
             r.check(all(fl.mem[x * F.SECTOR:(x + 1) * F.SECTOR] == img[x * F.SECTOR:(x + 1) * F.SECTOR] for x in secs), f"{case}: flash == the image in every listed sector")

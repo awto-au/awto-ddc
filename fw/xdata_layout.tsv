@@ -9,7 +9,7 @@ ScalerCommonDPRx1	0xd700	716	24
 RL6449_Series_DPRx1_INT	0xd700	740	6
 awto_settings_vcp	0xd700	746	52
 RTD2014NVRamOsd	0xd700	811	89
-video_flash	0xd700	900	194
+video_flash	0xd700	900	195
 RL6449_Series_TMDSRx2	0xd700	1156	82
 ScalerDisplayDPTx	0xd700	1238	77
 ScalerMeasure	0xd700	1392	66

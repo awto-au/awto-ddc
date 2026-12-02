@@ -15,7 +15,7 @@
     "docs/monitors/gpio-roles.md",
     "docs/reversing/dahua-fw/gpio-ir.md",
     "re/jxc-4k/gpio_audit.tsv",
-    "fw/overlay/Pcb/RL6449/LQFP_216/RL6449_AWTO_JXC4K_PINSHARE.h"
+    "fw/sdk/Pcb/RL6449/LQFP_216/RL6449_AWTO_JXC4K_PINSHARE.h"
   ],
   "pins": [
     {
@@ -2024,7 +2024,7 @@
       "pin": 91,
       "datasheet_signal": "GPIO",
       "summary": "Timing-controller or MCU GPIO pad.",
-      "description": "Package pin 91. Datasheet signal: GPIO. Live pin-share decode: P3D5o<PP>. Realtek QA-B reference profile selects: dptx_aux_ch_p. Reverse-engineered JXC board role: front power LED normal/on colour.",
+      "description": "Package pin 91. Datasheet signal: GPIO. Live pin-share decode: P3D5o<PP>. Realtek QA-B reference profile selects: dptx_aux_ch_p. Reverse-engineered JXC board role: front power LED (the one LED fitted).",
       "electrical_notes": "GPIO-capable pad; datasheet generally identifies 5 V tolerance when powered off.",
       "buses": [
         "GPIO"
@@ -2037,16 +2037,16 @@
       "configured_function": "P3D5o<PP>",
       "realtek_demo_raw": "3",
       "realtek_demo_function": "dptx_aux_ch_p",
-      "board_use": "front power LED normal/on colour",
+      "board_use": "front power LED (the one LED fitted)",
       "confidence": "confirmed-role",
-      "evidence": "original-fw LED state machine",
+      "evidence": "original-fw LED state machine + Dan 2026-12-02 (#95)",
       "coverage": "firmware-visible mux pin"
     },
     {
       "pin": 92,
       "datasheet_signal": "GPIO",
       "summary": "Timing-controller or MCU GPIO pad.",
-      "description": "Package pin 92. Datasheet signal: GPIO. Live pin-share decode: P3D6o<PP>. Realtek QA-B reference profile selects: dptx_aux_ch_n. Reverse-engineered JXC board role: front power LED standby colour.",
+      "description": "Package pin 92. Datasheet signal: GPIO. Live pin-share decode: P3D6o<PP>. Realtek QA-B reference profile selects: dptx_aux_ch_n. Reverse-engineered JXC board role: unknown: original fw drives it as a standby LED, none fitted; held low.",
       "electrical_notes": "GPIO-capable pad; datasheet generally identifies 5 V tolerance when powered off.",
       "buses": [
         "GPIO"
@@ -2059,9 +2059,9 @@
       "configured_function": "P3D6o<PP>",
       "realtek_demo_raw": "3",
       "realtek_demo_function": "dptx_aux_ch_n",
-      "board_use": "front power LED standby colour",
-      "confidence": "confirmed-role",
-      "evidence": "original-fw LED state machine",
+      "board_use": "unknown: original fw drives it as a standby LED, none fitted; held low",
+      "confidence": "inferred",
+      "evidence": "original-fw LED state machine + Dan 2026-12-02 (#95)",
       "coverage": "firmware-visible mux pin"
     },
     {

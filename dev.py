@@ -983,10 +983,10 @@ FLASH_RC_NO_ISP = (2, 3)        # rtd_flash_image returned before the MCU was ha
 
 
 def _flash_led_back(u: dict, bus: int, why: str) -> None:
-    """after the prepare command, the flash stopped before ISP: an MCU reset (dev.py reset path) boots the LED back to the state colour"""
+    """after the prepare command, the flash stopped before ISP: an MCU reset (dev.py reset path) sets the LED for the system state again"""
     log(f"flash: stopped before ISP ({why}); LED shows 'flash in progress': resetting the unit (#404)", "WARN")
     rc = _py("rtd_reset.py", bus, "--serial", u["serial"])
-    log("flash: unit reset, LED back to the state colour at boot" if rc == 0 else
+    log("flash: unit reset, LED set by the system state at boot" if rc == 0 else
         f"flash: reset failed (rc {rc}, tmp/logs/rtd_reset.log): LED stays 'flash in progress' until the next state change", "WARN" if rc else "INFO")
 
 
@@ -1052,7 +1052,7 @@ def _flash_direct(extra: list[str]) -> int:
         wmode = "burst"
     log(f"flash: bus {bus} kind {kind}, write mode {wmode}, budget {max_min} min (checked before the first erase)")
     _flash_warn(bus)
-    prepared = _flash_prepare(u, bus)       # #404: pending NVRAM saved, LED both colours; the last firmware call before ISP
+    prepared = _flash_prepare(u, bus)       # #404: pending NVRAM saved, LED off; the last firmware call before ISP
     # #52.12: from here the flash holds an unknown mix; the old tag/map must not be used by dbg/osd/health.
     # tag "" -> _fwmap/_diag find nothing; image stays so `recover` can retry it.
     try:
@@ -1775,10 +1775,11 @@ def cmd_ddr_capture(extra: list[str]) -> int:
     return _dbg_py(b, "ddr_capture_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *extra)
 
 
-@command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; fw = the unit's own firmware pre-validate (stage 3, test cmd 0x12); write = stage 4, the unit writes its scratch sector from the frame (test cmd 0x13) + ISP read-back; isp-read = one sector over ISP; check = decode a saved read set (no hardware, no flash write)",
-         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine] | image [--image NEW.bin --changed-from RUNNING.bin] [--part k/n] | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
+@command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; fw = the unit's own firmware pre-validate (stage 3, test cmd 0x12); write = stage 4, the unit writes its scratch sector from the frame (test cmd 0x13); --isp-verify (write / image) = an extra ISP read-back after the firmware's CRC32 verify; isp-read = one sector over ISP; check = decode a saved read set (no hardware, no flash write)",
+         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine] [--isp-verify] | image [--image NEW.bin --changed-from RUNNING.bin] [--part k/n] [--isp-verify] | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
 def cmd_video_flash(extra: list[str]) -> int:
     n, u = _unit(extra)
+    isp_verify = _flag(extra, "--isp-verify")     # off by default: the firmware's per-sector read-back CRC32 is the verify (Dan 2026-12-02)
     if extra[:1] == ["check"]:
         return _py("video_flash_check.py", *extra)
     if extra[:1] in (["write"], ["isp-read"], ["image"]):
@@ -1792,13 +1793,19 @@ def cmd_video_flash(extra: list[str]) -> int:
         sec = ["--sector", sec] if isinstance(sec, str) else []
         eng = ["--engine"] if _opt(extra, "--engine") else []
         rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], "--map", fwmap, "write", *sec, *eng)
-        rc2 = _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--expect", "pattern", *sec)   # independent read-back, outside the debug link
-        return rc or rc2
+        if rc or not isp_verify:
+            return rc
+        return _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--expect", "pattern", *sec)   # outside the debug link
     img = [] if "--image" in extra else ["--image", _flashed(u)["image"]]
     fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] in (["fw"], ["image"]) else []
     rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
     if rc and (why := _host_off(u)):
         log(f"video-flash rc={rc}{why}", "WARN")
+    if rc == 0 and isp_verify and extra[:1] == ["image"]:  # the last sector the engine wrote (bank 0 common, boot_last)
+        res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
+        new = img[1] if img else extra[extra.index("--image") + 1]
+        return _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--sector", hex(res["last"] * 4096),
+                   "--expect", "image", "--image", new)
     return rc
 
 

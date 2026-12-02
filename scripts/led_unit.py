@@ -6,7 +6,7 @@ usage: led_unit.py TAG          (TAG = tmp/fw/AWT26110002-<tag>-be; image alread
 - States: ACTIVE; power saving (ddcutil VCP D6 = 4 on bus 11); wake (VCP D6 = 1); POWER off / on (test cmd 0x3E).
 - --host-off: host outputs off (host_dpms.py, guarded) around the power-saving sample: the host's live TMDS clock wakes the
   unit about 0.4 s after D6 = 4 (#144 wake by TMDS clock), so without it the sample lands in WAKE SEARCH.
-- Per state: SAMPLES reads SAMPLE_S apart (breathing shows as P3.6 varying), expected colour (led_check.STATE_LED).
+- Per state: SAMPLES reads SAMPLE_S apart (breathing shows as P3.5 varying), expected LED (led_check.STATE_LED).
 - Ends: ring text (sync_log.py) to tmp/logs/led_unit/<tag>.txt; debug link off. Log: tmp/logs/led_unit.log
 """
 import argparse
@@ -27,7 +27,7 @@ TESTCMD, POWER_KEY = 0xF6F8, 0x3E                # isr_g_stAwtoDiag + 0x28 (dbg_
 PWR_OFF, PWR_NORMAL, PWR_SAVING = 1, 2, 3        # Global.h EnumPowerStatus
 MODE_ACTIVE = 3
 POLL_S = 0.3                                     # one xdata read ~0.1 s
-SAMPLES, SAMPLE_S = 6, 0.25                      # 1.5 s: a breathe ramp step is 16 ms, so P3.6 must change between reads
+SAMPLES, SAMPLE_S = 6, 0.25                      # 1.5 s: a breathe ramp step is 16 ms, so P3.5 must change between reads
 # State waits = sysm_sim bounds x1.25: power saving 3 s, off 1.5 s, on 3 s, wake 5.5 s; expiry: logged, the state is sampled anyway
 WAIT_PS_S, WAIT_OFF_S, WAIT_ON_S, WAIT_WAKE_S = 3.75, 1.9, 3.75, 6.9
 HOST_GUARD_S = 15                                # host off -> D6 = 4 -> PS wait 3.75 s -> sample 1.5 s -> link ~1 s = ~8 s; x1.25 + margin for ddcutil
@@ -91,7 +91,7 @@ class Unit:
         p35 = sorted({p[0] for p in pins if p})
         p36 = sorted({p[1] for p in pins if p})
         ok = mode == want and {LED.ON: (p35 == [1] and p36 == [0]), LED.OFF: (p35 == [0] and p36 == [0]),
-                               LED.BREATHE: (p35 == [0] and p36 == [0, 1])}[want]
+                               LED.BREATHE: (p35 == [0, 1] and p36 == [0])}[want]
         table.append((state, want, mode, p35, p36, ok))
         say(f"  {'PASS' if ok else 'FAIL'} {state}: want {want}; isr_g_ucAwtoLedMode {mode}, P3.5 {p35}, P3.6 {p36} ({SAMPLES} reads)")
 

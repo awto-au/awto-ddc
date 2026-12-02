@@ -62,8 +62,8 @@ static const __code BYTE tSysPower[AWTO_SYS_STATES] =
     _POWER_STATUS_SAVING, _POWER_STATUS_NORMAL, _POWER_STATUS_NONE,
 };
 
-// Power LED per state (awto-ddc#95, Dan 2026-11-12): on colour while on, standby colour breathing in power saving, off when
-// OFF. DOWN (AWTO_LED_TARGET): its target's colour at once (SysMachineLed).
+// Power LED per state (awto-ddc#95, Dan 2026-11-12): on while on, breathing in power saving, off when OFF.
+// DOWN (AWTO_LED_TARGET): its target's LED at once (SysMachineLed).
 #define AWTO_LED_TARGET                         0xFF
 static const __code BYTE tSysLed[AWTO_SYS_STATES] =
 {
@@ -76,7 +76,7 @@ bit SysJudgeCheckStatus(void);
 WORD SysJudgeGetActiveWaitTime(void);
 
 //--------------------------------------------------
-// Description  : The LED's one writer: the colour of the state just entered, set (and logged) only when it changes
+// Description  : The LED's one writer: the LED of the state just entered, set (and logged) only when it changes
 // Input Value  : ucState --> AWTO_SYS_*
 // Output Value : None
 //--------------------------------------------------
@@ -95,7 +95,7 @@ static void SysMachineLed(BYTE ucState)
 }
 
 //--------------------------------------------------
-// Description  : AC on (ScalerMcuGpioInitial, PCB_LED_AC_ON_INITIAL): the AC ON colour once the GPIO latches are set
+// Description  : AC on (ScalerMcuGpioInitial, PCB_LED_AC_ON_INITIAL): the AC ON LED once the GPIO latches are set
 // Input Value  : None
 // Output Value : None
 //--------------------------------------------------
@@ -131,7 +131,7 @@ void SysMachineFlashHeld(void)
 }
 
 //--------------------------------------------------
-// Description  : Prepare for flash (#404): both colours, held through ISP; the next boot's SysMachineLedBoot sets the state colour
+// Description  : Prepare for flash (#404): LED off (distinct from normal on), held through ISP; the next boot's SysMachineLedBoot sets it
 // Input Value  : None
 // Output Value : None
 //--------------------------------------------------

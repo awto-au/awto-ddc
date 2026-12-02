@@ -64,10 +64,10 @@ BA	11	n	flash frame write stopped (7 guard, 8 lost, 9 erase, 10 verify, 12 prote
 BA	12	ms	flash frame write:erase still busy (WIP) after %	error
 BA	13	n	flash mode:ignored key % (front key id)	warning
 BA	14	n	flash mode:power / mode target % held until the write ends (power << 4 | mode reset)	warning
-BA	15	-	flash mode on:requests, keys, source / mode changes ignored; power LED alternates per page	flash
+BA	15	-	flash mode on:requests, keys, source / mode changes ignored; power LED toggles per page	flash
 BA	16	n	flash mode off:% event(s) ignored	flash
-BA	17	-	flash mode:power LED on colour (write ok)	flash
-BA	18	-	flash mode:power LED standby colour fast blink (write error)	error
+BA	17	-	flash mode:power LED on (write ok)	flash
+BA	18	-	flash mode:power LED slow blink (write error)	error
 BA	19	-	flash mode:power LED back to the system state	flash
 BA	1A	-	flash frame write refused:the watchdog counts flash halts (FFEA sf_hlt_wdt_en off)	error
 BA	1B	n	flash mode:ignored port change % (port x 256 + cable 1, clock 2, link 4, DDC 8, AUX 16)	warning
@@ -160,9 +160,9 @@ C0	05	vport	picture lost on %
 13	*	sys	system:%
 14	*	sysreq	system:%
 1C	00	sname	LED:off (%)
-1C	01	sname	LED:on colour (%)
-1C	02	sname	LED:standby colour breathing (%)
-1C	03	sname	LED:both colours, flash in progress (%)
+1C	01	sname	LED:on (%)
+1C	02	sname	LED:breathing (%)
+1C	03	sname	LED:off, flash in progress (%)
 90	14	-	judge:source unstable
 90	15	-	judge:timing change
 90	16	-	judge:interlace change

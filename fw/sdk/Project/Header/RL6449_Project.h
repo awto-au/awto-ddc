@@ -69,16 +69,16 @@
 #define AWTO_RGB_TIMING_CYAN                                    0, 220, 255
 
 //--------------------------------------------------
-// awto two-colour power LED (bLED_ON = P3.5 on colour, bLED_STANDBY = P3.6 standby colour; awto-ddc#95)
-// One owner: the system machine (SysJudge.c SysMachineLed) per state; line "LED: <colour> (<state>)" per change (sync.tsv 1C).
+// awto power LED: ONE LED on bLED_ON (P3.5) (Dan 2026-12-02, awto-ddc#95); P3.6 role unknown, held low.
+// One owner: the system machine (SysJudge.c SysMachineLed) per state; line "LED: <mode> (<state>)" per change (sync.tsv 1C).
 //--------------------------------------------------
 #define AWTO_LED_OFF                                            0       // also the sync.tsv 1C arg
 #define AWTO_LED_ON                                             1
 #define AWTO_LED_BREATHE                                        2
-#define AWTO_LED_FLASH                                          3       // flash: ISR breathing off; video flash drives the pins (#403), prepare 0x71 = both on, held through ISP (#404)
-extern void AwtoLedFlash(unsigned char ucOn, unsigned char ucStby);    // flash mode only: pin levels, 1 = lit
-extern void SysMachineLedNow(void);             // the current state's colour again (flash mode exit)
-#define AWTO_LED_PINS(on, stby)                                 { isr_g_ucAwtoLedMode = AWTO_LED_FLASH; bLED_ON = ((on) != 0); bLED_STANDBY = ((stby) != 0); }   // flash mode only: the bank-14 engine (EA = 0, led.c may be mid-rewrite)
+#define AWTO_LED_FLASH                                          3       // flash: ISR breathing off; video flash drives the pin (#403), prepare 0x71 = off, held through ISP (#404)
+extern void AwtoLedFlash(unsigned char ucOn);   // flash mode only: 1 = lit
+extern void SysMachineLedNow(void);             // the current state's LED again (flash mode exit)
+#define AWTO_LED_PIN(on)                                        { isr_g_ucAwtoLedMode = AWTO_LED_FLASH; bLED_ON = ((on) != 0); }   // flash mode only: the bank-14 engine (EA = 0, led.c may be mid-rewrite)
 #define AWTO_SW_EV_LED                                          0x1C    // LED change: arg AWTO_LED_*, ring value = system state (AWTO_SYS_*)
 extern volatile __xdata unsigned char isr_g_ucAwtoLedMode;
 extern volatile __xdata unsigned char isr_g_ucAwtoLedPhase;
@@ -94,8 +94,7 @@ extern void SysMachineLedFlash(void);                         // AWTO_LED_FLASH 
 #define AWTO_LED_T2ISR()                                        do { \
                                                                     if(isr_g_ucAwtoLedMode == AWTO_LED_BREATHE) { \
                                                                         isr_g_ucAwtoLedPhase += isr_g_ucAwtoLedLevel; \
-                                                                        bLED_ON = 0; \
-                                                                        bLED_STANDBY = (isr_g_ucAwtoLedPhase < isr_g_ucAwtoLedLevel); \
+                                                                        bLED_ON = (isr_g_ucAwtoLedPhase < isr_g_ucAwtoLedLevel); \
                                                                         if(++isr_g_ucAwtoLedTick >= 16) { \
                                                                             isr_g_ucAwtoLedTick = 0; \
                                                                             if(isr_g_ucAwtoLedUp != 0) { \
@@ -1505,7 +1504,7 @@ extern void SysMachineFlashHeld(void);              // main pass in flash mode: 
 #define AWTO_VF_EV_FM_KEY                                       0x13    // AWTO_SYNC_EV_VFLASH args used outside video_flash.c (sync.tsv BA rows)
 #define AWTO_VF_EV_FM_HELD                                      0x14
 #define AWTO_FLASH_MODE_IGNORE(arg, val)                        { if(g_ucAwtoFlashIgn != 0xFF) { g_ucAwtoFlashIgn++; } AwtoSyncPush(AWTO_SYNC_EV_VFLASH, (arg), (val)); }    // flash-in-video pre-validate (#403): arg VF_EV_* (fw/test/video_flash.c), value = count / ms
-#define AWTO_TC_FLASH_PREP                                      0x71    // test cmd: before ISP: NVRAM flush incl. panel time, LED both colours, done counter (#404)
+#define AWTO_TC_FLASH_PREP                                      0x71    // test cmd: before ISP: NVRAM flush incl. panel time, LED off, done counter (#404)
 #define AWTO_TC_HOST_NOTE                                       0x35    // test cmd: the host wrote the slot (tag = g_usAwtoNoteN + 1) over 0x35: log it (#273)
 extern __xdata unsigned int g_usAwtoNoteN;
 extern __xdata unsigned char g_aucAwtoNote[AWTO_NOTE_SIZE];

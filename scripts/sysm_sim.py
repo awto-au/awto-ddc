@@ -261,7 +261,7 @@ class Run:
             say(f"    {t:7d} {ph:13s} {w:6s} {o:02X} -> {n:02X} {'-' if own is None else own}")
         lines = [x for ph in self.phase_lines.values() for x in ph]
         LED.print_table(say, self.led_table)
-        say(f"  P3.5 / P3.6 changes: {len(self.led.rec)}; P3.6 edges per phase: {self.led.edges}")
+        say(f"  P3.5 / P3.6 changes: {len(self.led.rec)}; P3.5 edges per phase: {self.led.edges}")
         LED.judge_lines(self.lines_seen, self.led_check)
         if self.a.report or not self.has_own:
             say("  report only" + ("" if self.has_own else " (no g_ucAwtoSysOwn in this image)"))

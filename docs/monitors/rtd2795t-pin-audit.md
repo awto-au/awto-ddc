@@ -29,7 +29,7 @@ Generated ledgers:
 
 | Package pins | Scaler pads | Proven board role |
 |---|---|---|
-| 91 / 92 | P3.5 / P3.6, push-pull | two-colour front power indicator: `(1,0)` normal, `(0,1)` standby, `(0,0)` off |
+| 91 / 92 | P3.5 / P3.6, push-pull | Dahua fw: `(1,0)` normal, `(0,1)` standby, `(0,0)` off; board: one LED, on P3.5; P3.6 role unknown (Dan 2026-12-02, #95) |
 | 184 / 185 | P8.4 / P8.5, push-pull | NORMAL-power-state output group; sequenced high on wake and low entering standby/off; loads unresolved |
 | 201 / 202 | P9.7 / PA.0, open-drain | same NORMAL-power-state group; released on and pulled low in standby/off; loads unresolved |
 | 159 | P7.2, push-pull | panel or switched-peripheral power enable |

@@ -12,7 +12,7 @@ usage: settings_keep.py snapshot --bus B --serial S --map MAP [--table T] [--new
     sdk: rows on SDK store fields (nv_gate.c set_sdk_get); same = same (id, name, type, min, max) set + STORE['sdk'].
   aux rows: one bulk XDATA read of settings.c val[] (block path, validated by settings.c `row`); sdk rows: per row (mailbox).
   prepare (dev.py flash, after the snapshot, before ISP): test cmd AWTO_TC_FLASH_PREP: the firmware saves every pending item
-           and panel time (unsaved RAM changes survive the flash), sets the LED to both colours, then counts g_ucAwtoFlashPrep.
+           and panel time (unsaved RAM changes survive the flash), turns the LED off, then counts g_ucAwtoFlashPrep.
   restore: per read row that still exists, a value the flash reset is written back, saved once; a row that held the OLD default
            follows a changed default (#358), also when its layout is unchanged (read after the flash, only those rows).
   dev.py flash runs both around every flash; a failure here only warns, it never fails the flash.
@@ -42,7 +42,7 @@ ROW_BYTES = 19                              # sizeof(struct setting), awto/inclu
 TC_FLASH_PREP = 0x71                        # RL6449_Project.h AWTO_TC_FLASH_PREP
 NV_WHY_FLASH = 8                            # RL6449_Project.h AWTO_NV_WHY_FLASH
 LED_FLASH = 3                               # RL6449_Project.h AWTO_LED_FLASH
-LED_PINS = 0x60                             # P3.5 (bLED_ON) | P3.6 (bLED_STANDBY) in g_ucAwtoLedPins (MCU_FFE3)
+LED_PIN = 0x20                              # P3.5 (bLED_ON, the one LED) in g_ucAwtoLedPins (MCU_FFE3)
 # prepare waits for: main loop reaching the test cmd (blocked <= 375 ms by an OSD draw, #60) + the flush (flash halt 80-600 ms,
 # #150) = 975 ms; x 1.25 -> 1.22 s. Expiry: logged with the elapsed time, the flash goes on (pending changes may be lost)
 PREP_LIMIT_S = 1.22
@@ -337,8 +337,8 @@ def prep_run(io, box, mt: str, sim: bool = False) -> str | None:
         f"flash ops +{d['ops'] - d0['ops']}, mask 0x{d['mask']:02X}; LED mode {lm}, pins 0x{p:02X}")
     if d["why"] != NV_WHY_FLASH or d["flush"] == d0["flush"]:
         return f"no prepare flush seen (why {d['why']}, flushes {d0['flush']} -> {d['flush']})"
-    if lm != LED_FLASH or (not sim and p & LED_PINS != LED_PINS):        # the sim does not model the FFE3 pin read
-        return f"LED mode {lm}, pins 0x{p:02X}: both colours not on"
+    if lm != LED_FLASH or (not sim and p & LED_PIN):                     # the sim does not model the FFE3 pin read
+        return f"LED mode {lm}, pins 0x{p:02X}: LED not off"
     return None
 
 
@@ -350,7 +350,7 @@ def prepare(a) -> int:
     if err != "ok":
         say(f"prepare {a.serial}: FAILED: {err or 'no answer over the debug link'}; pending settings may be lost in this flash ({time.monotonic() - t0:.1f} s)")
         return 1
-    say(f"prepare {a.serial}: NVRAM saved, LED both colours ({time.monotonic() - t0:.1f} s)")
+    say(f"prepare {a.serial}: NVRAM saved, LED off ({time.monotonic() - t0:.1f} s)")
     return 0
 
 

@@ -558,15 +558,15 @@
 //--------------------------------------------------
 // Macro of LED On/Off
 //--------------------------------------------------
-#define bLED_ON                                 (P3_5) // Pin_91, on colour (Dahua 1:d6b2, docs/reversing/dahua-fw/gpio-ir.md section 2)
-#define bLED_STANDBY                            (P3_6) // Pin_92, standby colour
+#define bLED_ON                                 (P3_5) // Pin_91, the one power LED (Dan 2026-12-02, awto-ddc#95)
+#define bLED_STANDBY                            (P3_6) // Pin_92, role unknown (Dahua RE read a second LED, not fitted): held low by led.c
 // P9.0 (Pin_194) is the IR input, P8.4 a NORMAL-state enable (awto-ddc#95): no LED here.
 
 #define _LED_ON                                 1
 #define _LED_OFF                                0
 
-// awto-ddc#95: the system machine owns the LED (SysJudge.c SysMachineLed); the SDK PCB_LED_* calls are gone. AC on: the on
-// colour as soon as the GPIO latches are set (ScalerMcuGpioInitial), like the Dahua init 5:d311.
+// awto-ddc#95: the system machine owns the LED (SysJudge.c SysMachineLed); the SDK PCB_LED_* calls are gone. AC on: LED on
+// as soon as the GPIO latches are set (ScalerMcuGpioInitial), like the Dahua init 5:d311.
 #define PCB_LED_AC_ON_INITIAL()                 SysMachineLedBoot()
 
 

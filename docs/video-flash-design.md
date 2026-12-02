@@ -347,18 +347,19 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 
 ## 13. Stage 4 + 7: the firmware writes its own flash (#403)
 - Code: `fw/test/video_flash.c` (bank 14). Test cmds: 0x13 scratch sector, SDK path (EA = 1, one op per main pass); 0x15 scratch sector, bank-14 engine (EA = 0); 0x14 image (banks 0-13), bank-14 engine. 0x12 (stage 3 check) unchanged.
-- Host: `./dev.py video-flash --unit 3 write [--engine]` (test pattern frame, then an independent ISP read-back + compare), `image` (stage 7: the running image's sectors), `isp-read --sector A --expect blank|pattern`. Host displays woken first (#397).
+- Host: `./dev.py video-flash --unit 3 write [--engine]` (test pattern frame), `image` (stage 7: the running image's sectors), `isp-read --sector A --expect blank|pattern|image`. Host displays woken first (#397).
+- Host flow per run: one frame, one freeze, one test cmd, result polls (0.25 s; image 0.5 s), restore. No ISP read-back by default: the firmware's per-sector read-back CRC32 is the verify; `--isp-verify` adds one ISP sector read (write: the scratch sector; image: the last sector written).
 
 ### Scratch sector 0xF8000
 - Bank 15 page 8. Blank in every vendor dump (`~/vendors/realtek/analysis/dumps/`: bank 15 holds data only in 0xFB000-0xFCFFF); read blank over ISP on unit 3 2026-12-02 (SR 0x9C).
 - No user: settings store 0xFB000-0xFCFFF (SDK EEPROM emulation pages 11-12), manifest 0xFD000, spare 0xFE000 (`flash_state.VOLATILE_RANGES`, kept for the session record); SDK flash-bank options in bank 15 (HDCP 2.2 keys page 0) are off (`_HDCP_*_KEY_LOCATION` = code, HDCP parked); 0xF0000 avoided anyway.
 
 ### Flow
-1. Flash mode on (below), LED on colour.
-2. Pre-pass = stage 3 pre-validate: every record CRC32 + every sector CRC32; any loss, refusal or a sector outside the guard -> stop, nothing erased. Scratch modes: exactly one sector listed (why 11).
-3. Write, per sector in header order (host `boot_last`: bank 0 common sectors last): guard -> erase -> blank check (SDK path) / WIP poll -> per non-blank page: record (8 reads per burst, 8 tries, next copy of 7, port B) -> guard -> program -> read-back compare -> sector CRC32 vs header table.
+1. Flash mode on (below), LED on.
+2. Pre-pass: every record decoded + its record CRC32 + tag; any lost record, refusal or a sector outside the guard -> stop, nothing erased. Scratch modes: exactly one sector listed (why 11). The sector CRC32 vs the header table is computed in the check (0x12) only: in a write run the read-back CRC32 (step 3) covers it (Dan 2026-12-02: no double checking).
+3. Write, per sector in header order (host `boot_last`: bank 0 common sectors last): guard -> erase -> WIP poll -> per non-blank page: record (8 reads per burst, 8 tries, next copy of 7, port B) -> guard -> program -> read-back compare -> sector CRC32 vs header table. No blank check after the erase: the read-back CRC32 catches a bad erase (same as the I2C flasher's default, Dan 2026-12-02).
 4. SR read back = 0x9C (protected) or fail (why 12).
-5. Flash mode off; result `g_stAwtoVf` (35 B) + sync lines `flash frame write ...`; LED result colour 2 s, then the system colour.
+5. Flash mode off; result `g_stAwtoVf` (35 B, `ucWrFlags` = ERASED 0x01 | VERIFIED 0x04 | PROTECTED 0x08) + sync lines `flash frame write ...`; LED result 2 s, then the system state's LED.
 
 ### Address guard
 - `VfGuard` before every erase and every page program: scratch modes `[0xF8000, 0xF9000)`; image mode `[0, 0xE0000)` (banks 0-13). Refused -> why 7, line `flash frame write REFUSED by the address guard: sector index N`, nothing erased.
@@ -367,7 +368,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 ### Two write paths
 - SDK path (0x13): `UserCommonFlashErasePage` / `UserCommonFlashWrite` / `ScalerFlashReadSR` unchanged: per op WRSR(row) + WREN, op, WRSR(0x9C) + WRDI (`ScalerFlashWREN` / `WRDis`, WP# P8.6 released around each WRSR), slow SPI clock (`AwtoFlashWrBegin`). `ScalerFlashWrite` runs WREN / WRDis twice per 256 B page (an empty second page iteration).
 - Bank-14 engine (0x14 / 0x15): the same register sequence re-coded in bank 14 (`Vfu*`), one WREN / WRDis pair per op, EA = 0 for the whole write phase; calls only bank 14 + the common area (bank 14's own common copy is never written). No sync push / SDK call / AwtoMs inside; time from TF2 polls (Timer2 1 ms). Checked from the listing: callees = `Vf*` (bank 14), `AwtoMs` / `AwtoWdtPoke` / runtime library (common).
-- Image write failed after an erase -> `VfuHalt`: WDT poked, standby LED blinking, EA = 0 for ISP rescue (`dev.py flash --unit 3 --full`); no reset onto a mixed image.
+- Image write failed after an erase -> `VfuHalt`: WDT poked, LED slow blink, EA = 0 for ISP rescue (`dev.py flash --unit 3 --full`); no reset onto a mixed image.
 
 ### Flash mode (Dan 2026-12-02)
 - `g_ucAwtoFlashMode`, set at the write-run start (pre-pass included: no mode set may unfreeze the frame), cleared in `VfFinish` (every exit).
@@ -375,7 +376,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 - Dropped + logged: every `SysMachineRequest` (power key path, DDC/CI VCP D6, power-saving timer, input select, cable resets: outcome `IGNORED:flash mode`), every key (`AwtoKeyRoute`), port status changes (cable / clock / link / DDC / AUX: `ignored port change`), settings flush (nv_gate).
 - Watchdog: FFEA[5] `sf_hlt_wdt_en` must be set (checked, else refused, why 14): the counter stops in flash halts (tSE max 200 ms vs warning 200.1 ms / reset 585.9 ms, `docs/watchdog.md` wd8). Poked per burst, per WRSR pair, in the WIP poll.
 - Run limit before the first erase: 4 s scratch (1.25 x 3.2 s datasheet worst case), image + 10 ms per record (1.25 x 8.1 ms measured; 744b3049 has 6 ms: a 175-sector run hit it, below); expiry = why 13, nothing erased.
-- Power LED: on colour at start, on / standby colours alternate per page written, then on colour 2 s (ok) or standby colour 5 Hz blink 2 s (error), then `SysMachineLedNow`.
+- Power LED: one LED on P3.5 (Dan 2026-12-02, #95; P3.6 held low, role unknown). On at start, toggles per page written, then solid on 2 s (ok) or slow blink (1 Hz) 2 s (error), then `SysMachineLedNow`. I2C flash prepare (0x71, #404): LED off through the ISP halt.
 
 ### Times (datasheet MX25L8006E v1.6 Table: tW 5 / 40 ms, tSE 40 / 200 ms, tBP 9 / 50 us, tPP 0.6 / 3 ms typ / max)
 - No firmware delays: every SPI command halts the MCU until it ends (SDK); the WIP poll after an erase is a timeout (1.25 x tSE max = 250 ms, why 9).
@@ -387,14 +388,14 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 
 ### Offline tests (`scripts/video_flash_sim.py`, gate `vflash`, ~9 s)
 - Flash model: FF60 common instructions (WRSR / SE / RDSR / RDID / WRDI), FF7B byte program, MX25L8006E BP protection, every erase / program logged with EA.
-- w-clean, w-retry (bad record in copy 0 + burst timeouts in both phases), w-all-bad (lost -> no erase), w-guard (non-scratch sector -> guard, no erase), w-two, w-live, e-clean (engine, EA = 0), i-clean (5 sectors of the real image, pre-corrupted in the model, restored, boot_last order, EA = 0), i-guard (bank-14 sector listed -> refused before any erase), i-lost, w-events (cable pull + DPMS off + D3 plug + VCP D6 + POWER test cmd + SOURCE key during the write: ignored + logged, write completes, power / mode state unchanged, freeze never written). Every case: no byte outside the listed sectors changed, SR 0x9C at the end, flash mode left, LED sequence.
+- w-clean, w-retry (bad record in copy 0 + burst timeouts in both phases), w-all-bad (lost -> no erase), w-guard (non-scratch sector -> guard, no erase), w-two, w-live, e-clean (engine, EA = 0), i-clean (5 sectors of the real image, pre-corrupted in the model, restored, boot_last order, EA = 0), i-guard (bank-14 sector listed -> refused before any erase), i-lost, w-events (cable pull + DPMS off + D3 plug + VCP D6 + POWER test cmd + SOURCE key during the write: ignored + logged, write completes, power / mode state unchanged, freeze never written). Every case: no byte outside the listed sectors changed, SR 0x9C at the end, flash mode left, LED sequence (P3.5 toggles, P3.6 low).
 - Not simulated: the halt after a failed image write; physical POWER (P3.0) during a write (the paced key reader needs >= 5 passes; the router gate is tested with an injected key).
 
 ### Hardware, unit 3 (NVIDIA DP-3, Rotate 180), image 744b3049 (2026-12-02)
 - Flash of the test image: incremental ISP, 61 of 240 sectors, 1436 s incl. the settings snapshot / restore; health 13/13, disp_rotate 180, console Always, osd_font Spleen.
 - Scratch 0xF8000 read blank over ISP first (SR 0x9C). NVIDIA I2C-over-AUX returns a zeroed 64 B chunk now and then: `isp-read` re-reads until two reads agree (2-4 reads).
 - Stage 4, SDK path (0x13), 11:20: pre-pass 127 ms, write phase 202 ms Timer2 (halts not counted), host 0.75 s from command to result, flash frame 4.0 s on screen; 16 pages, 0 retries, SR 0x9C. ISP read-back: 4081 non-blank bytes, equal to the pattern, SR 0x9C.
-- Engine on the scratch sector (0x15), 11:21: OK, host 0.75 s; ISP read-back equal (same pattern as before: no blank check in 744b3049; added after, not on hardware).
+- Engine on the scratch sector (0x15), 11:21: OK, host 0.75 s; ISP read-back equal.
 - Stage 7 (0x14), running image rewritten, banks 0-13 minus nothing (175 sectors, 2464 pages; EDID sector 0xE2 is in bank 14):
   - one run: refused by the pre-pass limit at 18.8 s (2170 of 2464 pages checked, 8.1 ms per record incl. entries vs 6 ms budgeted); nothing erased, unit unaffected.
   - three runs (`image --part k/3`, boot_last over the whole list, bank 0 common in run 3): 59 / 59 / 57 sectors, 840 / 783 / 841 pages, 0 retries, 0 bad pages, SR 0x9C; pre-pass 4.6 / 5.9 / 6.2 s; host 24.3 / 26.3 / 28.3 s from command to result (engine ~20 s per run, ~23 ms per page incl. erase); flash frame 28-31 s on screen per run. Health 13/13 between runs.
@@ -493,7 +494,7 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 ### Recovery flow
 - Bring-up: chip init -> DDR -> DP AUX / DPCD / EDID RAM -> HPD -> training in EXINT0 -> stream / MSA check (must equal the fixed mode) -> capture replay -> poll DDR for the ladder at line 0 / 1079 on port B (stage 3 code) or the host's GO on 0x35 -> freeze -> pre-validate every record (Q2: 8 reads, 8 tries, next copy, abort before any erase on any loss) -> per sector: device CRC equal = skip, else erase / program / verify with the address guard -> sector 0 last if flagged -> manifest last -> clear request -> WDT reset into the stub.
 - No-frame wait (Q12): ~2.1 s from HPD assert [calc], value from V1; expiry with a valid manifest -> clear the request, WDT reset into main; invalid manifest -> keep waiting (nothing else can run).
-- Status: power LED colours (stage 4 pattern) + 0x35 status block (state, sector, pages done, retries, error code) and a GO byte (Q13): EXINT1 handler + DDC1 slave init, ~0.5-1 KB [guess]; reached over DP through I2C-over-AUX to the D1 DDC channel. Panel dark (no eDP TX).
+- Status: power LED (one LED on P3.5: toggle / on / slow blink, stage 4 pattern) + 0x35 status block (state, sector, pages done, retries, error code) and a GO byte (Q13): EXINT1 handler + DDC1 slave init, ~0.5-1 KB [guess]; reached over DP through I2C-over-AUX to the D1 DDC channel. Panel dark (no eDP TX).
 - Size with the slave: ~48.8 K + 0.5-1 K = ~49.5-50 K of 65 528 B: still fits.
 
 ### Host side

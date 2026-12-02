@@ -280,7 +280,7 @@ def test_prepare_saves_pending_settings_and_sets_the_led_in_the_sim(fw_image):
         d = nv_test.decode(dbg_xdata.read_blocks(bus, nv, nv_test.NV_SIZE))
         assert d["mask"] == 0 and d["why"] == K.NV_WHY_FLASH and d["item_wr"] > d0["item_wr"]
         bus.wait(0.05)                                  # 50 Timer2 ticks: the breathe ISR must leave the pins alone
-        assert bus.m.rd(0xB0, 1, "sfr")[0] & K.LED_PINS == K.LED_PINS        # P3.5 + P3.6 latches
+        assert bus.m.rd(0xB0, 1, "sfr")[0] & K.LED_PIN == 0                  # P3.5 latch: LED off through the ISP halt
         assert bus.xdata(nv_test.sym(mt, "isr_g_ucAwtoLedMode"))[0] == K.LED_FLASH
     finally:
         bus.close()

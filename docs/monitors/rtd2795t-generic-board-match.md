@@ -39,7 +39,7 @@ is only an SDK ancestor, not the physical board.
 | Audio hardware indicated by factory code | P7.4 and P4.5 trace | speaker-amplifier enable plus headphone-jack selection; speakers not fitted/observed on the AWTO units |
 | Controls | live ADC readings plus factory dispatch | SOURCE, MENU, DOWN, UP, AUTO, POWER; two ADC ladders plus digital power key |
 | IR | factory code and pin mux | NEC receiver on package pin 194/P9.0; physical receiver not confirmed |
-| Power/status | firmware writes and live GPIO | two-colour LED on P3.5/P3.6; separate panel, backlight PWM/enable and normal-power control group |
+| Power/status | firmware writes and live GPIO | one power LED on P3.5 (P3.6 role unknown, #95); separate panel, backlight PWM/enable and normal-power control group |
 | Storage | live flash ID | Macronix MX25L8006E-compatible `C2 20 14`, 1 MiB |
 | Factory identity | original EDID and decoded OSD assets | generic `JXC / 4K MONITOR / demoset-1`; Dahua boot-logo atlas |
 

@@ -181,8 +181,8 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
  * AwtoMs does not count the halts (Timer2 ISR blocked), so the limit is an upper bound; expiry stops the run (why VF_W_TIME), logged. */
 #define VF_RUN_LIMIT_MS         4000
 #define VF_REC_LIMIT_MS         10                      // image mode: + per page record, 1.25 x 8.1 ms measured pre-pass rate on unit 3 (design section 13)
-#define VF_LED_HOLD_MS          2000                    // result colour shown this long after the run, then the system state's colour
-#define VF_LED_BLINK_MS         100                     // error: standby colour toggles every 100 ms (5 Hz, visibly fast)
+#define VF_LED_HOLD_MS          2000                    // result (on / slow blink) shown this long after the run, then the system state's LED
+#define VF_LED_SLOW_MS          500                     // error: LED toggles every 500 ms (1 Hz slow blink, Dan 2026-12-02)
 /* Stage 4 scratch sector: bank 15 page 8, blank in every vendor dump, no SDK / awto user (docs/video-flash-design.md 13).
  * Hard guard: every erase and program address must lie inside [VF_WR_SECTOR_ADDR, VF_WR_SECTOR_END), else refused + logged. */
 #define VF_WR_SECTOR_ADDR       0xF8000UL
@@ -196,8 +196,7 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
 #define VF_SR_PROT_MASK         0x9C                    // SRWD | BP2..0
 #define VF_SR_PROTECTED         0x9C                    // tFlashInformation MX25L8006E ucProtectWRSR: what ScalerFlashWRDis leaves
 #define VF_WIP_LIMIT_MS         250                     // tSE max 200 ms (MX25L8006E datasheet) x 1.25: WIP poll after the erase halt; expiry logged, write stopped
-#define VF_WR_F_ERASED          0x01                    // ucWrFlags
-#define VF_WR_F_BLANK           0x02
+#define VF_WR_F_ERASED          0x01                    // ucWrFlags (0x02 was the post-erase blank check: dropped, the read-back CRC32 catches a bad erase)
 #define VF_WR_F_VERIFIED        0x04
 #define VF_WR_F_PROTECTED       0x08
 #define VF_NO_SECTOR            0xFFFF
@@ -237,7 +236,7 @@ typedef struct
     WORD usPagesOk;                                     // page records that passed
     WORD usAlt;                                         // records read from a copy other than 0 (or after a re-read)
     WORD usLost;                                        // records no copy delivered
-    WORD usSecOk;                                       // sectors whose CRC32 matches the header table
+    WORD usSecOk;                                       // check: sectors whose CRC32 matches the header table; write runs: sectors with no lost record
     WORD usSecBad;
     WORD usBurstRetry;                                  // MCU_DC reads repeated after a timeout
     WORD usMs;
@@ -282,7 +281,7 @@ static u32 XD s_ulVfLimit;                              // flash-mode limit for 
 static u8 XD s_ucVfWrPhase;                             // 1 = pre-validate done, write phase running
 static u16 XD s_usVfRecBase;                            // first page record of the (one) sector
 static u32 XD s_ulVfWrT0;
-static u8 XD s_ucVfLed;                                 // 0 none, else the result colour hold after a write run (VF_EV_LED_OK / ERR)
+static u8 XD s_ucVfLed;                                 // 0 none, else the result hold after a write run (VF_EV_LED_OK / ERR)
 static u16 XD s_usVfLedT0;
 __xdata BYTE g_ucAwtoFlashMode;                         // RL6449_Project.h: flash mode
 static u8 XD s_aucVfPort[VF_PORTS];                     // port status (cable / clock / link / DDC / AUX) at flash mode entry: changes are logged, not acted on
@@ -430,7 +429,7 @@ static void VfPreReport(void)                           // pre-validate outcome 
         {
             g_stAwtoVf.ucWhy = VF_W_LOST;
         }
-        else if((g_stAwtoVf.usSecBad != 0) || (g_stAwtoVf.usSecOk != s_usVfNsec))
+        else if((g_stAwtoVf.usSecBad != 0) || ((s_ucVfWr == VF_MODE_CHECK) && (g_stAwtoVf.usSecOk != s_usVfNsec)))
         {
             g_stAwtoVf.ucWhy = VF_W_SECTOR;
         }
@@ -443,7 +442,10 @@ static void VfPreReport(void)                           // pre-validate outcome 
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_HEADER, g_stAwtoVf.usSectors);
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_PAGES_OK, g_stAwtoVf.usPagesOk);
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_VERIFIED, g_stAwtoVf.usSecOk);
+        if(s_ucVfWr == VF_MODE_CHECK)
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_VERIFIED, g_stAwtoVf.usSecOk);
+        }
         if(g_stAwtoVf.usAlt != 0)
         {
             AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ALT, g_stAwtoVf.usAlt);
@@ -523,7 +525,7 @@ static void VfFinish(void)                              // VF_S_DONE and every f
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_FM_OFF, g_ucAwtoFlashIgn);
         s_ucVfLed = (g_stAwtoVf.ucWhy == VF_W_OK) ? VF_EV_LED_OK : VF_EV_LED_ERR;
         s_usVfLedT0 = (u16)AwtoMs();
-        AwtoLedFlash(s_ucVfLed == VF_EV_LED_OK, s_ucVfLed == VF_EV_LED_ERR);
+        AwtoLedFlash(1);                                // ok: solid on; error: slow blink from on (AwtoVfPoll)
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, s_ucVfLed, 0);
     }
     s_ucVfState = VF_S_IDLE;
@@ -701,12 +703,16 @@ static void VfStepPage(void)                            // one page of the curre
 {
     u8 XD p = s_ucVfPage;
     u8 XD i;
+    u8 XD crc = (u8)(s_ucVfWr == VF_MODE_CHECK);        // sector CRC32 in the check only: a write run checks records here, the sector by read-back
 
     if(((s_usVfMask >> p) & 1) != 0)
     {
         if(VfCopyRecord(s_usVfRec, tcVfSyncP, (u16)s_aucVfEnt[0] * VF_PAGES_PER_4K + p) != 0)
         {
-            VfCrcPage(g_aucAwtoVfPage, 0);
+            if(crc != 0)
+            {
+                VfCrcPage(g_aucAwtoVfPage, 0);
+            }
             g_stAwtoVf.usPagesOk++;
         }
         else
@@ -715,14 +721,14 @@ static void VfStepPage(void)                            // one page of the curre
         }
         s_usVfRec++;
     }
-    else
+    else if(crc != 0)
     {
         VfCrcPage(0, VF_PAGE_BLANK_FILL);
     }
     s_ucVfPage++;
     if(s_ucVfPage == VF_PAGES_PER_4K)
     {
-        for(i = 0; i < VF_CRC_BYTES; i++)
+        for(i = 0; (crc != 0) && (i < VF_CRC_BYTES); i++)
         {
             if((u8)~s_aucVfCrc[i] != s_aucVfEnt[VF_E_CRC + i])
             {
@@ -804,7 +810,7 @@ static u8 VfReadSr(void)                                // RDSR at the in-spec w
 }
 
 #pragma place bank(14)
-static void VfStepErase(void)                           // guard, erase the one sector (SDK path: WREN / SE / WRDis), WIP + blank check
+static void VfStepErase(void)                           // guard, erase the one sector (SDK path: WREN / SE / WRDis), WIP poll
 {
     u8 XD s = s_aucVfEnt[0];
     u32 XD ulA = (u32)s << VF_4K_SHIFT;
@@ -831,12 +837,6 @@ static void VfStepErase(void)                           // guard, erase the one 
             return;
         }
     }
-    if(VfSectorScan(ulA) != 0)
-    {
-        VfFail(VF_W_ERASE);
-        return;
-    }
-    g_stAwtoVf.ucWrFlags |= VF_WR_F_BLANK;
     s_ucVfPage = 0;
     s_usVfRec = s_usVfRecBase;
     s_ucVfState = VF_S_PROG;
@@ -865,7 +865,7 @@ static void VfStepProg(void)                            // one page: record (8 r
         AWTO_WDT_FEED(AWTO_WDT_S_POLL);
         (void)UserCommonFlashWrite((BYTE)(ulA >> VF_BANK_SHIFT), (WORD)ulA, VF_PAGE_B, g_aucAwtoVfPage);
         g_stAwtoVf.usWrPages++;
-        AwtoLedFlash(g_stAwtoVf.usWrPages & 1, (g_stAwtoVf.usWrPages & 1) ^ 1);     // the two colours alternate per page written
+        AwtoLedFlash(g_stAwtoVf.usWrPages & 1);         // LED toggles per page written
         VfFlashAt(ulA);
         for(i = 0; i < VF_PAGE_B; i++)
         {
@@ -1009,18 +1009,18 @@ static void VfuProgram(u32 ulA, const u8 XD *pucBuf)   // ScalerFlashWrite, one 
 }
 
 #pragma place bank(14)
-static void VfuLed(u8 ucOn, u8 ucStby)                  // power LED pins directly (led.c is in a bank that may be mid-rewrite)
+static void VfuLed(u8 ucOn)                             // power LED pin directly (led.c is in a bank that may be mid-rewrite)
 {
-    AWTO_LED_PINS(ucOn, ucStby);
+    AWTO_LED_PIN(ucOn);
 }
 
 #pragma place bank(14)
-static void VfuHalt(void)                               // image write failed after an erase: the image is mixed; stay here (WDT poked, standby LED blinking) for ISP rescue
+static void VfuHalt(void)                               // image write failed after an erase: the image is mixed; stay here (WDT poked, LED slow blink) for ISP rescue
 {
     for(;;)
     {
         AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
-        VfuLed(0, (u8)(((VfMs() / VF_LED_BLINK_MS) & 1) ^ 1));
+        VfuLed((u8)(((VfMs() / VF_LED_SLOW_MS) & 1) ^ 1));
     }
 }
 
@@ -1066,7 +1066,7 @@ static u8 VfuPage(u32 ulA, u8 p)                        // one non-blank page: r
     }
     VfuProgram(ulP, g_aucAwtoVfPage);
     g_stAwtoVf.usWrPages++;
-    VfuLed(g_stAwtoVf.usWrPages & 1, (g_stAwtoVf.usWrPages & 1) ^ 1);     // the two colours alternate per page written
+    VfuLed(g_stAwtoVf.usWrPages & 1);                   // LED toggles per page written
     VfFlashAt(ulP);
     for(i = 0; i < VF_PAGE_B; i++)
     {
@@ -1082,7 +1082,7 @@ static u8 VfuPage(u32 ulA, u8 p)                        // one non-blank page: r
 }
 
 #pragma place bank(14)
-static u8 VfuSector(void)                               // one sector: guard, erase + blank check, its pages, read-back CRC32; VF_W_* result
+static u8 VfuSector(void)                               // one sector: guard, erase (WIP poll), its pages, read-back CRC32; VF_W_* result
 {
     u32 XD ulA = (u32)s_aucVfEnt[0] << VF_4K_SHIFT;
     u8 XD p;
@@ -1101,11 +1101,6 @@ static u8 VfuSector(void)                               // one sector: guard, er
     if(VfuErase(ulA) == 0)
     {
         return VF_W_ERASE;
-    }
-    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
-    if(VfSectorScan(ulA) != 0)
-    {
-        return VF_W_ERASE;                              // blank check: proves the erase even when the new content equals the old
     }
     for(p = 0; p < VF_PAGES_PER_4K; p++)
     {
@@ -1166,7 +1161,7 @@ static void VfStepEngine(void)                          // the whole write phase
     AwtoFlashWrEnd();
     if(w == VF_W_OK)
     {
-        g_stAwtoVf.ucWrFlags |= VF_WR_F_BLANK | VF_WR_F_VERIFIED;
+        g_stAwtoVf.ucWrFlags |= VF_WR_F_VERIFIED;
         if((g_stAwtoVf.ucWrSr & VF_SR_PROT_MASK) != VF_SR_PROTECTED)
         {
             w = VF_W_PROTECT;
@@ -1202,7 +1197,7 @@ void AwtoVfWriteStart(BYTE ucMode)                      // test cmds AWTO_TC_VFW
         s_aucVfPort[n] = g_pucAwtoPortSt[n];
     }
     s_ucVfLed = 0;
-    AwtoLedFlash(1, 0);
+    AwtoLedFlash(1);
     AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_FM_ON, 0);
     AwtoVfStart();
     if((s_ucVfState != VF_S_IDLE) && ((AWTO_XB(AWTO_R_WATCHDOG_TIMER) & AWTO_F_WATCHDOG_TIMER_SF_HLT_WDT_EN) == 0))
@@ -1221,7 +1216,7 @@ void AwtoVfPoll(void)                                   // main pass: VF_RECORDS
     {
         AwtoVfStart();
     }
-    if(s_ucVfLed != 0)                                  // result colour after a write run; another LED owner (state change) ends it
+    if(s_ucVfLed != 0)                                  // result after a write run; another LED owner (state change) ends it
     {
         if(isr_g_ucAwtoLedMode != AWTO_LED_FLASH)
         {
@@ -1235,7 +1230,7 @@ void AwtoVfPoll(void)                                   // main pass: VF_RECORDS
         }
         else if(s_ucVfLed == VF_EV_LED_ERR)
         {
-            AwtoLedFlash(0, (u8)(((((u16)AwtoMs() - s_usVfLedT0) / VF_LED_BLINK_MS) & 1) ^ 1));
+            AwtoLedFlash((u8)(((((u16)AwtoMs() - s_usVfLedT0) / VF_LED_SLOW_MS) & 1) ^ 1));
         }
     }
     for(n = 0; (g_ucAwtoFlashMode != 0) && (n < VF_PORTS); n++)       // cable / clock / link / HPD-side changes: logged, the handlers stay held

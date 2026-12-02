@@ -116,8 +116,8 @@ it is shown for comparison and is **not** the JXC board pinout. The SDK contains
 | 88 | NC | Not connected in the LQFP216 package. | N | — | — | — | board connection not traced | package-function-only |
 | 89 | XI | 14.318 MHz crystal input. | N | — | — | — | board connection not traced | package-function-only |
 | 90 | XO | 14.318 MHz crystal output. | N | — | — | — | board connection not traced | package-function-only |
-| 91 | GPIO | Timing-controller or MCU GPIO pad. | Y | P3.5 | P3D5o<PP> | dptx_aux_ch_p | front power LED normal/on colour | confirmed-role |
-| 92 | GPIO | Timing-controller or MCU GPIO pad. | Y | P3.6 | P3D6o<PP> | dptx_aux_ch_n | front power LED standby colour | confirmed-role |
+| 91 | GPIO | Timing-controller or MCU GPIO pad. | Y | P3.5 | P3D5o<PP> | dptx_aux_ch_p | front power LED (the one LED fitted) | confirmed-role |
+| 92 | GPIO | Timing-controller or MCU GPIO pad. | Y | P3.6 | P3D6o<PP> | dptx_aux_ch_n | unknown: original fw drives it as a standby LED, none fitted; held low | inferred |
 | 93 | PVCC | 3.3 V digital pad-ring supply. | N | — | — | — | board connection not traced | package-function-only |
 | 94 | A-ADC0/INT0/GPIO/Test4b | Five-bit low-speed ADC input for keys/sensors; alternate GPIO. | Y | P3.7 | a_adc0_0 | a_adc0_0 | front-key resistor ladder ADC A0 | confirmed |
 | 95 | A-ADC1/INT1/GPIO/Test4b | Five-bit low-speed ADC input for keys/sensors; alternate GPIO. | Y | P4.0 | a_adc1_0 | a_adc1_0 | front-key resistor ladder ADC A1 | confirmed |
