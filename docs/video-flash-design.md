@@ -345,6 +345,50 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 4. Optional second run, whole image: `--sectors all` (3 201 page records, ~14 s of flash frame on screen).
 5. Restore: the tool unfreezes, sets test cmd 0x0D (SDK memory mode) and clears the console; confirm health 13 / 13, `disp_rotate` 180, port B / A untouched. Reflash of the normal image is not needed (the test command is inert unless called).
 
+## 13. Stage 4 + 7: the firmware writes its own flash (#403)
+- Code: `fw/test/video_flash.c` (bank 14). Test cmds: 0x13 scratch sector, SDK path (EA = 1, one op per main pass); 0x15 scratch sector, bank-14 engine (EA = 0); 0x14 image (banks 0-13), bank-14 engine. 0x12 (stage 3 check) unchanged.
+- Host: `./dev.py video-flash --unit 3 write [--engine]` (test pattern frame, then an independent ISP read-back + compare), `image` (stage 7: the running image's sectors), `isp-read --sector A --expect blank|pattern`. Host displays woken first (#397).
+
+### Scratch sector 0xF8000
+- Bank 15 page 8. Blank in every vendor dump (`~/vendors/realtek/analysis/dumps/`: bank 15 holds data only in 0xFB000-0xFCFFF); read blank over ISP on unit 3 2026-12-02 (SR 0x9C).
+- No user: settings store 0xFB000-0xFCFFF (SDK EEPROM emulation pages 11-12), manifest 0xFD000, spare 0xFE000 (`flash_state.VOLATILE_RANGES`, kept for the session record); SDK flash-bank options in bank 15 (HDCP 2.2 keys page 0) are off (`_HDCP_*_KEY_LOCATION` = code, HDCP parked); 0xF0000 avoided anyway.
+
+### Flow
+1. Flash mode on (below), LED on colour.
+2. Pre-pass = stage 3 pre-validate: every record CRC32 + every sector CRC32; any loss, refusal or a sector outside the guard -> stop, nothing erased. Scratch modes: exactly one sector listed (why 11).
+3. Write, per sector in header order (host `boot_last`: bank 0 common sectors last): guard -> erase -> blank check (SDK path) / WIP poll -> per non-blank page: record (8 reads per burst, 8 tries, next copy of 7, port B) -> guard -> program -> read-back compare -> sector CRC32 vs header table.
+4. SR read back = 0x9C (protected) or fail (why 12).
+5. Flash mode off; result `g_stAwtoVf` (35 B) + sync lines `flash frame write ...`; LED result colour 2 s, then the system colour.
+
+### Address guard
+- `VfGuard` before every erase and every page program: scratch modes `[0xF8000, 0xF9000)`; image mode `[0, 0xE0000)` (banks 0-13). Refused -> why 7, line `flash frame write REFUSED by the address guard: sector index N`, nothing erased.
+- Image mode also checks every listed sector in the pre-pass (a bank-14 / bank-15 sector refuses the frame before any erase). Host refuses non-scratch sectors for `write`.
+
+### Two write paths
+- SDK path (0x13): `UserCommonFlashErasePage` / `UserCommonFlashWrite` / `ScalerFlashReadSR` unchanged: per op WRSR(row) + WREN, op, WRSR(0x9C) + WRDI (`ScalerFlashWREN` / `WRDis`, WP# P8.6 released around each WRSR), slow SPI clock (`AwtoFlashWrBegin`). `ScalerFlashWrite` runs WREN / WRDis twice per 256 B page (an empty second page iteration).
+- Bank-14 engine (0x14 / 0x15): the same register sequence re-coded in bank 14 (`Vfu*`), one WREN / WRDis pair per op, EA = 0 for the whole write phase; calls only bank 14 + the common area (bank 14's own common copy is never written). No sync push / SDK call / AwtoMs inside; time from TF2 polls (Timer2 1 ms). Checked from the listing: callees = `Vf*` (bank 14), `AwtoMs` / `AwtoWdtPoke` / runtime library (common).
+- Image write failed after an erase -> `VfuHalt`: WDT poked, standby LED blinking, EA = 0 for ISP rescue (`dev.py flash --unit 3 --full`); no reset onto a mixed image.
+
+### Flash mode (Dan 2026-12-02)
+- `g_ucAwtoFlashMode`, set at the write-run start (pre-pass included: no mode set may unfreeze the frame), cleared in `VfFinish` (every exit).
+- Held: `SysMachineHandler`, `SysSourceHandler`, `SysMachineWork`, `SysDpRxHandler`, `SysTMDSRxHandler` (`SysMain.c`); a pending power / mode target is logged once (`held until the write ends`), it runs after.
+- Dropped + logged: every `SysMachineRequest` (power key path, DDC/CI VCP D6, power-saving timer, input select, cable resets: outcome `IGNORED:flash mode`), every key (`AwtoKeyRoute`), port status changes (cable / clock / link / DDC / AUX: `ignored port change`), settings flush (nv_gate).
+- Watchdog: FFEA[5] `sf_hlt_wdt_en` must be set (checked, else refused, why 14): the counter stops in flash halts (tSE max 200 ms vs warning 200.1 ms / reset 585.9 ms, `docs/watchdog.md` wd8). Poked per burst, per WRSR pair, in the WIP poll.
+- Run limit before the first erase: 4 s scratch (1.25 x 3.2 s datasheet worst case), image + 6 ms per record; expiry = why 13.
+- Power LED: on colour at start, on / standby colours alternate per page written, then on colour 2 s (ok) or standby colour 5 Hz blink 2 s (error), then `SysMachineLedNow`.
+
+### Times (datasheet MX25L8006E v1.6 Table: tW 5 / 40 ms, tSE 40 / 200 ms, tBP 9 / 50 us, tPP 0.6 / 3 ms typ / max)
+- No firmware delays: every SPI command halts the MCU until it ends (SDK); the WIP poll after an erase is a timeout (1.25 x tSE max = 250 ms, why 9).
+- Firmware `usWrMs` is Timer2 time: flash halts are not counted (Timer2 ISR blocked). The host times the whole run.
+
+### Sizes / speed (2026-12-02, image 744b3049)
+- Bank 14 +3.9 KB vs main (12 442 B free), sync texts +1.2 KB (bank 10), XDATA +51 B (`video_flash` re-homed).
+- Main loop idle: 172 773 vs 172 792 sim cycles per pass (main d2b07133), work equal (`docs/speed-bench.tsv`).
+
+### Offline tests (`scripts/video_flash_sim.py`, gate `vflash`, ~9 s)
+- Flash model: FF60 common instructions (WRSR / SE / RDSR / RDID / WRDI), FF7B byte program, MX25L8006E BP protection, every erase / program logged with EA.
+- w-clean, w-retry (bad record in copy 0 + burst timeouts in both phases), w-all-bad (lost -> no erase), w-guard (non-scratch sector -> guard, no erase), w-two, w-live, e-clean (engine, EA = 0), i-clean (5 sectors of the real image, pre-corrupted in the model, restored, boot_last order, EA = 0), i-guard (bank-14 sector listed -> refused before any erase), i-lost, w-events (cable pull + DPMS off + D3 plug + VCP D6 + POWER test cmd + SOURCE key during the write: ignored + logged, write completes, power / mode state unchanged, freeze never written). Every case: no byte outside the listed sectors changed, SR 0x9C at the end, flash mode left, LED sequence.
+- Not simulated: the halt after a failed image write; physical POWER (P3.0) during a write (the paced key reader needs >= 5 passes; the router gate is tested with an injected key).
 ## 14. Stand-alone recovery in bank 14 + boot stub in sector 0 (Dan 2026-12-02, offline size study)
 
 Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone recovery firmware in bank 14; afterwards the unit rewrites its whole image over video by itself, also with a broken main firmware. The flash frame does not reach the panel: no eDP TX, panel timing, backlight or OSD; one fixed input mode only. Replaces the section 9 claim "boot-time video recovery not feasible / 80-100 KB" (that figure was as-built incl. panel).

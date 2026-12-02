@@ -420,6 +420,7 @@ def engine_cases(r: Run, cases: list[str]) -> None:
                 f"{case}: no byte outside the listed sectors changed")
         if case in ("e-clean", "i-clean"):
             want = secs if case == "e-clean" else E.sector_order(secs)
+            r.check(case != "e-clean" or v["wr_before"] == F.SECTOR - F.PAGES_PER_SECTOR, "e-clean: the engine counted the old content before its erase (4096 - 16 bytes 0xFF)", str(v["wr_before"]))
             r.check(v["state"] == ST_OK and v["wr_done"] == len(secs) and v["wr_flags"] == 0x0F and fl.ea == {0},
                     f"{case}: every sector written + verified, EA = 0 at every erase / program", str(v))
             r.check(order == want and (case == "e-clean" or set(order[-2:]) == {0, 1}), f"{case}: erase order = header order (boot_last: bank 0 common sectors last)", str(order))

@@ -1052,59 +1052,79 @@ static u8 VfuEntry(void)                                // header entry of secto
 }
 
 #pragma place bank(14)
-static u8 VfuSector(void)                               // one sector: guard, erase, its pages (8 reads / 8 tries / next copy), read-back CRC32; VF_W_* result
+static u8 VfuPage(u32 ulA, u8 p)                        // one non-blank page: record (8 reads / 8 tries / next copy) -> guard -> program -> read-back compare
+{
+    u32 XD ulP = ulA + ((u32)p << VF_PAGE_SHIFT);
+    u16 XD i;
+
+    if(VfCopyRecord(s_usVfRec, tcVfSyncP, (u16)s_aucVfEnt[0] * VF_PAGES_PER_4K + p) == 0)
+    {
+        return VF_W_WR_LOST;
+    }
+    s_usVfRec++;
+    if(VfGuard(ulP, VF_PAGE_B) == 0)
+    {
+        return VF_W_GUARD;
+    }
+    VfuProgram(ulP, g_aucAwtoVfPage);
+    g_stAwtoVf.usWrPages++;
+    VfuLed(g_stAwtoVf.usWrPages & 1, (g_stAwtoVf.usWrPages & 1) ^ 1);     // the two colours alternate per page written
+    VfFlashAt(ulP);
+    for(i = 0; i < VF_PAGE_B; i++)
+    {
+        if(AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT) != g_aucAwtoVfPage[i])
+        {
+            g_stAwtoVf.usWrBad++;
+            VfFlashOff();
+            return VF_W_VERIFY;
+        }
+    }
+    VfFlashOff();
+    return VF_W_OK;
+}
+
+#pragma place bank(14)
+static u8 VfuSector(void)                               // one sector: guard, erase + blank check, its pages, read-back CRC32; VF_W_* result
 {
     u32 XD ulA = (u32)s_aucVfEnt[0] << VF_4K_SHIFT;
-    u32 XD ulP;
-    u16 XD i;
     u8 XD p;
+    u8 XD w;
 
     g_stAwtoVf.usWrSector = s_aucVfEnt[0];
     if(VfGuard(ulA, VF_4K_B) == 0)
     {
         return VF_W_GUARD;
     }
+    if(s_ucVfWr == VF_MODE_ENGINE)
+    {
+        g_stAwtoVf.usWrBefore = VfSectorScan(ulA);      // scratch: what the erase must clear (image mode skips it: ~2 ms per sector)
+    }
     g_stAwtoVf.ucWrFlags |= VF_WR_F_ERASED;
     if(VfuErase(ulA) == 0)
     {
         return VF_W_ERASE;
     }
+    AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
+    if(VfSectorScan(ulA) != 0)
+    {
+        return VF_W_ERASE;                              // blank check: proves the erase even when the new content equals the old
+    }
     for(p = 0; p < VF_PAGES_PER_4K; p++)
     {
-        if(((s_usVfMask >> p) & 1) == 0)
+        if(((s_usVfMask >> p) & 1) != 0)                // blank pages stay erased (checked by the sector CRC)
         {
-            continue;                                   // blank page: stays erased (checked by the sector CRC)
-        }
-        if(VfCopyRecord(s_usVfRec, tcVfSyncP, (u16)s_aucVfEnt[0] * VF_PAGES_PER_4K + p) == 0)
-        {
-            return VF_W_WR_LOST;
-        }
-        s_usVfRec++;
-        ulP = ulA + ((u32)p << VF_PAGE_SHIFT);
-        if(VfGuard(ulP, VF_PAGE_B) == 0)
-        {
-            return VF_W_GUARD;
-        }
-        VfuProgram(ulP, g_aucAwtoVfPage);
-        g_stAwtoVf.usWrPages++;
-        VfuLed(g_stAwtoVf.usWrPages & 1, (g_stAwtoVf.usWrPages & 1) ^ 1);     // the two colours alternate per page written
-        VfFlashAt(ulP);
-        for(i = 0; i < VF_PAGE_B; i++)
-        {
-            if(AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT) != g_aucAwtoVfPage[i])
+            w = VfuPage(ulA, p);
+            if(w != VF_W_OK)
             {
-                g_stAwtoVf.usWrBad++;
-                VfFlashOff();
-                return VF_W_VERIFY;
+                return w;
             }
         }
-        VfFlashOff();
     }
     AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
     (void)VfSectorScan(ulA);
-    for(i = 0; i < VF_CRC_BYTES; i++)
+    for(p = 0; p < VF_CRC_BYTES; p++)
     {
-        if((u8)~s_aucVfCrc[i] != s_aucVfEnt[VF_E_CRC + i])
+        if((u8)~s_aucVfCrc[p] != s_aucVfEnt[VF_E_CRC + p])
         {
             return VF_W_VERIFY;
         }

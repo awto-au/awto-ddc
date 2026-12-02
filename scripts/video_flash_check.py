@@ -491,6 +491,7 @@ VF_WR_BYTES = 35                         # StAwtoVf with the stage 4 / 7 fields
 VF_TC_IMAGE, VF_TC_ENGINE = 0x14, 0x15   # AWTO_TC_VFIMAGE / AWTO_TC_VFENGINE
 IMG_END = 0xE0000                        # video_flash.c VF_IMG_END: banks 0-13
 ISP_READS_MAX = 4                        # isp-read: sector reads until two in a row agree
+BLK = 24                                 # dbg_xdata.BLK_MAX
 POLL_S = 0.25                            # struct poll period (one poll ~30-60 ms over NVIDIA I2C-over-AUX)
 POLL_IMAGE_S = 2.0                       # stage 7: the debug slave is deaf for the whole engine phase (EA = 0): poll sparsely
 PAGE_B = 256
@@ -537,6 +538,7 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
     proc = t_on = None
     res: dict = {}
     errs = 0
+    sent = False
     try:
         FT.frame_mode(d.io)
         t_on = time.monotonic()
@@ -547,15 +549,16 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
         while time.monotonic() - t < LAND_S:
             pass
         FT.freeze(d.io, True)
-        seq0 = parse_vfw(d.block(addr, VF_WR_BYTES))["seq"]
+        seq0 = parse_vfw(vf_block(d, addr))["seq"]
         FT.pwr(d.io, FT.TESTCMD, tc)
+        sent = True
         t_cmd = time.monotonic()
         say(f"test cmd {tc:#04x} sent {t_cmd - t_on:.2f} s after the window start")
         done = False
         while time.monotonic() - t_cmd < hold:
             t = time.monotonic()
             try:
-                res = parse_vfw(d.block(addr, VF_WR_BYTES))
+                res = parse_vfw(vf_block(d, addr))
                 if res["seq"] != seq0 and res["state"] != VF_ST_RUN:
                     done = True
                     break
@@ -569,15 +572,20 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
         res["poll_errors"] = errs
         res["done"] = done
     finally:
-        if proc is not None and res.get("done", False):
+        if proc is not None and (res.get("done", False) or not sent):
             FT.finish(d, proc, t_on)
             say(f"flash frame on screen {time.monotonic() - t_on:.2f} s")
-        elif proc is not None:                       # run not finished: the frame stays frozen (a mode set now could unfreeze it mid-write)
+        elif proc is not None:                       # sent, run not finished: the frame stays frozen (a mode set now could unfreeze it mid-write)
             FT.pattern_cmd("quit")
             say(f"run not finished: capture left frozen, host window closed after {time.monotonic() - t_on:.2f} s")
         d.io.close()
     say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')})")
     return res
+
+
+def vf_block(d, addr: int) -> bytes:
+    """g_stAwtoVf in debug-slave blocks (dbg_xdata BLK_MAX = 24 B per read)."""
+    return d.block(addr, BLK) + d.block(addr + BLK, VF_WR_BYTES - BLK)
 
 
 def write_ok(res: dict, plan: E.Plan) -> bool:
