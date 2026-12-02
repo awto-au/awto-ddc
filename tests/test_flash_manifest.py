@@ -144,11 +144,20 @@ def test_noop_flash_reads_one_manifest_sector_and_writes_nothing(tmp_path, _log)
     _log.clear()
     run(isp, tmp_path)
     assert isp.erased == [] and not any(e[0] == "prog" for e in isp.ev)
-    assert S.STATS.sector_reads == 3                                 # read gate 2 + the manifest sector
-    assert S.STATS.crc_runs == 1 and S.STATS.crc_sectors == NIMG      # EVERY skipped sector (blank ones too) is truth-checked
+    assert S.STATS.sector_reads == 2                                 # read gate 1 (calibration record) + the manifest sector
+    assert S.STATS.crc_runs == 0                                     # truth check off by default (valid manifest)
     text = "".join(_log)
     assert "device manifest unchanged (valid, identical): nothing written" in text
     assert re.search(rf"image {NIMG}, erased 0, programmed 0 \(0 pages\), skipped {NIMG}", text)
+    run(isp, tmp_path, truth_check=True)
+    assert S.STATS.crc_runs == 1 and S.STATS.crc_sectors == NIMG      # --truth-check: EVERY skipped sector (blank ones too)
+
+
+def test_stale_manifest_without_truth_check_fails_the_final_crc(tmp_path):
+    isp = fresh(tmp_path)
+    isp.flash[11 * SECTOR + 100] ^= 0x01                              # manifest still says "matches"
+    with pytest.raises(RuntimeError, match="CRC mismatch"):
+        I.flash(isp, img_runs(), opts(tmp_path))
 
 
 def test_one_sector_change_writes_that_sector_and_a_new_manifest(tmp_path):
@@ -184,7 +193,7 @@ def test_stale_manifest_detected_by_truth_check_and_only_that_sector_rewritten(t
     isp = fresh(tmp_path)
     isp.flash[11 * SECTOR + 100] ^= 0x01                              # manifest still says "matches"
     _log.clear()
-    run(isp, tmp_path)
+    run(isp, tmp_path, truth_check=True)
     assert T.sector_set([a for a in isp.erased if a < MAN]) == [11]
     text = "".join(_log)
     assert "manifest stale at run sectors 0-23" in text and "1 sector(s) differ [11]" in text
@@ -195,7 +204,7 @@ def test_stale_manifest_detected_by_truth_check_and_only_that_sector_rewritten(t
 def test_stale_blank_sector_in_a_skipped_run_is_caught(tmp_path):
     isp = fresh(tmp_path)
     isp.flash[6 * SECTOR] = 0x00                                      # image sector 6 is blank; the device sector is not
-    run(isp, tmp_path)
+    run(isp, tmp_path, truth_check=True)
     assert T.sector_set([a for a in isp.erased if a < MAN]) == [6]
 
 
@@ -227,7 +236,7 @@ def test_volatile_sector_is_read_and_compared_every_flash(tmp_path, monkeypatch)
     monkeypatch.setattr(S, "VOLATILE_RANGES", ((5 * SECTOR, 6 * SECTOR, "test settings"),))
     isp = fresh(tmp_path)
     run(isp, tmp_path)
-    assert S.STATS.sector_reads == 4                                  # gate 2 + manifest + the volatile sector
+    assert S.STATS.sector_reads == 3                                  # gate 1 + manifest + the volatile sector
     isp.flash[5 * SECTOR + 9] ^= 0xFF                                 # firmware wrote it at runtime
     run(isp, tmp_path)
     assert T.sector_set([a for a in isp.erased if a < MAN]) == [5]
@@ -249,7 +258,7 @@ def test_without_crc_engine_truth_check_reads_the_skipped_runs(tmp_path):
     isp = fresh(tmp_path)
     isp.crc_broken = True
     isp.flash[11 * SECTOR + 100] ^= 0x01
-    run(isp, tmp_path)
+    run(isp, tmp_path, truth_check=True)
     assert T.sector_set([a for a in isp.erased if a < MAN]) == [11]
     assert S.STATS.sector_reads >= NIMG - len(BLANK_AT)
 
@@ -261,9 +270,9 @@ def test_summary_lines(tmp_path, _log):
         isp.flash[i * SECTOR:(i + 1) * SECTOR] = b"\xff" * SECTOR
     steps = []
 
-    def step(name, img=None):
+    def step(name, img=None, **kw):
         _log.clear()
-        run(isp, tmp_path, img)
+        run(isp, tmp_path, img, **kw)
         steps.append((name, [x.strip().split(" ", 1)[1] for x in _log if "SUMMARY: sectors" in x or "SUMMARY: diff" in x
                              or "SUMMARY: device" in x]))
     step("first flash (no manifest)")
@@ -272,7 +281,7 @@ def test_summary_lines(tmp_path, _log):
     new[7 * SECTOR] ^= 1
     step("one-sector change", bytes(new))
     isp.flash[11 * SECTOR + 3] ^= 1
-    step("stale manifest", bytes(new))
+    step("stale manifest (--truth-check)", bytes(new), truth_check=True)
     for name, lines in steps:
         print(f"## {name}")
         print("\n".join(lines))

@@ -998,7 +998,7 @@ def _settings_restore(u: dict, bus: int, snap, m: Path, tbl: Path | None) -> Non
 
 
 @command("flash an image to a unit over ISP (default: last build); incremental by the on-device manifest (docs/flash-registry.md); GMBUS fallback auto-reset",
-         args="[--unit N] [--full] [--any-image] [--force-ungated] [--banks 14] "
+         args="[--unit N] [--full] [--any-image] [--force-ungated] [--banks 14] [--truth-check] "
               "[--verify crc|readback] [--write-mode byte|burst] [--aux-fast auto|off] [--max-min M] [image.bin]", kind="action")
 def cmd_flash(extra: list[str]) -> int:
     return _thin("flash", extra, _flash_direct)
@@ -1021,7 +1021,7 @@ def _flash_direct(extra: list[str]) -> int:
     any_image = _flag(extra, "--any-image")
     ungated = _flag(extra, "--force-ungated")
     epol = _opt(extra, "--erase-policy")      # block64 (default in rtd_flash_image) | sector, #393
-    passthru = [*(["--erase-policy", epol] if isinstance(epol, str) else [])] + [f for f in ("--blank-check", "--latency-probe") if _flag(extra, f)]    # #380
+    passthru = [*(["--erase-policy", epol] if isinstance(epol, str) else [])] + [f for f in ("--blank-check", "--latency-probe", "--truth-check") if _flag(extra, f)]    # #380
     banks = _opt(extra, "--banks")          # #403: e.g. 14 = the video-flash engine bank; the rest goes by `video-flash image`
     if banks is True:
         raise SystemExit("flash: --banks needs a list (e.g. 14); nothing done")

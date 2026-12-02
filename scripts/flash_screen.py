@@ -9,7 +9,8 @@ usage: flash_screen.py show --bus N          start the screen in the running fir
   (char commands) over the ISP F4/F5 window (rtd_osd.Osd): the text rows only, the cells that changed, as runs of consecutive words.
   When: first update always; then at most once per THROTTLE_S and only while the updates after the first stay within SCREEN_SHARE of
   the time since it (#404); a change of the error counts and the last sector draw at once. The Pac-Man is never rewritten.
-  Layout = scripts/gen_flash_screen.py. Text rows: 1 bank / sector / percent, 2 interface (env AWTO_FLASH_IFACE, set by dev.py), 3 errors.
+  Layout = scripts/gen_flash_screen.py. Host-written: the progress row (address / sector / percent) only, the errors row once non-zero
+  (Dan 2026-12-02, #404); TEXT = False (flasher: short run) = no text at all.
   Display Rotate 180 (marker file): logical cell c is written at cells - 1 - c; the firmware already turned the glyphs.
 Log: ./tmp/logs/flash_screen.log
 """
@@ -58,6 +59,8 @@ CELLS = L.COLS * L.ROWS
 
 COLOR = (WHITE << FG_SHIFT) | BG
 _paint = None                   # Painter of this flash session (first tick creates it, clear() drops it)
+TEXT = True                     # rtd_flash_image.project_s: False when the run is short (SCREEN_TEXT_MIN_S): the red screen only
+ROW_PROGRESS, ROW_ERRORS = 1, 3     # rows_text indexes the host writes
 
 
 def _marker() -> Path:
@@ -130,9 +133,11 @@ def rows_text(info: dict) -> list[str]:
 
 
 def _cells(info: dict) -> dict[int, int]:
-    """Logical cell -> glyph id for everything the host owns: the text rows."""
+    """Logical cell -> glyph id for everything the host owns: the progress row, the errors row once non-zero."""
     out = {}
-    for row, txt in zip(L.ROW_LINES, rows_text(info)):
+    rows = rows_text(info)
+    for i in (ROW_PROGRESS, *((ROW_ERRORS,) if info.get("bad") or info.get("recov") else ())):
+        row, txt = L.ROW_LINES[i], rows[i]
         for c, g in enumerate(L.ids(txt.upper().replace("_", "-"))):
             out[row * L.COLS + c] = g
     return out
@@ -147,7 +152,7 @@ class Painter:
         self.errs: tuple = ()               # (bad, recov) at the last update
         self.first_end = None               # clock at the end of the first update
         self.last_end = 0.0
-        self.first_s = 0.0                  # cost of the first update (the whole text)
+        self.first_s = 0.0                  # cost of the first update (the progress row)
         self.spent = 0.0                    # cost of the updates after the first
         self.msg_s = 0.0                    # seconds per ISP message, measured by the last update
         self.updates = self.msgs = 0
@@ -280,7 +285,7 @@ def shown() -> bool:
 def tick(isp, n: int, info: dict) -> None:
     """Update the text rows for sector n: the changed cells, when the time budget allows (Painter.due)."""
     global _paint
-    if not _marker().exists():
+    if not TEXT or not _marker().exists():
         return
     try:
         if _paint is None:

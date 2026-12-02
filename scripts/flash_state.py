@@ -105,6 +105,7 @@ class FlashState:
     source: str = ""
     commit: str = ""
     time: str = ""
+    crc_cal: str = ""          # CRC engine calibration record of this unit (rtd_flash_image CRC_CAL_ID): later flashes skip the calibration
 
     @classmethod
     def load(cls, path: Path, serial: str, log=print):
@@ -122,7 +123,7 @@ class FlashState:
             log(f"flash-state {path}: unusable ({e}); ignoring it")
             return None
         return cls(path, serial, d["sectors"], d.get("image", ""), d.get("image_size", 0),
-                   d.get("source", ""), d.get("git_commit", ""), d.get("time", ""))
+                   d.get("source", ""), d.get("git_commit", ""), d.get("time", ""), d.get("crc_cal", ""))
 
     @classmethod
     def empty(cls, path: Path, serial: str):
@@ -136,7 +137,7 @@ class FlashState:
         self.time = now_iso()
         d = {"version": VERSION, "serial": self.serial, "sector_size": SECTOR, "image": self.image,
              "image_size": self.image_size, "time": self.time, "git_commit": self.commit,
-             "source": self.source, "sectors": self.sectors}
+             "source": self.source, "crc_cal": self.crc_cal, "sectors": self.sectors}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # atomic replace + fsync of file and dir: the pre-erase "unknown" state survives a host crash too (#96); own tmp name per call
         fd, name = tempfile.mkstemp(prefix=self.path.name + ".", suffix=".tmp", dir=self.path.parent)

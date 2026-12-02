@@ -175,8 +175,8 @@ def test_drift_check_cost_is_small(tmp_path):
     I.flash(isp, img, opts(tmp_path))
     isp.reads = 0
     I.flash(isp, img, opts(tmp_path))
-    # read gate 2 + the manifest sector 1; the rest is hardware CRC, no readback
-    assert isp.reads == 3
+    # read gate 1 (calibration record) + the manifest sector 1; the rest is hardware CRC, no readback
+    assert isp.reads == 2
 
 
 def test_pick_sample():

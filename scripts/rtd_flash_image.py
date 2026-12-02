@@ -9,18 +9,20 @@ usage: rtd_flash_image.py <bus> <image.bin> --serial AWT2611000N [--write] [--no
   --write : then erase + program + verify each differing sector (rtd_flash_sector.py routines), stop at the
             first verify failure (flash left unprotected, no reprotect of a bad image), else re-protect.
   --no-backup (own builds, no dump): INCREMENTAL by the per-unit manifest tmp/fw/<serial>-flash-state.json (scripts/flash_state.py):
-            only sectors whose SHA-256 differs from the manifest are written; a drift guard (readback sample + CRC sweep
-            of the skipped sectors) runs first and a mismatch falls back to a full readback diff.
+            only sectors whose CRC differs from the valid device manifest are written (no manifest: hardware CRC diff of every sector).
+            --truth-check: also CRC every unchanged sector against the image (off by default, Dan 2026-12-02).
             No manifest = write every image sector (then the manifest is created).
   --full  : ignore the manifest, write every image sector.
   --verify: crc (default) = on-chip CRC8 per sector, auto-falls back to readback if the engine fails its
-            in-session calibration (docs/flash-crc.md); readback = compare all 4 KiB back (old behaviour).
+            calibration (docs/flash-crc.md; once per unit, recorded as crc_cal in the flash-state file; later flashes: one read of
+            sector 0 against its hardware CRC = read gate + engine check); readback = compare all 4 KiB back (old behaviour).
   --write-mode: burst (default) = one I2C write of --burst-chunk bytes per page to the 0x70 FIFO; byte = 1 data byte per
             I2C message (#12). A burst error redoes that sector in byte mode. byte on a DP AUX bus is switched to burst
             (~90 s per sector in byte mode there, #177).
   --bus-kind ddc|dp-aux|auto: auto = i2cbus.bus_kind (adapter name / connector link); NVIDIA needs it from devices.json.
-  --max-min M: time budget, checked BEFORE the first erase: a dry page program (256 x 0xFF, flash unchanged) is timed
-            and the run projected; over budget -> byte is retried as burst, else refuse (rc 8, nothing erased).
+  --max-min M: time budget, checked BEFORE the first erase: the run projected at the burst page bound (DRY_PAGE_BOUND_S); near the
+            budget or in byte mode a dry page program (256 x 0xFF, flash unchanged) is timed instead; over budget -> byte is retried
+            as burst, else refuse (rc 8, nothing erased).
             Once writing has started the run never stops for time: a stop would leave a mixed image (#177).
 Exit: never sends the scaler reset while the image region is mixed (erased / part-written in this or an earlier
   session, manifest source write-in-progress|write-failed): the MCU stays halted in ISP and a rerun continues.
@@ -435,6 +437,25 @@ def read_gate(isp) -> bytes:
     return r1
 
 
+CRC_CAL_ID = f"crc8 hw == py, JEDEC {JEDEC_OK.hex()}"     # flash-state crc_cal: what a passed calibration recorded for this unit
+
+
+def gate_and_calibrate(isp, cal: str, verify: str) -> bool:
+    """Read gate (#71) + CRC engine check before any erase; True = verify by on-chip CRC. With this unit's calibration record:
+    one read of sector 0 against its hardware CRC (a bad read or a bad CRC both differ); on a mismatch the full gate decides."""
+    if verify == "crc" and cal == CRC_CAL_ID:
+        t = time.monotonic()
+        r1 = isp.read_flash(0, SECTOR)
+        S.STATS.sector_reads += 1
+        S.STATS.read_s = time.monotonic() - t
+        if isp.flash_crc(0, SECTOR) == S.crc8(r1):
+            log("read gate + CRC engine by the calibration record: one read of sector 0 == its hardware CRC")
+            return True
+        log("read gate: sector 0 read != its hardware CRC: second read + full calibration")
+    s0 = read_gate(isp)
+    return verify == "crc" and crc_calibrate(isp, s0)
+
+
 def crc_calibrate(isp, s0: bytes) -> bool:
     """Is the on-chip CRC the CRC8 we reproduce? Compare against crc8 of a readback of sector 0 (real code,
     non-trivial) and of its first 1 KiB (a second range, catches a stale crc_done/result). False -> readback verify.
@@ -528,21 +549,30 @@ def dry_page(isp, addr: int, crc_ok: bool) -> float:
     return dt
 
 
-def project_s(isp, img: bytes, diff: list[int], crc_ok: bool) -> float:
-    """Projected seconds to write `diff`: per non-blank page the timed dry page, per sector the fixed messages + tSE,
-    plus the warning screen (its time budget run on the port model at the measured write time, #404)."""
-    tp = dry_page(isp, max(diff) * SECTOR + SECTOR - PAGE, crc_ok)
+DRY_PAGE_BOUND_S = 0.33     # burst page upper bound: 1.25 x the slowest burst dry page in the flash log (NVIDIA DP AUX, #404)
+SCREEN_TEXT_MIN_S = 60      # flash work under this: the warning screen stays, no progress text (Dan 2026-12-02, #404)
+
+
+def project_s(isp, img: bytes, diff: list[int], crc_ok: bool, max_s: float = 0) -> float:
+    """Projected seconds to write `diff`: per non-blank page the page time, per sector the fixed messages + tSE, plus the
+    warning screen text (its time budget run on the port model at the measured write time, #404). Page time: burst with the
+    run's upper bound (DRY_PAGE_BOUND_S) inside the budget = the bound; else (byte, near the budget) a timed dry page."""
     tw, tr = _msg_cost(isp)
     pages = sum(img[i * SECTOR + o:i * SECTOR + o + PAGE] != b"\xff" * PAGE for i in diff for o in range(0, SECTOR, PAGE))
     mw, mr = SECTOR_MSGS_AUX if getattr(isp, "aux_fast", False) else SECTOR_MSGS
     fixed = mw * tw + mr * tr + ERASE_S
+    bound = pages * DRY_PAGE_BOUND_S + len(diff) * fixed
+    timed = getattr(isp, "write_mode", "byte") != "burst" or (max_s and bound > max_s)
+    tp = dry_page(isp, max(diff) * SECTOR + SECTOR - PAGE, crc_ok) if timed else DRY_PAGE_BOUND_S
     work = pages * tp + len(diff) * fixed
-    scr = FSCR.simulate(len(diff), work, tw, lambda k, t: _screen_info(diff, k, t)) if FSCR.shown() else None
+    FSCR.TEXT = work >= SCREEN_TEXT_MIN_S
+    scr = FSCR.simulate(len(diff), work, tw, lambda k, t: _screen_info(diff, k, t)) if FSCR.shown() and FSCR.TEXT else None
     RUN.screen_s = scr.first_s + scr.spent if scr else 0.0
     total = work + RUN.screen_s
-    log(f"projection ({getattr(isp, 'write_mode', '?')}): dry page {tp * 1e3:.1f} ms, write {tw * 1e3:.2f} ms, "
+    log(f"projection ({getattr(isp, 'write_mode', '?')}): {'dry page' if timed else 'page bound (no dry page)'} {tp * 1e3:.1f} ms, write {tw * 1e3:.2f} ms, "
         f"read {tr * 1e3:.2f} ms -> {pages} pages + {len(diff)} sectors = {work / 60:.1f} min"
-        + (f" + screen {RUN.screen_s:.0f} s ({scr.summary()})" if scr else " (no screen)") + f" = {total / 60:.1f} min")
+        + (f" + screen {RUN.screen_s:.0f} s ({scr.summary()})" if scr else
+           f" (no screen text: work < {SCREEN_TEXT_MIN_S} s)" if FSCR.shown() else " (no screen)") + f" = {total / 60:.1f} min")
     return total
 
 
@@ -552,20 +582,20 @@ def budget(isp, img: bytes, diff: list[int], o, crc_ok: bool) -> float | None:
     if not diff:
         return 0.0
     try:
-        proj = project_s(isp, img, diff, crc_ok)
+        proj = project_s(isp, img, diff, crc_ok, o.max_min * 60)
     except RuntimeError as e:
         if getattr(isp, "write_mode", "byte") != "burst" or "changed after the 0xFF dry page" in str(e):
             raise
         log(f"WARN: burst dry page failed ({e}); this run uses byte mode (#167)")
         isp.write_mode = "byte"
-        proj = project_s(isp, img, diff, crc_ok)
+        proj = project_s(isp, img, diff, crc_ok, o.max_min * 60)
     if not o.max_min or proj <= o.max_min * 60:
         return proj
     if getattr(isp, "write_mode", "burst") == "byte":
         log(f"byte mode projects {proj / 60:.1f} min > {o.max_min:g} min: trying burst")
         isp.write_mode = "burst"
         try:
-            proj = project_s(isp, img, diff, crc_ok)
+            proj = project_s(isp, img, diff, crc_ok, o.max_min * 60)
         except RuntimeError as e:
             log(f"burst dry page failed ({e})")
             isp.write_mode, proj = "byte", float("inf")
@@ -764,7 +794,7 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
                 return 9
             if k + 1 == PROJECT_AFTER and len(diff) > PROJECT_AFTER:
                 # no time stop once writing: a stop here leaves a mixed image (#177); the budget ran before the first erase
-                # screen time out of the rate (its first update is the whole text), its projected total added back
+                # screen time out of the rate (its first update), its projected total added back
                 act = ((time.monotonic() - t0 - PH.get("screen", 0.0)) / PROJECT_AFTER * len(diff) + RUN.screen_s) / 60
                 over = max_min and act > max_min
                 log(f"{'WARN: ' if over else ''}after {PROJECT_AFTER} sectors: {act:.1f} min projected for {len(diff)}"
@@ -823,6 +853,7 @@ class Opts:
     erase_policy: str = "block64"                   # "sector" = 4 KiB erases only (#393)
     device_manifest: bool = False                   # write the on-device manifest (docs/flash-registry.md); dev.py flash: on
     banks: frozenset | None = None                  # --banks: only these banks' changed sectors (partial image, #403)
+    truth_check: bool = False                       # --truth-check: CRC the unchanged sectors even with a valid device manifest
 
 
 def volatile_map(img: bytes, nimg: int) -> dict:
@@ -854,14 +885,14 @@ def flash(isp, img: bytes, o: Opts, nudge=lambda: None) -> int:
     else:
         log(f"flash-state manifest: {o.manifest} ({state.image or '?'}, {state.source}, {state.time}, {state.commit})")
     S.STATS.__init__()
-    s0 = read_gate(isp) if o.write else b""          # raises before any erase (#71)
-    crc_ok = o.write and o.verify == "crc" and crc_calibrate(isp, s0)
+    crc_ok = o.write and gate_and_calibrate(isp, prev.crc_cal if prev else "", o.verify)      # raises before any erase (#71)
+    state.crc_cal = CRC_CAL_ID if crc_ok else ""
     if o.no_backup and o.write:
         # Dan 2026-11-05: re-dumping our own builds is wasted time; the vendor backup per unit is kept once
         bk = "the unit's vendor backup in ~/vendors/realtek/analysis/dumps"
         icrc = [FM.crc32(img[i * SECTOR:(i + 1) * SECTOR]) for i in range(nimg)]
         vol = volatile_map(img, nimg)
-        cur = None                                  # manifest sector as the device holds it (None = not read / erased)
+        cur = man = None                            # manifest sector as the device holds it (None = not read / erased), parsed
         with phase("gate"):
             if o.full:
                 diff = list(range(nimg))
@@ -887,11 +918,12 @@ def flash(isp, img: bytes, o: Opts, nudge=lambda: None) -> int:
                             S.STATS.sector_reads += 1
                             if isp.read_flash(i * SECTOR, SECTOR) != img[i * SECTOR:(i + 1) * SECTOR]:
                                 diff.append(i)
-                    skip = [i for i in range(nimg) if i not in vol and i not in set(diff)]
-                    stale = S.truth_check(isp, img, skip, crc_ok, log)                                   # (3) every time
-                    diff = sorted(set(diff) | set(stale))
-                    if stale:
-                        RUN.source += f"; STALE at {len(stale)} sector(s)"
+                    if o.truth_check:                   # (3) opt-in: a valid manifest + its invalidation before every erase is the default truth
+                        skip = [i for i in range(nimg) if i not in vol and i not in set(diff)]
+                        stale = S.truth_check(isp, img, skip, crc_ok, log)
+                        diff = sorted(set(diff) | set(stale))
+                        if stale:
+                            RUN.source += f"; STALE at {len(stale)} sector(s)"
         if o.banks is not None:
             rest = [i for i in diff if i * SECTOR // BANK not in o.banks]
             diff = [i for i in diff if i * SECTOR // BANK in o.banks]
@@ -900,6 +932,8 @@ def flash(isp, img: bytes, o: Opts, nudge=lambda: None) -> int:
         skipped = nimg - len(diff)
         RUN.skipped, RUN.image = skipped, nimg
         log(f"--no-backup: writing {len(diff)}/{nimg} sectors, skipping {skipped} unchanged ({RUN.source})")
+        if not o.truth_check and man is not None:
+            log(f"truth check skipped: device manifest valid ({len(diff)} sector(s) differ); --truth-check CRCs the unchanged sectors")
         if budget(isp, img, diff, o, crc_ok) is None:
             return 8
         t_prog = time.monotonic()
@@ -1013,6 +1047,7 @@ def main() -> int:
     ap.add_argument("--blank-check", action="store_true", help="CRC/readback blank check after every erase in the sector retry path "
                     "(default off: the post-program whole-sector CRC is the check)")
     ap.add_argument("--latency-probe", action="store_true", help="log per-message latency in the ISP session before the flash (#380)")
+    ap.add_argument("--truth-check", action="store_true", help="CRC every unchanged sector even when the device manifest is valid (default: off)")
     ap.add_argument("--no-device-manifest", action="store_true", help="do not write the on-device manifest (docs/flash-registry.md)")
     ap.add_argument("--direct", action="store_true", help="allow --write outside dev.py flash (both #167 failures were direct runs)")
     ap.add_argument("--banks", help="only the changed sectors of these 64 KiB banks (e.g. 14: the video-flash engine bank, #403); "
@@ -1052,7 +1087,7 @@ def flash_main(a) -> int:
              backup_dir=a.backup_dir, manifest=a.manifest or root / "tmp/fw" / f"{a.serial}-flash-state.json",
              tag=a.tag or a.image.stem, commit=S.git_commit(root),
              device_manifest=not a.no_device_manifest, erase_policy=a.erase_policy,
-             banks=frozenset(int(b, 0) for b in a.banks.split(",")) if a.banks else None)
+             banks=frozenset(int(b, 0) for b in a.banks.split(",")) if a.banks else None, truth_check=a.truth_check)
     if o.banks is not None and not (a.no_backup or not a.write):
         log("refuse: --banks needs --no-backup (incremental path)"); return 2
     prev = S.FlashState.load(o.manifest, o.serial, lambda _m: None)
