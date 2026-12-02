@@ -601,7 +601,10 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
         res["poll_errors"] = errs
         res["done"] = done
     finally:
-        if proc is not None and (res.get("done", False) or not sent):
+        if proc is not None and res.get("reset"):        # the unit rebooted: nothing frozen any more, its registers are fresh
+            FT.pattern_cmd("quit")
+            say(f"run ended in the self-reset; host window closed after {time.monotonic() - t_on:.2f} s")
+        elif proc is not None and (res.get("done", False) or not sent):
             FT.finish(d, proc, t_on)
             say(f"flash frame on screen {time.monotonic() - t_on:.2f} s")
         elif proc is not None:                       # sent, run not finished: the frame stays frozen (a mode set now could unfreeze it mid-write)
