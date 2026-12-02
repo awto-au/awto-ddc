@@ -111,7 +111,7 @@ const u8 CD tcVfwDesc[VFW_DESC_B] = {VFW_MAGIC0, VFW_MAGIC1, VFW_MAGIC2, VFW_MAG
 #define VF_PROG_EN              _BIT5                   // FF6F prog_en (regdb PROGRAM_INSTRUCTION)
 #define VF_PROG_WIN             0xE000                  // the page engine's data: XDATA 0xE000.. (SDK _XDATA_MAP_ACCESS; #415)
 #define VF_PPC_CRUMB            (AWTO_BLK_ADDR + 0)     // #415 scratch page path breadcrumbs (bl-knob no-init bytes, survive a WDT reset): step
-#define VF_PPC_PAGE             (AWTO_BLK_ADDR + 1)     // pages done before this one (low byte)
+#define VF_PPC_PAGE             (AWTO_BLK_ADDR + 1)     // FF65 right after the page program (address middle byte)
 #define VF_PPC_FF6F             (AWTO_BLK_ADDR + 2)     // FF6F right after the start
 #define VF_PPC_OK               (AWTO_BLK_ADDR + 3)     // 1 = WIP clear in time
 #define VF_PPC_BAD              (AWTO_BLK_ADDR + 4)     // read-back bytes that differ (256 = 0)
@@ -555,6 +555,9 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
     u8 n;
     u8 ok = 1;
     u16 t;
+    u8 a0;
+    u8 a1;
+    u8 a2;
     u8 pp = (u8)((g_stAwtoVfw.ucRun == VFW_RUN_SCRATCH) && ((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0));
 
     if(pp == 0)                                         // image runs, fallback: FF7B port, one byte program per write (the SDK path)
@@ -569,7 +572,9 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
     }
     else                                                // page engine: scratch runs only until #415 is closed (coordinator rule)
     {
-        AWTO_XB(VF_PPC_PAGE) = (u8)g_stAwtoVf.usWrPages;
+        a1 = MCU_FF65_FLASH_PROG_ISP1;                  // the engine moves FF64-66 on (#415 run 2: read-back of the next page)
+        a2 = MCU_FF66_FLASH_PROG_ISP2;
+        a0 = MCU_FF64_FLASH_PROG_ISP0;
         AWTO_XB(VF_PPC_CRUMB) = VF_PPC_SWAP_IN;
         VfuSwap();                                      // data from XDATA 0xE000.. (FF70 is ignored with isp_en = 0, #415)
         AWTO_XB(VF_PPC_CRUMB) = VF_PPC_WREN;
@@ -588,6 +593,10 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
         }
         ok = (u8)((VfuRdsr() & VF_SR_WIP) == 0);
         AWTO_XB(VF_PPC_OK) = ok;
+        AWTO_XB(VF_PPC_PAGE) = MCU_FF65_FLASH_PROG_ISP1;
+        MCU_FF64_FLASH_PROG_ISP0 = a0;
+        MCU_FF65_FLASH_PROG_ISP1 = a1;
+        MCU_FF66_FLASH_PROG_ISP2 = a2;
         AWTO_XB(VF_PPC_CRUMB) = VF_PPC_SWAP_OUT;
         VfuSwap();                                      // the live XDATA under the window back
         AWTO_XB(VF_PPC_CRUMB) = VF_PPC_VERIFY;
