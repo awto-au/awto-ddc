@@ -1521,7 +1521,8 @@ class MonitorPage(QWidget):
 
     def set_row(self, sr, confirmed: bool | None = None, after=None, readback: bool | None = None) -> int | None:
         """write the widget's value on the current unit. confirmed None = ask (dialog), True / False = the port's answer
-        (no dialog). readback None = what the row does itself (one-click rows read back); after(rc, out, secs) = job done."""
+        (no dialog). readback None = read back after every row write (#275), actions excepted; False = the caller reads back itself
+        (control port). after(rc, out, secs) = job done."""
         n, v, r = self.cur, sr.raw(), sr.r
         name = r["name"]
         if r["type"] == "action" or "risky" in r["flags"]:
@@ -1539,7 +1540,7 @@ class MonitorPage(QWidget):
                 self._revert(n, sr, force=True)
                 return None
         peers = [d[name] for d in (self.rows, self.quick) if name in d]
-        read_after = sr.instant if readback is None else readback
+        read_after = r["type"] != "action" if readback is None else readback
 
         def ok(rc, out):
             if rc != 0:

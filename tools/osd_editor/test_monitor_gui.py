@@ -199,8 +199,8 @@ def risky_confirm():
     pg.set_row(pg.rows["brightness"])                                  # not risky: no dialog
     settle(pg)
     assert len(asked) == 3 and [" ".join(c[2:]) for c in fb.calls] == [
-        f"settings set {act['name']} 1 --unit 3", "settings set brightness 20 --unit 3"], fb.calls
-    print("ok risky and action rows ask first (cancel sends nothing), plain rows do not")
+        f"settings set {act['name']} 1 --unit 3", "settings set brightness 20 --unit 3", "settings get brightness --unit 3"], fb.calls
+    print("ok risky and action rows ask first (cancel sends nothing), plain rows do not; a Set row reads back, an action does not")
 
 
 def read_only_unit():
@@ -420,6 +420,7 @@ def one_click_rows():
     click(sr.w.btns[0])                                                              # flip 0 -> 1: one write, then the read-back
     settle(pg)
     assert writes(fb) == [f"settings set {boolr['name']} {boolr['min'] + 1} --unit 3"], fb.calls
+    assert [" ".join(c[2:]) for c in fb.calls if "get" in c] == [f"settings get {boolr['name']} --unit 3"], fb.calls     # one read-back
     assert sr.w.currentIndex() == 1 and "unit: " in sr.cur.text() and not sr.dirty
     fb.readback[boolr["name"]] = 0
     click(sr.w.btns[0])                                                              # A then B: second click flips back

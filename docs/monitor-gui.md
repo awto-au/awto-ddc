@@ -91,8 +91,9 @@ Launch: `python3 tools/osd_editor/run.py --monitor` (opens on the monitor tab) o
 - Limits (stated): probe `ddc` 5 s, quick read `ddcmany` 10 s, Get all `list` 20 s, health 13 s; expiry = TERM, banner + red dot, UI never blocks (all calls in worker threads).
 
 ## One-click rows (#275, 2026-11-20)
-- bool rows (29) = switch (one checkable button showing off / on); enum rows with 2..4 options (20) = segmented buttons, all options visible; enums with 5+ options (9) = combo box + Set; int rows (54) = slider + Set.
+- Widget from the registry row (`SettingRow`, counts at f1d51dfe): bool (32) = switch (one checkable button showing off / on); enum 2..4 options (20) = segmented buttons, all options visible; enum 5+ options (8) = combo box (2 live: write on pick, 6 + Set); int (59) = slider (10 live: write on release, no Set; 49 + Set).
 - A click sends exactly one write, then one read-back (`settings get NAME`, or `ddc get` for volume / mute); the row shows what the unit reports.
+- Every row write reads back, Set rows included (2026-12-02); action rows do not; the control port reads back itself.
 - Cancelled confirm (risky / action rows) or failed write puts the widget back to the last known value.
 - Quick strip: mute = switch, input = D1 / D2 / D3 segmented (one click runs `scripts/kvm.py`), screensaver = combo + Start / Stop (3 options).
 - Greyed on read-only and unknown units.

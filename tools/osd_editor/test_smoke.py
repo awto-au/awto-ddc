@@ -178,13 +178,14 @@ def quick_test(app, pg, fb):
     settle(app, pg)
     sent = [" ".join(c[2:]) for c in fb.calls[n:]]
     assert sent == ["ddc set 0xEB 7 --unit 3", "ddc set 0xEB 0 --unit 3", "ddc set 0xEB 5 --unit 3", "ddc set 0x62 33 --unit 3",
-                    "ddc set 0x8D 1 --unit 3", "settings set disp_rotate 0 --unit 3", "ddc get 0x8D --unit 3",
-                    "settings get disp_rotate --unit 3"], sent          # the two one-click rows read back after their write
+                    "ddc set 0x8D 1 --unit 3", "settings set disp_rotate 0 --unit 3", "ddc get 0x62 --unit 3", "ddc get 0x8D --unit 3",
+                    "settings get disp_rotate --unit 3"], sent          # every row write reads back (#275)
     pg.quick["brightness"].set_value(70)                         # quick brightness: mailbox row like the tree
     pg.set_row(pg.quick["brightness"])
     settle(app, pg)
-    assert " ".join(fb.calls[-1][2:]) == "settings set brightness 70 --unit 3" and pg.rows["brightness"].w.value() == 70
-    assert pg.rows["volume"].w.value() == 33 and pg.rows["mute"].w.currentIndex() == 1       # main rows follow
+    assert [" ".join(c[2:]) for c in fb.calls[-2:]] == ["settings set brightness 70 --unit 3", "settings get brightness --unit 3"], fb.calls[-2:]
+    assert pg.rows["brightness"].w.value() == 70
+    assert pg.rows["volume"].w.value() == 37 and pg.rows["mute"].w.currentIndex() == 1       # main rows follow the read-back (fake unit: 37)
     pg.quick_get()
     settle(app, pg)
     assert pg.quick["volume"].w.value() == 37 and pg.quick["mute"].w.currentIndex() == 1
