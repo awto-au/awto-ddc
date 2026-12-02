@@ -854,6 +854,7 @@ class Opts:
     device_manifest: bool = False                   # write the on-device manifest (docs/flash-registry.md); dev.py flash: on
     banks: frozenset | None = None                  # --banks: only these banks' changed sectors (partial image, #403)
     truth_check: bool = False                       # --truth-check: CRC the unchanged sectors even with a valid device manifest
+    manifest_only: bool = False                     # --manifest-only: CRC-prove the device == img, then write its device manifest
 
 
 def volatile_map(img: bytes, nimg: int) -> dict:
@@ -865,6 +866,35 @@ def volatile_map(img: bytes, nimg: int) -> dict:
     except Exception as e:                           # noqa: BLE001 - an image without EDID tables: no such sector
         log(f"volatile: no EDID sector found in the image ({e!r})")
     return S.volatile_sectors(nimg, extra)
+
+
+def manifest_only(isp, img: bytes, o: Opts, state, crc_ok: bool, nudge) -> int:
+    """After a video-flash install (#403): hardware CRC of every non-blank, non-volatile image run == img, then the device manifest
+    for img (as the I2C flasher writes it last). Any mismatch: nothing written, rc 1. Volatile sectors are compared every flash anyway."""
+    if not crc_ok:
+        log("refuse --manifest-only: CRC engine not calibrated (a readback proof of the image is not done here)"); return 1
+    nimg = len(img) // SECTOR
+    vol = volatile_map(img, nimg)
+    runs = S._runs([i for i in range(nimg) if i not in vol and img[i * SECTOR:(i + 1) * SECTOR] != BLANK])
+    with phase("final crc"):
+        for a, b in runs:
+            lo, hi = a * SECTOR, (b + 1) * SECTOR
+            if isp.flash_crc(lo, hi - lo) != S.crc8(img[lo:hi]):
+                log(f"refuse --manifest-only: device differs from {o.tag} in 0x{lo:06x}-0x{hi - 1:06x}; no manifest written"); return 1
+    log(f"device == {o.tag}: hardware CRC OK over {len(runs)} non-blank run(s) (volatile {sorted(vol)} excluded)")
+    sr0 = isp.status()
+    if sr0 & SR_PROT:
+        isp.release_wp(); isp.unprotect(sr0)
+    RUN.manifest_cur = None
+    write_manifest(isp, img, crc_ok, nudge)
+    if o.reprot is not None:
+        isp.reprotect(o.reprot)
+    state.sectors[:nimg] = S.sector_hashes(img)
+    state.save(image=o.tag, image_size=len(img), source="write", commit=o.commit)
+    RUN.complete = True
+    log(f"SUMMARY: --manifest-only: device manifest {RUN.manifest}; time split (s): "
+        + ", ".join(f"{k} {v:.1f}" for k, v in PH.items()))
+    return 0 if RUN.manifest.startswith(("written", "unchanged")) else 1
 
 
 def flash(isp, img: bytes, o: Opts, nudge=lambda: None) -> int:
@@ -887,6 +917,8 @@ def flash(isp, img: bytes, o: Opts, nudge=lambda: None) -> int:
     S.STATS.__init__()
     crc_ok = o.write and gate_and_calibrate(isp, prev.crc_cal if prev else "", o.verify)      # raises before any erase (#71)
     state.crc_cal = CRC_CAL_ID if crc_ok else ""
+    if o.manifest_only:
+        return manifest_only(isp, img, o, state, crc_ok, nudge)
     if o.no_backup and o.write:
         # Dan 2026-11-05: re-dumping our own builds is wasted time; the vendor backup per unit is kept once
         bk = "the unit's vendor backup in ~/vendors/realtek/analysis/dumps"
@@ -1047,6 +1079,8 @@ def main() -> int:
     ap.add_argument("--blank-check", action="store_true", help="CRC/readback blank check after every erase in the sector retry path "
                     "(default off: the post-program whole-sector CRC is the check)")
     ap.add_argument("--latency-probe", action="store_true", help="log per-message latency in the ISP session before the flash (#380)")
+    ap.add_argument("--manifest-only", action="store_true", help="no erase / program of the image: prove the device holds IMAGE "
+                    "(hardware CRC) and write its device manifest (after `dev.py video-flash image`, #403)")
     ap.add_argument("--truth-check", action="store_true", help="CRC every unchanged sector even when the device manifest is valid (default: off)")
     ap.add_argument("--no-device-manifest", action="store_true", help="do not write the on-device manifest (docs/flash-registry.md)")
     ap.add_argument("--direct", action="store_true", help="allow --write outside dev.py flash (both #167 failures were direct runs)")
@@ -1087,7 +1121,10 @@ def flash_main(a) -> int:
              backup_dir=a.backup_dir, manifest=a.manifest or root / "tmp/fw" / f"{a.serial}-flash-state.json",
              tag=a.tag or a.image.stem, commit=S.git_commit(root),
              device_manifest=not a.no_device_manifest, erase_policy=a.erase_policy,
-             banks=frozenset(int(b, 0) for b in a.banks.split(",")) if a.banks else None, truth_check=a.truth_check)
+             banks=frozenset(int(b, 0) for b in a.banks.split(",")) if a.banks else None, truth_check=a.truth_check,
+             manifest_only=a.manifest_only)
+    if o.manifest_only and not (a.write and a.no_backup and o.device_manifest and o.banks is None):
+        log("refuse: --manifest-only needs --write --no-backup, a device manifest and no --banks"); return 2
     if o.banks is not None and not (a.no_backup or not a.write):
         log("refuse: --banks needs --no-backup (incremental path)"); return 2
     prev = S.FlashState.load(o.manifest, o.serial, lambda _m: None)

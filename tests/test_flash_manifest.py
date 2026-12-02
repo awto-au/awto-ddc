@@ -290,3 +290,15 @@ def test_summary_lines(tmp_path, _log):
         nimg, erased, prog, _pg, skipped = map(int, re.search(
             r"image (\d+), erased (\d+), programmed (\d+) \((\d+) pages\), skipped (\d+)", line).groups())
         assert erased + skipped == nimg and prog <= erased
+
+
+def test_manifest_only_writes_the_manifest_when_the_device_holds_the_image(tmp_path, _log):
+    isp = fresh(tmp_path)
+    isp.flash[MAN:MAN + SECTOR] = b"\xff" * SECTOR                   # video install: the image is there, the manifest is not
+    run(isp, tmp_path, manifest_only=True)
+    assert not [a for a in isp.erased if a < MAN] and dev_manifest(isp)[0].matches(img_runs()) == list(range(NIMG))
+    isp.flash[MAN:MAN + SECTOR] = b"\xff" * SECTOR
+    isp.flash[11 * SECTOR + 100] ^= 0x01                              # device != image: refused, no manifest
+    isp.ev.clear()
+    assert I.flash(isp, img_runs(), opts(tmp_path, manifest_only=True)) == 1
+    assert dev_manifest(isp)[0] is None and not any(e[0] in ("erase", "prog") for e in isp.ev)

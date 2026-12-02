@@ -1801,12 +1801,36 @@ def cmd_video_flash(extra: list[str]) -> int:
     rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
     if rc and (why := _host_off(u)):
         log(f"video-flash rc={rc}{why}", "WARN")
+    if rc == 0 and extra[:1] == ["image"] and "--changed-from" in extra and "--part" not in extra:
+        rc = _video_install_done(u, n, Path(img[1] if img else extra[extra.index("--image") + 1]))
     if rc == 0 and isp_verify and extra[:1] == ["image"]:  # the last sector the engine wrote (bank 0 common, boot_last)
         res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
         new = img[1] if img else extra[extra.index("--image") + 1]
         return _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--sector", hex(res["last"] * 4096),
                    "--expect", "image", "--image", new)
     return rc
+
+
+def _video_install_done(u: dict, n: str, new: Path) -> int:
+    """After `video-flash image --changed-from` (#403): ISP session that CRC-proves the device holds NEW and writes its device
+    manifest (rtd_flash_image --manifest-only; its exit reset boots NEW), then the shared flash record + archive, as a flash does."""
+    bus = int(_bus(u))
+    kind = i2cbus.bus_kind(bus, u.get("bus_kind"))
+    with i2cbus.fast_bus(bus) as khz:
+        log(f"video-flash: device manifest for {new.name} over ISP, bus {bus} at {khz} kHz")
+        rc = _py("rtd_flash_image.py", bus, new, "--serial", u["serial"], "--write", "--no-backup", "--manifest-only",
+                 *(["--bus-kind", kind] if kind != "unknown" else []),
+                 *(["--read-chunk", "256"] if not i2cbus.adapter_name(bus).startswith("i915") else []),
+                 "--tag", new.name.removesuffix(".bin"), shield=True)
+    if rc:
+        log(f"video-flash: manifest step rc {rc} (tmp/logs/rtd_flash_image.log): flash record NOT updated; the next I2C flash diffs from the device", "WARN")
+        return rc
+    rec = flash_registry.record(u["serial"], new)
+    log(f"video-flash: recorded {rec['tag']} ({rec['sha256'][:12]}) in the shared flash record")
+    if _py("fw_archive.py", new):
+        log(f"video-flash: fw_archive.py failed for {new} (see tmp/logs/fw_archive.log)")
+    _host_time_now(n)
+    return 0
 
 
 @command("host-note lines from the DDR note store over the debug link (docs/note-store.md): --last K | --seq S ...",
