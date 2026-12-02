@@ -78,6 +78,7 @@
 #define AWTO_LED_FLASH                                          3       // flash mode (#403 stage 4): video_flash.c drives the pins (AwtoLedFlash), ISR breathing off
 extern void AwtoLedFlash(unsigned char ucOn, unsigned char ucStby);    // flash mode only: pin levels, 1 = lit
 extern void SysMachineLedNow(void);             // the current state's colour again (flash mode exit)
+#define AWTO_LED_PINS(on, stby)                                 { isr_g_ucAwtoLedMode = AWTO_LED_FLASH; bLED_ON = ((on) != 0); bLED_STANDBY = ((stby) != 0); }   // flash mode only: the bank-14 engine (EA = 0, led.c may be mid-rewrite)
 #define AWTO_SW_EV_LED                                          0x1C    // LED change: arg AWTO_LED_*, ring value = system state (AWTO_SYS_*)
 extern volatile __xdata unsigned char isr_g_ucAwtoLedMode;
 extern volatile __xdata unsigned char isr_g_ucAwtoLedPhase;

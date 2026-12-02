@@ -1011,9 +1011,7 @@ static void VfuProgram(u32 ulA, const u8 XD *pucBuf)   // ScalerFlashWrite, one 
 #pragma place bank(14)
 static void VfuLed(u8 ucOn, u8 ucStby)                  // power LED pins directly (led.c is in a bank that may be mid-rewrite)
 {
-    isr_g_ucAwtoLedMode = AWTO_LED_FLASH;
-    bLED_ON = (ucOn != 0);
-    bLED_STANDBY = (ucStby != 0);
+    AWTO_LED_PINS(ucOn, ucStby);
 }
 
 #pragma place bank(14)
