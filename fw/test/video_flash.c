@@ -1014,6 +1014,54 @@ static u8 VfuErase(u32 ulA)                             // sector erase of an un
     return VfuWip(VF_WIP_LIMIT_MS);
 }
 
+#if defined(AWTO_VF_PP_PROBE)
+/* #415: ONE byte through the FF6F page engine from the MCU, in the SDK _XDATA_MAP_ACCESS order (ScalerCommonFlashWrite.c:185-200).
+ * AWTO_VF_PP_PROBE 1 = start with the 9-cycle MOVX (MCU_SET_BIT_WITH_CKCON), 2 = plain MOVX. Results in the bl-knob no-init bytes:
+ * they survive a hardware WDT reset (unit 3, #415), so a hang leaves the last step reached. */
+#define VF_PPP_CRUMB            (AWTO_BLK_ADDR + 0)     // last step reached (VF_PPP_C_*)
+#define VF_PPP_SR               (AWTO_BLK_ADDR + 1)     // SR after WREN (WEL = bit 1)
+#define VF_PPP_FF6F             (AWTO_BLK_ADDR + 2)     // FF6F read right after the start
+#define VF_PPP_WIP              (AWTO_BLK_ADDR + 3)     // 1 = WIP clear within VF_PPP_LIMIT_MS
+#define VF_PPP_BYTE             (AWTO_BLK_ADDR + 4)     // the flash byte read back through FF7B
+enum { VF_PPP_C_WREN = 0xB1, VF_PPP_C_DATA, VF_PPP_C_START, VF_PPP_C_POLL, VF_PPP_C_READ, VF_PPP_C_DONE };
+#define VF_INST_WREN            0x20                    // FF60 com_inst 001 write, 0 data bytes: the op code alone
+#define VF_OP_WREN              0x06                    // MX25L8006E WREN
+#define VF_PPP_VALUE            0xA5
+#define VF_PPP_LIMIT_MS         4                       // tPP max 3 ms (MX25L8006E) x 1.25, up to the 1 ms tick; expiry = VF_PPP_WIP 0
+#define VF_PROG_EN              _BIT5                   // FF6F prog_en (regdb PROGRAM_INSTRUCTION)
+
+#pragma place bank(14)
+static void VfuPpProbe(u32 ulA)                         // ulA = the erased scratch sector (caller checks)
+{
+    AWTO_XB(VF_PPP_CRUMB) = VF_PPP_C_WREN;
+    VfuSet(VF_INST_WREN, VF_OP_WREN);
+    VfuGo(VF_INST_WREN);
+    AWTO_XB(VF_PPP_SR) = VfuRdsr();
+    MCU_FF64_FLASH_PROG_ISP0 = (u8)(ulA >> VF_BANK_SHIFT);
+    MCU_FF65_FLASH_PROG_ISP1 = (u8)(ulA >> VF_PAGE_SHIFT);
+    MCU_FF66_FLASH_PROG_ISP2 = (u8)ulA;
+    MCU_FF71_PROGRAM_LENGTH = 0;                        // 1 byte (SDK "Set Data length 1 byte")
+    AWTO_XB(VF_PPP_CRUMB) = VF_PPP_C_DATA;
+    MCU_FF70_PROGRAM_DATA_PORT = VF_PPP_VALUE;
+    AWTO_XB(VF_PPP_CRUMB) = VF_PPP_C_START;
+#if(AWTO_VF_PP_PROBE == 1)
+    CKCON = (CKCON & ~VF_CKCON_MOVX) | _CKCON_MOVX_9_CYCLE;     // MCU_SET_BIT_WITH_CKCON's 9-cycle branch
+    MCU_FF6F_PROGRAM_INSTRUCTION = (MCU_FF6F_PROGRAM_INSTRUCTION & ~VF_PROG_EN) | VF_PROG_EN;
+    CKCON = (CKCON & ~VF_CKCON_MOVX) | _CKCON_MOVX_DEFAULT_CYCLE;
+#else
+    MCU_FF6F_PROGRAM_INSTRUCTION = (MCU_FF6F_PROGRAM_INSTRUCTION & ~VF_PROG_EN) | VF_PROG_EN;
+#endif
+    AWTO_XB(VF_PPP_FF6F) = MCU_FF6F_PROGRAM_INSTRUCTION;
+    AWTO_XB(VF_PPP_CRUMB) = VF_PPP_C_POLL;
+    AWTO_XB(VF_PPP_WIP) = VfuWip(VF_PPP_LIMIT_MS);
+    AWTO_XB(VF_PPP_CRUMB) = VF_PPP_C_READ;
+    VfFlashAt(ulA);
+    AWTO_XB(VF_PPP_BYTE) = AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT);
+    VfFlashOff();
+    AWTO_XB(VF_PPP_CRUMB) = VF_PPP_C_DONE;
+}
+#endif
+
 #pragma place bank(14)
 static void VfuProgram(u32 ulA, const u8 XD *pucBuf)   // one 256 B page through the FF7B port (one byte program per write, the SDK path);
 {                                                       // the page engine (FF70 / FF6F prog_en) from the MCU hung unit 3 (#403, 2026-12-02 16:37)
@@ -1122,6 +1170,16 @@ static u8 VfuSectorPages(u32 ulA)                       // erase (WIP poll) + th
     {
         return VF_W_ERASE;
     }
+#if defined(AWTO_VF_PP_PROBE)
+    if((s_ucVfWr == VF_MODE_ENGINE) && (ulA == VF_WR_SECTOR_ADDR))
+    {
+        VfuPpProbe(ulA);
+        if(VfuErase(ulA) == 0)                          // erased again: the run then goes on as without the probe
+        {
+            return VF_W_ERASE;
+        }
+    }
+#endif
     s_usVfRec = s_usVfRecBase;
     for(p = 0; p < VF_PAGES_PER_4K; p++)
     {
