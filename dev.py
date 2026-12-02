@@ -969,7 +969,7 @@ def _settings_restore(u: dict, bus: int, snap, m: Path, tbl: Path | None) -> Non
 
 
 @command("flash an image to a unit over ISP (default: last build); incremental by the on-device manifest (docs/flash-registry.md); GMBUS fallback auto-reset",
-         args="[--unit N] [--full] [--any-image] [--force-ungated] "
+         args="[--unit N] [--full] [--any-image] [--force-ungated] [--banks 14] "
               "[--verify crc|readback] [--write-mode byte|burst] [--aux-fast auto|off] [--max-min M] [image.bin]", kind="action")
 def cmd_flash(extra: list[str]) -> int:
     return _thin("flash", extra, _flash_direct)
@@ -993,6 +993,10 @@ def _flash_direct(extra: list[str]) -> int:
     ungated = _flag(extra, "--force-ungated")
     epol = _opt(extra, "--erase-policy")      # block64 (default in rtd_flash_image) | sector, #393
     passthru = [*(["--erase-policy", epol] if isinstance(epol, str) else [])] + [f for f in ("--blank-check", "--latency-probe") if _flag(extra, f)]    # #380
+    banks = _opt(extra, "--banks")          # #403: e.g. 14 = the video-flash engine bank; the rest goes by `video-flash image`
+    if banks is True:
+        raise SystemExit("flash: --banks needs a list (e.g. 14); nothing done")
+    passthru += ["--banks", banks] if banks else []
     extra = _image_arg(extra)
     if extra:
         img = Path(extra[0])
@@ -1061,6 +1065,12 @@ def _flash_direct(extra: list[str]) -> int:
         _flash_led_back(u, bus, f"rtd_flash_image rc {rc}")
     if rc and not _log_unit_state(u, bus, img, rc):
         _host_time_now(_n, own_flash=True)  # #358: a failed flash that reset the unit (not one held in ISP on a mixed image)
+    if rc == 0 and banks and before is not None:
+        flash_registry.restore(u["serial"], before)     # partial: the unit still runs the recorded image elsewhere; adopt after the rest
+        log(f"flash: --banks {banks} of {img.name} written; record kept at {before.get('tag')} (mixed until `video-flash image` + "
+            f"`flash-record adopt`)", "WARN")
+        _host_time_now(_n, own_flash=True)
+        return rc
     if rc == 0:
         rec = flash_registry.record(u["serial"], img)
         log(f"flash: recorded {rec['tag']} ({rec['sha256'][:12]}) in the shared flash record")
@@ -1737,7 +1747,7 @@ def cmd_ddr_capture(extra: list[str]) -> int:
 
 
 @command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; fw = the unit's own firmware pre-validate (stage 3, test cmd 0x12); write = stage 4, the unit writes its scratch sector from the frame (test cmd 0x13) + ISP read-back; isp-read = one sector over ISP; check = decode a saved read set (no hardware, no flash write)",
-         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine] | image | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
+         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine] | image [--image NEW.bin --changed-from RUNNING.bin] [--part k/n] | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
 def cmd_video_flash(extra: list[str]) -> int:
     n, u = _unit(extra)
     if extra[:1] == ["check"]:

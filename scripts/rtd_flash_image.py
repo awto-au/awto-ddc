@@ -649,7 +649,7 @@ def write_manifest(isp, img: bytes, crc_ok: bool, nudge) -> None:
 
 
 def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's vendor backup", tag="", commit="",
-            per_sector: bool = False, max_min: float = 0, dm: bool = False, erase_policy: str = "sector") -> int:
+            per_sector: bool = False, max_min: float = 0, dm: bool = False, erase_policy: str = "sector", partial: bool = False) -> int:
     """Write+verify the sectors in `diff`; the manifest follows: a sector is unknown (null) from its erase until
     its verify passes, so a kill or failure never leaves a stale hash."""
     sr0 = isp.status()
@@ -769,8 +769,8 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
                 over = max_min and act > max_min
                 log(f"{'WARN: ' if over else ''}after {PROJECT_AFTER} sectors: {act:.1f} min projected for {len(diff)}"
                     + (f" (budget {max_min:g} min); continuing, a stop would leave a mixed image" if over else ""))
-        if crc_ok:                                      # end-to-end over the image region, written or skipped
-            runs = S._runs([i for i in range(len(img) // SECTOR) if img[i * SECTOR:(i + 1) * SECTOR] != BLANK])
+        if crc_ok:                                      # end-to-end over the image region, written or skipped (partial: written only)
+            runs = S._runs([i for i in (sorted(diff) if partial else range(len(img) // SECTOR)) if img[i * SECTOR:(i + 1) * SECTOR] != BLANK])
             with phase("final crc"):                    # every non-blank run of the image, written or skipped
                 for a, b in runs:
                     lo, hi = a * SECTOR, (b + 1) * SECTOR
@@ -780,7 +780,10 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
                             state.sectors[i] = None     # unlocalised: next run reads back
                         raise RuntimeError(f"CRC mismatch 0x{lo:06x}-0x{hi:06x} hw 0x{hw:02x} != 0x{py:02x}")
             log(f"final CRC OK over {len(runs)} non-blank run(s)")
-        if dm:
+        if dm and partial:
+            RUN.manifest = "left invalidated (--banks: the flash holds a mix); the next flash diffs from the device"
+            log(f"device manifest {RUN.manifest}")
+        elif dm:
             write_manifest(isp, img, crc_ok, nudge)      # LAST: valid word after everything else verified
     except BaseException:
         checkpoint(source="write-failed")               # a save error must not replace the original one
@@ -789,7 +792,8 @@ def program(isp, img, diff, reprot, state, hashes, crc_ok, nudge, bk="the unit's
         guard.__exit__()
     if guard.stop:
         log("stop request deferred to the end of the run (erase-all mode: erased sectors must be written first)")
-    checkpoint(image=tag, image_size=len(img), source="write", commit=commit)
+    checkpoint(image=f"{tag} (partial: {len(diff)} sectors)" if partial else tag, image_size=len(img), source="write-partial" if partial else "write",
+               commit=commit)
     INCOMPLETE = False
     log(f"burst failures redone in byte mode: {getattr(isp, 'burst_fails', 0)}; ISP recoveries {RECOVERIES}; "
         f"aux-fast pages {getattr(isp, 'aux_pages', 0)}, done-polls {getattr(isp, 'aux_polls', 0)}")
@@ -818,6 +822,7 @@ class Opts:
     seed: int | None = None
     erase_policy: str = "block64"                   # "sector" = 4 KiB erases only (#393)
     device_manifest: bool = False                   # write the on-device manifest (docs/flash-registry.md); dev.py flash: on
+    banks: frozenset | None = None                  # --banks: only these banks' changed sectors (partial image, #403)
 
 
 def volatile_map(img: bytes, nimg: int) -> dict:
@@ -887,6 +892,11 @@ def flash(isp, img: bytes, o: Opts, nudge=lambda: None) -> int:
                     diff = sorted(set(diff) | set(stale))
                     if stale:
                         RUN.source += f"; STALE at {len(stale)} sector(s)"
+        if o.banks is not None:
+            rest = [i for i in diff if i * SECTOR // BANK not in o.banks]
+            diff = [i for i in diff if i * SECTOR // BANK in o.banks]
+            RUN.source += f"; --banks {sorted(o.banks)}: {len(rest)} changed sector(s) of other banks left as they are"
+            log(f"--banks {sorted(o.banks)}: writing {[hex(i) for i in diff]}; left unwritten {[hex(i) for i in rest]}")
         skipped = nimg - len(diff)
         RUN.skipped, RUN.image = skipped, nimg
         log(f"--no-backup: writing {len(diff)}/{nimg} sectors, skipping {skipped} unchanged ({RUN.source})")
@@ -895,7 +905,7 @@ def flash(isp, img: bytes, o: Opts, nudge=lambda: None) -> int:
         t_prog = time.monotonic()
         RUN.manifest_cur = cur
         rc = program(isp, img, diff, o.reprot, state, hashes, crc_ok, nudge, bk, o.tag, o.commit, o.per_sector, o.max_min,
-                     dm=o.device_manifest, erase_policy=o.erase_policy)
+                     dm=o.device_manifest, erase_policy=o.erase_policy, partial=o.banks is not None)
         summary(diff, nimg, time.monotonic() - t_prog, time.monotonic() - t_all, img)
         return rc
     t0 = time.monotonic()
@@ -1005,6 +1015,8 @@ def main() -> int:
     ap.add_argument("--latency-probe", action="store_true", help="log per-message latency in the ISP session before the flash (#380)")
     ap.add_argument("--no-device-manifest", action="store_true", help="do not write the on-device manifest (docs/flash-registry.md)")
     ap.add_argument("--direct", action="store_true", help="allow --write outside dev.py flash (both #167 failures were direct runs)")
+    ap.add_argument("--banks", help="only the changed sectors of these 64 KiB banks (e.g. 14: the video-flash engine bank, #403); "
+                    "the flash then holds a mix: final CRC over the written sectors only, device manifest left invalidated")
     a = ap.parse_args()
     if a.write and not os.environ.get("AWTO_VIA_DEV") and not a.direct:
         print("refuse: --write runs through ./dev.py flash (unit guard, 1 MHz bus, retry on an incomplete image, #167); "
@@ -1039,7 +1051,10 @@ def flash_main(a) -> int:
     o = Opts(serial=a.serial, write=a.write, no_backup=a.no_backup, full=a.full, verify=a.verify, reprot=reprot, per_sector=a.per_sector, max_min=a.max_min,
              backup_dir=a.backup_dir, manifest=a.manifest or root / "tmp/fw" / f"{a.serial}-flash-state.json",
              tag=a.tag or a.image.stem, commit=S.git_commit(root),
-             device_manifest=not a.no_device_manifest, erase_policy=a.erase_policy)
+             device_manifest=not a.no_device_manifest, erase_policy=a.erase_policy,
+             banks=frozenset(int(b, 0) for b in a.banks.split(",")) if a.banks else None)
+    if o.banks is not None and not (a.no_backup or not a.write):
+        log("refuse: --banks needs --no-backup (incremental path)"); return 2
     prev = S.FlashState.load(o.manifest, o.serial, lambda _m: None)
     RUN.mixed_at_start = prev is not None and prev.source in MIXED_SOURCES   # also guards exits before flash()
     if not 1 <= a.burst_chunk <= PAGE:

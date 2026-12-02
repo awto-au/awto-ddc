@@ -7,6 +7,7 @@ usage: ./dev.py video-flash [--unit N] fw [--image BIN] [--sectors 1,2,3|all]   
        ./dev.py video-flash [--unit N] isp-read --sector 0xF8000 [--expect blank|pattern]   ISP read of one sector + compare (MCU halted, scaler reset after)
        ./dev.py video-flash [--unit N] write --engine                                same with the bank-14 engine (EA = 0, test cmd 0x15)
        ./dev.py video-flash [--unit N] image                                          stage 7: the unit rewrites its running image (banks 0-13, boot_last) from the frame
+       ./dev.py video-flash [--unit N] image --image NEW.bin --changed-from RUNNING.bin  install NEW: only its sectors that differ (bank 14 first by `flash --banks 14`)
        ./dev.py video-flash [--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S]   hardware: frame on screen, freeze, read, restore
        ./dev.py video-flash check [READS.json]                                                  offline: decode + compare a saved read set
 - No flash write, no firmware change: frame mode 0x0C, the host window, capture freeze (P5_27 / P45_27 bit2), MCU_DC reads (ddr_capture_check).
@@ -626,6 +627,19 @@ def image(a) -> int:
     IMAGE must be the running image (dev.py passes the flash record's): identical content, so a successful run changes no byte."""
     img = Path(a.image).read_bytes()
     secs, skipped = image_sectors(img)
+    if a.changed_from:                           # install a new image: only the sectors that differ from the running one
+        old = Path(a.changed_from).read_bytes()
+        gone = [i for i in range(min(len(img), IMG_END) // F.SECTOR) if img[i * F.SECTOR:(i + 1) * F.SECTOR] != old[i * F.SECTOR:(i + 1) * F.SECTOR]
+                and i not in secs and not any(s.startswith(f"{i:#x}:") for s in skipped)]
+        if gone:
+            raise SystemExit(f"refused: sectors {[hex(i) for i in gone]} are blank in {Path(a.image).name} but not in the running image "
+                             "(the frame lists non-blank sectors only); nothing sent")
+        n0 = len(secs)
+        secs = [i for i in secs if img[i * F.SECTOR:(i + 1) * F.SECTOR] != old[i * F.SECTOR:(i + 1) * F.SECTOR]]
+        skipped.append(f"unchanged vs {Path(a.changed_from).name}: {n0 - len(secs)} of {n0}")
+        if not secs:
+            say("no changed sector in banks 0-13: nothing sent")
+            return 0
     if a.part:                                   # k/n: the k-th of n runs over the boot_last order (bank 0 common in the last run)
         k, n = (int(x) for x in a.part.split("/"))
         order = E.sector_order(secs)
@@ -749,6 +763,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=("send", "check", "probe", "fw", "write", "isp-read", "image"))
     ap.add_argument("--part", help="image: k/n = the k-th of n runs (the pre-pass limit of a run, #403 stage 7)")
+    ap.add_argument("--changed-from", help="image: the running image; only sectors that differ from it are sent (install a new image)")
     ap.add_argument("--engine", action="store_true", help="write: the bank-14 engine (EA = 0, test cmd 0x15) instead of the SDK path")
     ap.add_argument("reads", nargs="?")
     ap.add_argument("--unit", type=int, default=3)

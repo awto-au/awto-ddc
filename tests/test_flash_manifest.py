@@ -163,6 +163,23 @@ def test_one_sector_change_writes_that_sector_and_a_new_manifest(tmp_path):
     assert isp.ev[-1] == ("prog", MAN + FM.COMMIT_AT)
 
 
+def test_banks_writes_only_that_bank_and_leaves_the_manifest_invalid(tmp_path, _log):
+    isp = fresh(tmp_path)
+    new = bytearray(img_runs())
+    new[7 * SECTOR + 5] ^= 0xFF                                      # bank 0
+    new[20 * SECTOR + 5] ^= 0xFF                                     # bank 1
+    run(isp, tmp_path, bytes(new), banks=frozenset({1}))
+    assert T.sector_set([a for a in isp.erased if a < MAN]) == [20]
+    assert bytes(isp.flash[7 * SECTOR:8 * SECTOR]) == img_runs()[7 * SECTOR:8 * SECTOR]
+    assert bytes(isp.flash[20 * SECTOR:21 * SECTOR]) == bytes(new[20 * SECTOR:21 * SECTOR])
+    assert dev_manifest(isp)[0] is None                              # mixed flash: next flash diffs from the device
+    assert S.FlashState.load(tmp_path / "AWT0-flash-state.json", "AWT0", lambda _m: None).source == "write-partial"
+    _log.clear()
+    run(isp, tmp_path, bytes(new))                                   # the rest: found from the device, manifest written
+    assert T.sector_set([a for a in isp.erased if a < MAN]) == [7]
+    assert dev_manifest(isp)[0].matches(bytes(new)) == list(range(NIMG))
+
+
 def test_stale_manifest_detected_by_truth_check_and_only_that_sector_rewritten(tmp_path, _log):
     isp = fresh(tmp_path)
     isp.flash[11 * SECTOR + 100] ^= 0x01                              # manifest still says "matches"
