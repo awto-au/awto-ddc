@@ -1111,9 +1111,8 @@ def _host_time_now(n: str, own_flash: bool = False) -> None:
 
 
 def _flash_warn(bus: int) -> None:
-    """Before the ISP session: 1 s alert tone (finished before the MCU is halted, #229), then the warning screen from the running firmware (#232).
-    Old firmware: both are logged and skipped, the flash goes on."""
-    _py("alert.py", "--bus", str(bus), "--wait", "--auto")
+    """Before the ISP session: the warning screen from the running firmware (#232); old firmware: logged and skipped, the flash goes on.
+    No alert tone (Dan 2026-12-02: units are muted and it only delayed the flash; `./dev.py alert` stays for 'need you')."""
     _py("flash_screen.py", "show", "--bus", str(bus))
 
 
