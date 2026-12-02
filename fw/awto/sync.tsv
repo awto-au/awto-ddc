@@ -51,7 +51,7 @@ BA	04	n	flash frame check:% record(s) lost in every copy	error
 BA	05	n	flash frame check:% sector(s) match the header CRC32	flash
 BA	06	n	flash frame check:% sector(s) differ from the header CRC32	error
 BA	07	ms	flash frame check took %	flash
-BA	08	n	flash frame check refused (1 not frozen, 2 header, 6 no ladder, 11 not one sector, 14 watchdog, 16 writer copy stale):%	error
+BA	08	n	flash frame check refused (1 not frozen, 2 header, 6 no ladder, 11 not one sector, 14 watchdog, 16 writer copy stale, 17 ladder not on 16k+8: wrong range / dither):%	error
 BA	09	n	flash frame check:% MCU_DC read(s) repeated after a timeout	warning
 BA	0A	n	flash frame write REFUSED by the address guard: sector index %	error
 BA	0B	n	flash frame write:scratch sector erased (held % non-blank bytes)	flash

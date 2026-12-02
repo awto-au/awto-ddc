@@ -31,17 +31,11 @@ def make_image(sectors=12, seed=7, blank_pages=((2, 3), (5, 0))):
 
 def capture(frame: np.ndarray, noise: int = 0, seed: int = 3, curve=None):
     """(chip A, chip B) memory-order stored bytes from the 4K frame as the capture sees it (rotate 180: memory p = frame x 3839 - p)."""
-    import json
-    t = json.loads(F.TABLE.read_text())
-    lut = np.zeros(256, np.int32)               # sent -> stored: nearest table entry (the table lists one sent value per stored value)
-    sent = np.array(t["sent"])
-    for v in range(256):
-        lut[v] = t["stored"][int(np.abs(sent - v).argmin())]
-    st = lut[frame]
+    st = frame.astype(np.int32)                 # format 2: full range, NVIDIA stores sent (+- the dither below; design 11)
     rng = np.random.default_rng(seed)
     if noise:
         centre = st
-        ext = (centre <= F.LEVEL_BASE) | (centre >= F.LEVEL_BASE + F.LEVEL_STEP * 15)     # extreme levels: no dither
+        ext = np.zeros(centre.shape, bool)                                                   # 16k + 8: every level has +-7 margin
         st = np.where(ext, st, st + rng.integers(-noise, noise + 1, st.shape))
     if curve is not None:
         st = curve(st)
@@ -112,11 +106,7 @@ def test_frame_geometry_and_levels(sent):
     sentv = F.level_sent()
     assert np.array_equal(fr[0::2][:, ::-1, :], sentv[m])
     assert np.array_equal(fr[1::2], fr[0::2])
-    import json
-    t = json.loads(F.TABLE.read_text())
-    stored = dict(zip(t["sent"], t["stored"], strict=True))
-    st = [stored[int(v)] for v in sentv]
-    assert st == list(F.level_centres()) and min(st) >= 16 and max(st) <= 234     # inside limited range, off both edges
+    assert list(sentv) == [16 * k + 8 for k in range(16)]                       # format 2: high nibble = level, +-7 margin
 
 
 def test_roundtrip_exact(sent, cap):
@@ -130,13 +120,12 @@ def test_roundtrip_exact(sent, cap):
     assert all(a[0].why == "ok" and a[0].copy == 0 for a in r.attempts.values())      # clean frame: copy 0 every time
 
 
-def test_monotone_curve_still_decodes(sent):
-    """A sink that applies a monotone curve (not the measured LUT): the ladder recalibrates."""
-    img, _, _, fr = sent
+def test_curve_off_16k8_is_refused(sent):
+    """Format 2 has no calibration: a sink curve that moves levels past +-7 fails the ladder check (no wrong data)."""
+    _img, _, _, fr = sent
     a, b = capture(fr, noise=1, curve=lambda s: 255 * (s / 255.0) ** 1.15)
     r = D.decode(PortDdr(a, b), POL_B)
-    assert r.ok, D.summary(r)
-    assert r.image(size=len(img))[:F.SECTOR] == img[:F.SECTOR]
+    assert not r.ok and not r.sectors
 
 
 def test_port_a_drops(sent, cap):
@@ -542,8 +531,8 @@ def test_ladder_like_and_probe_plan():
     import video_flash_check as K
     cen = F.level_centres()
     lad = bytes(int(cen[i // 3]) for i in range(16))
-    assert K.ladder_like(F.swap_halves(lad).hex())
-    assert not K.ladder_like(F.swap_halves(bytes([121] * 16)).hex()) and not K.ladder_like(None)
+    assert K.ladder_like(lad.hex())
+    assert not K.ladder_like(bytes([121] * 16).hex()) and not K.ladder_like(None)
     pl = K.probe_plan()
     assert {(p, c) for p, _, c in pl} == {(p, c) for p in "ab" for c in (0, 1)}
     assert all(0 <= b < F.CAP_BURSTS for _, b, _ in pl)

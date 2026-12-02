@@ -3,10 +3,11 @@ video_flash_encode.py and video_flash_decode.py. Pure functions, no hardware.
 
 - Symbol = one memory byte, 16 levels (one nibble); image byte = 2 symbols, high nibble first.
 - Burst = 16 symbols = 8 image bytes; record = 34 bursts = 544 symbols = 272 B; copy = ladder (3 bursts) + header records + page records.
+- Format 2 (Dan 2026-12-02): level k sent as 16k + 8, full range (stored = sent +-1 on NVIDIA): high nibble = level, no thresholds;
+  each burst pre-swapped in memory (MCU_DC returns data order); record check = Fletcher-16 (trailer), sectors keep CRC32.
 """
 from __future__ import annotations
 
-import json
 import struct
 import zlib
 from dataclasses import dataclass
@@ -27,8 +28,8 @@ CAP_BURSTS = CAP_SYMBOLS // BURST_SYM   # 777 600
 
 # levels
 NLEVELS = 16
-LEVEL_BASE = 23                         # stored centre of level 0 (limited range floor 16 + margin)
-LEVEL_STEP = 14                         # stored spacing; decision margin +-7
+LEVEL_BASE = 8                          # format 2: sent / stored centre of level 0; level = stored >> 4
+LEVEL_STEP = 16                         # decision margin +-7
 
 # flash geometry (docs/flash-registry.md)
 SECTOR = 4096
@@ -40,11 +41,11 @@ BLANK = 0xFF
 SYNC_PAGE, SYNC_HDR = b"AWVP", b"AWVF"
 REC_BURSTS = 34
 REC_SYM = REC_BURSTS * BURST_SYM        # 544
-REC_B = REC_SYM // 2                    # 272: sync 4, tag 2, ~tag 2, payload 256, crc 4, reserved 4
-OFF_TAG, OFF_PAY, OFF_CRC, REC_CRC_SPAN = 4, 8, 264, 264
+REC_B = REC_SYM // 2                    # 272: sync 4, tag 2, ~tag 2, payload 256, Fletcher-16 2, reserved 6
+OFF_TAG, OFF_PAY, OFF_CRC, REC_CRC_SPAN = 4, 8, 264, 264      # OFF_CRC: the Fletcher-16 trailer (sum2, sum1)
 LADDER_BURSTS = 3                       # 48 symbols = 16 pixels (B G R) of level 0..15; keeps every copy start on a pixel boundary (48 B)
 COPIES = 7
-FORMAT = 1
+FORMAT = 2
 
 HDR_FIXED = 16
 HDR_ENTRY = 7                           # sector u8, page mask u16, crc32 u32
@@ -65,18 +66,26 @@ def level_centres() -> np.ndarray:
 
 
 def level_sent() -> np.ndarray:
-    """Sent byte for each of the 16 levels: the measured LUT (ddr_levels.json) entry whose stored value is the level centre."""
-    t = json.loads(TABLE.read_text())
-    inv = dict(zip(t["stored"], t["sent"], strict=True))
-    miss = [int(c) for c in level_centres() if int(c) not in inv]
-    if miss:
-        raise ValueError(f"level centres {miss} not in {TABLE.name}")
-    return np.array([inv[int(c)] for c in level_centres()], np.uint8)
+    """Sent byte for each of the 16 levels (format 2): 16k + 8, full range; NVIDIA stores sent +-1 (design 11). ddr_levels.json is not used."""
+    return level_centres().astype(np.uint8)
 
 
 def swap_halves(b: bytes) -> bytes:
-    """MCU_DC read returns the two 8 B halves of a burst swapped (docs/ddr-draw.md)."""
+    """MCU_DC read returns the two 8 B halves of a burst swapped (docs/ddr-draw.md): the physical read of memory bytes."""
     return b[8:] + b[:8]
+
+
+def preswap(lv: np.ndarray) -> np.ndarray:
+    """Memory content from symbols in data order: each 16-symbol burst half-swapped, so the MCU_DC read gives data order (format 2)."""
+    return np.asarray(lv).reshape(-1, 2, 8)[:, ::-1].reshape(-1)
+
+
+def fletcher16(data: bytes) -> int:
+    s1 = s2 = 0
+    for b in data:
+        s1 = (s1 + b) % 255
+        s2 = (s2 + s1) % 255
+    return s2 << 8 | s1
 
 
 # ---- bytes <-> symbols
@@ -95,14 +104,14 @@ def pack_record(sync: bytes, tag: int, payload: bytes) -> bytes:
     if len(payload) != PAGE or len(sync) != 4:
         raise ValueError("record payload is 256 B, sync 4 B")
     body = sync + struct.pack(">HH", tag, tag ^ 0xFFFF) + payload
-    return body + struct.pack(">I", crc32(body)) + bytes(4)
+    return body + struct.pack(">H", fletcher16(body)) + bytes(6)
 
 
 def unpack_record(rec: bytes, sync: bytes) -> tuple[int, bytes] | str:
     """(tag, payload) or the reason it was refused. CRC32 first: nothing of a failing record is returned."""
     if len(rec) != REC_B:
         return "length"
-    if struct.unpack(">I", rec[OFF_CRC:OFF_CRC + 4])[0] != crc32(rec[:REC_CRC_SPAN]):
+    if struct.unpack(">H", rec[OFF_CRC:OFF_CRC + 2])[0] != fletcher16(rec[:REC_CRC_SPAN]):
         return "crc"
     if rec[:4] != sync:
         return "sync"
@@ -178,14 +187,15 @@ def ladder_symbols() -> np.ndarray:
 
 
 def thresholds(stored: np.ndarray) -> np.ndarray | str:
-    """(3, 15) midpoints per channel from the 48 stored ladder bytes, or the reason the ladder is unusable (not strictly ascending)."""
+    """Ladder check (format 2, as the firmware): the reason it is unusable, else the (3, 15) nominal midpoints 16k (unused by the decode)."""
     s = np.asarray(stored, np.int32).reshape(NLEVELS, 3)
     if (np.diff(s, axis=0) <= 0).any():
         return "ladder not ascending"
-    return ((s[:-1] + s[1:] + 1) // 2).T.astype(np.int32)
+    if ((s >> 4) != np.arange(NLEVELS)[:, None]).any():
+        return "ladder not on 16k+8"
+    return np.tile(LEVEL_STEP * np.arange(1, NLEVELS), (3, 1)).astype(np.int32)
 
 
 def decode_symbols(stored: np.ndarray, phase: int, thr: np.ndarray) -> np.ndarray:
-    """Stored bytes -> levels. phase = channel (0 B, 1 G, 2 R) of stored[0]; level = number of midpoints <= value."""
-    ch = (np.arange(len(stored)) + phase) % 3
-    return (np.asarray(stored, np.int32)[:, None] >= thr[ch]).sum(1).astype(np.uint8)
+    """Stored bytes -> levels: the high nibble (format 2; phase / thr kept for the callers)."""
+    return (np.asarray(stored, np.uint8) >> 4).astype(np.uint8)

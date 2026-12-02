@@ -101,7 +101,7 @@ def ladder_like(raw_hex: str | None) -> bool:
     """First ladder burst (levels 0..5, B G R each) of a read: five ascending plateaus of three bytes. Filler, black and a desktop never look like it."""
     if not raw_hex:
         return False
-    g = np.frombuffer(F.swap_halves(bytes.fromhex(raw_hex)), np.uint8).astype(int)
+    g = np.frombuffer(bytes.fromhex(raw_hex), np.uint8).astype(int)
     pl = [g[3 * i:3 * i + 3] for i in range(5)]
     return all(int(x.max() - x.min()) <= 3 for x in pl) and all(int(pl[i + 1].min() - pl[i].max()) >= 8 for i in range(4))
 
@@ -154,7 +154,7 @@ def ladder_report(reads: list[dict], copies: int, remap=None) -> list[str]:
             raw = [ddr.read_burst(port, F.copy_base(c, copies) + i) for i in range(F.LADDER_BURSTS)]
             if None in raw:
                 continue
-            st = np.frombuffer(b"".join(F.swap_halves(g) for g in raw), np.uint8).reshape(F.NLEVELS, 3)
+            st = np.frombuffer(b"".join(g for g in raw), np.uint8).reshape(F.NLEVELS, 3)
             dev = st.astype(int) - cen[:, None]
             thr = F.thresholds(st.reshape(-1))
             out.append(f"ladder port {port.upper()} copy {c}: stored B/G/R per level 0..15 = "
@@ -181,9 +181,9 @@ def symbol_errors(reads: list[dict], lv: np.ndarray, copies: int, remap=None) ->
         k = (port, c)
         if k not in thr_cache:
             raw = [ddr.read_burst(port, F.copy_base(c, copies) + i) for i in range(F.LADDER_BURSTS)]
-            thr_cache[k] = None if None in raw else F.thresholds(np.frombuffer(b"".join(F.swap_halves(g) for g in raw), np.uint8))
+            thr_cache[k] = None if None in raw else F.thresholds(np.frombuffer(b"".join(g for g in raw), np.uint8))
         thr = thr_cache[k]
-        got = np.frombuffer(F.swap_halves(bytes.fromhex(r["hex"])), np.uint8)
+        got = np.frombuffer(bytes.fromhex(r["hex"]), np.uint8)
         exp = burst_levels(lv, b)
         for v, lev in zip(got, exp, strict=True):
             dev[int(v) - int(F.level_centres()[lev])] += 1
@@ -302,7 +302,7 @@ def classify(raw_hex: str | None) -> str:
     """Nearest-level decode of a ladder burst 0 read (halves swapped): which copy-ladder / filler it is."""
     if not raw_hex:
         return "timeout"
-    got = np.frombuffer(F.swap_halves(bytes.fromhex(raw_hex)), np.uint8).astype(int)
+    got = np.frombuffer(bytes.fromhex(raw_hex), np.uint8).astype(int)
     lv = np.abs(got[:, None] - F.level_centres()[None, :]).argmin(1)
     if ladder_like(raw_hex):
         return "LADDER"
@@ -488,7 +488,7 @@ VF_FIELDS = ("go", "seq", "state", "why", "sectors", "pages", "alt", "lost", "se
 VF_WR_FIELDS = ("wr_sector", "wr_before", "wr_pages", "wr_bad", "wr_ms")
 VF_WHY = {0: "ok", 1: "capture not frozen", 2: "header refused", 3: "record(s) lost", 4: "sector CRC mismatch", 5: "stall", 6: "no ladder at DDR line 0 or 1079",
           7: "address guard", 8: "record lost after the erase", 9: "erase WIP timeout", 10: "read-back CRC", 11: "not one sector", 12: "status register: block protect set or WIP after the run",
-          13: "flash-mode run limit", 14: "watchdog counts flash halts", 15: "flash chip is not MX25L8006E", 16: "writer copy is not this build's (stale or cut)"}
+          13: "flash-mode run limit", 14: "watchdog counts flash halts", 15: "flash chip is not MX25L8006E", 16: "writer copy is not this build's (stale or cut)", 17: "ladder not on 16k+8 (wrong range / dither)"}
 VF_WR_BYTES = 38                         # StAwtoVf with the stage 4 / 7 fields + ucWrCopy / ucAOk / ucBOk (fw/test/video_flash.h)
 VF_TC_IMAGE, VF_TC_ENGINE = 0x14, 0x15   # AWTO_TC_VFIMAGE / AWTO_TC_VFENGINE: copy A (bank 14)
 VF_TC_ENGINE_B = 0x18                    # AWTO_TC_VFENGINE_B: scratch sector with copy B (bank 13)

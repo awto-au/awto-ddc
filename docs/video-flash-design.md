@@ -109,6 +109,16 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 - Not done in v1: per-symbol vote across copies (a record failing everywhere stays failed; any vote result would still need to pass CRC).
 - Wrong-reader checks: format byte, copies mismatch, hdr_len, page count == mask popcount.
 
+### 3a2. Frame format 2 (Dan 2026-12-02; replaces the v1 levels, ladder decode, half swap and record CRC32; header format byte = 2)
+- Level k sent as 16k + 8 (8..248), full range; NVIDIA stores sent +-1 (section 11). Level = stored >> 4 (margin +-7). No thresholds; `ddr_levels.json` unused.
+- Image byte = (s0 & 0xF0) | (s1 >> 4).
+- Ladder (3 bursts) = check only: ascending per channel (else no ladder: why 6) and every high nibble = its level (else why 17, line "ladder not on 16k+8").
+- Bursts pre-swapped in memory by the host (`video_flash_fmt.preswap`): MCU_DC returns data order, the firmware copies the 16 B as they come.
+- Record trailer = Fletcher-16 (sum2, sum1; mod 255) over bytes 0..263, then 6 zero bytes. Sector check unchanged: read-back CRC32 vs the header table.
+- Record addresses unchanged: start = copy base + 3 + 34 k (compile-time stride); the reader steps bursts incrementally.
+- Sim (`video_flash_sim`): dither +-1 on every symbol; e7 (+-7 on a record: decodes), e9 / nibble1 (one symbol off: Fletcher refuses copy 0, copy 1 used), range (why 17), e-seccrc (right records, wrong sector CRC: read-back fails, why 10).
+- Cost per record, decode + check (`video_flash_fw_cost.py`, sdcc fw flags, 350.8 MHz): v1 tree + CRC32 454 k clk (1.29 ms) -> ladder LUT + CRC32 287 k (0.82 ms, intermediate, dropped) -> format 2 115 k clk (0.33 ms). Ladder 31 k -> 22 k clk.
+
 ### 3b. Firmware decode model (stage 1: `tests/video_flash_dec.c`, probe `scripts/video_flash_fw_cost.py`)
 - C text shared by gcc (host model, `tests/video_flash_model.c`, compared record by record with the Python reader) and sdcc (firmware flags: large model, code-size, keil-compat, big-endian, sdcccall 3). Not linked into the firmware: the updater is stage 3+, so no fw_sim run of a full image; the loop runs standalone on the fw_sim fast core (DW8051 cycle model, no flash-fetch stall).
 - Interface: `vf_burst(burst, dst16)` supplied by the platform (MCU_DC read, retries inside); `vf_ladder(copy_burst)`; `vf_record(burst, sync, &tag, page256)`; streaming, so no 544-symbol buffer. Page buffer is valid only after `VF_OK`.

@@ -42,7 +42,7 @@ def port_remap(remap, port):
 
 class Ddr(Protocol):
     def read_burst(self, port: str, burst: int) -> bytes | None:
-        """16 B as the MCU_DC read returns them (halves swapped), None = read-flag timeout."""
+        """16 B as the MCU_DC read returns them (data order in format 2), None = read-flag timeout."""
 
 
 class DumpDdr:
@@ -122,7 +122,7 @@ class Reader:
         for _ in range(self.pol.burst_tries):
             g = self.ddr.read_burst(port, b)
             if g is not None:
-                return F.swap_halves(g)
+                return g                                # format 2: reads are in data order (the host pre-swapped the halves)
         return None
 
     def _thr(self, port: str, c: int) -> np.ndarray | str:

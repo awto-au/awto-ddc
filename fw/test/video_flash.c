@@ -40,7 +40,7 @@ typedef uint32_t u32;
 #define VF_NO_COPY              0xFF
 #define VF_PAGES_PER_4K         16
 #define VF_BLANK                0xFF
-#define VF_FORMAT               1
+#define VF_FORMAT               2                       // 16k + 8 levels, pre-swapped bursts, Fletcher-16 records (design 3a)
 #define VF_H_FORMAT             0                       // header blob offsets (docs/video-flash-design.md 3a)
 #define VF_H_COPIES             1
 #define VF_H_NSEC               10
@@ -274,7 +274,7 @@ static void VfPreReport(void)                           // pre-validate outcome 
         }
     }
     if((g_stAwtoVf.ucWhy == VF_W_HEADER) || (g_stAwtoVf.ucWhy == VF_W_NOT_FROZEN) || (g_stAwtoVf.ucWhy == VF_W_ORIENT) || (g_stAwtoVf.ucWhy == VF_W_NSEC) ||
-       (g_stAwtoVf.ucWhy == VF_W_WDT) || (g_stAwtoVf.ucWhy == VF_W_COPY))
+       (g_stAwtoVf.ucWhy == VF_W_WDT) || (g_stAwtoVf.ucWhy == VF_W_COPY) || (g_stAwtoVf.ucWhy == VF_W_RANGE))
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_REFUSED, g_stAwtoVf.ucWhy);
     }
@@ -425,9 +425,11 @@ void AwtoVfStart(void)                                  // test cmd AWTO_TC_VFLA
 #pragma place group(vf_main)
 static void VfStepOrient(void)                          // ladder of copy 0 at DDR line 0 (plain) or line 1079 (flip) on port B (in the copy)
 {
-    if(VfCall(VFW_OP_ORIENT) != 0)
+    u8 XD w = VfCall(VFW_OP_ORIENT);
+
+    if(w != VF_W_OK)
     {
-        VfFail(VF_W_ORIENT);                            // no ladder at either end: the frame is not in this chip's block 1
+        VfFail(w);                                      // no ladder at either end (6), or a ladder off 16k + 8 (17: wrong range / dither)
         return;
     }
     s_ucVfState = VF_S_HDR;

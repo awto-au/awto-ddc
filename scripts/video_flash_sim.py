@@ -61,6 +61,7 @@ CHUNK = 2_000_000                                   # instructions per poll of t
 BUDGET = 600_000_000                                # instructions for one command: 17 records ~ 4 M instr each in the sim, x 8 margin
 ST_RUN, ST_OK, ST_FAIL = 1, 2, 3
 WHY = {0: "ok", 1: "not frozen", 2: "header", 3: "lost", 4: "sector", 5: "stall", 6: "rotation"}
+DITHER = 1                                          # stored = sent +- 1 (NVIDIA full range, design 11)
 VF_BYTES = 38                                       # StAwtoVf (fw/test/video_flash.h) incl. ucWrCopy / ucAOk / ucBOk
 TC_VFIMAGE_B, TC_VFENGINE_B = 0x16, 0x18            # AWTO_TC_VFIMAGE_B / VFENGINE_B (copy B, bank 13)
 W_GUARD, W_COPY = 7, 16                             # video_flash.h VF_W_GUARD / VF_W_COPY
@@ -78,6 +79,8 @@ class PortB(FS.DdrPort):
     """MCU_DC port B (0x3740..): same model as port A, its own memory; `drop` = {unit: n}: the first n reads of that unit never raise READ_FLAG (read-flag timeouts)."""
     R_CMD, R_ADDR, R_WBUF, R_RBUF, R_FLAG = 0x3740, 0x3744, 0x3750, 0x3760, 0x3774
     writes = (R_CMD,)
+    reads = (R_CMD, R_FLAG)                         # a read answers LAT_MS after its command: CMD busy, READ_FLAG 0 until then
+    LAT_MS = 0.0387                                 # MCU_DC read, command -> READ_FLAG, measured on unit 3 (#267)
 
     def __init__(self):
         self.mem: dict[int, bytes] = {}
@@ -85,6 +88,14 @@ class PortB(FS.DdrPort):
         self.busy = False
         self.drop: dict[int, int] = {}              # unit -> reads that get no READ_FLAG (CMD completes, the answer never comes)
         self.n_reads = 0
+        self.pend = None                            # (sim wall ms when the answer lands, 16 B as the buffer shows them)
+
+    def on_read(self, m, a):
+        if self.pend is not None and m.wall_ms >= self.pend[0]:
+            m.wr(self.R_RBUF, self.pend[1])
+            m.wr(self.R_FLAG, b"\x01")
+            m.wr(self.R_CMD, b"\x00")
+            self.pend = None
 
     def on_write(self, m, a):
         cmd = m.rd(self.R_CMD)[0]
@@ -99,9 +110,8 @@ class PortB(FS.DdrPort):
             m.wr(self.R_CMD, b"\x00")
             return                                   # no flag: the firmware's 50 ms limit expires, it re-reads
         mem = self.mem.get(unit, bytes(16))
-        m.wr(self.R_RBUF, bytes(mem[(j - 8) % 16] for j in range(16)))
-        m.wr(self.R_FLAG, b"\x01")
-        m.wr(self.R_CMD, b"\x00")
+        m.wr(self.R_FLAG, b"\x00")
+        self.pend = (m.wall_ms + self.LAT_MS, bytes(mem[(j - 8) % 16] for j in range(16)))
 
 
 class Flash(FS.FlashDev, FS.FlashHalt):
@@ -204,10 +214,20 @@ def ddr_of(b: int, rotation: str) -> int:
     return ((F.LINES - 1 - b // 720) * 720 + b % 720) if rotation == "180" else b
 
 
-def ddr_bursts(plan: E.Plan, rotation: str, filler: int = E.FILLER_LEVEL) -> dict[int, bytes]:
-    """DDR unit -> 16 B as the chip stores them: copies' ladder + records only (the rest reads as zeros: never a valid record)."""
+def rec_stored(plan: E.Plan, k: int, err) -> list[bytes]:
+    """The 34 stored bursts of record k with err(symbol index, sent) -> stored instead of the dither (format 2 levels, pre-swapped)."""
+    sym = F.preswap(F.to_symbols(plan.records[k]))
+    sent = F.level_sent()[sym].astype(int)
+    st = np.clip([err(i, s) for i, s in enumerate(sent)], 0, 255).astype(np.uint8)
+    return [st[i * 16:(i + 1) * 16].tobytes() for i in range(F.REC_BURSTS)]
+
+
+def ddr_bursts(plan: E.Plan, rotation: str, filler: int = E.FILLER_LEVEL, dither: int = DITHER) -> dict[int, bytes]:
+    """DDR unit -> 16 B as the chip stores them: copies' ladder + records only (the rest reads as zeros: never a valid record).
+    Stored = sent +- dither (NVIDIA: sent +-1, design 11), fixed seed."""
     lv = E.memory_levels(plan, 1, filler)
-    sent = F.level_sent()
+    sent = np.clip(F.level_sent()[lv].astype(np.int16) + np.random.default_rng(11).integers(-dither, dither + 1, lv.shape), 0, 255).astype(np.uint8)
+    lv = np.arange(len(lv))                             # index into the stored bytes below
     out = {}
     nb = len(plan.records) * F.REC_BURSTS + F.LADDER_BURSTS
     for c in range(plan.header.copies):
@@ -433,7 +453,7 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         fl.sr = SR_PROT if case == "i-clean" else SR_OPEN        # i-clean: a flash left protected (I2C flasher / old image)
         n_halt = len(fl.halts)
         fl.on_erase = fl.on_page = None
-        if case == "e-clean":
+        if case in ("e-clean", "e-seccrc"):
             img, secs, tc = E.test_image(SCRATCH), [SCRATCH], TC_VFENGINE
             fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] = bytes(range(256)) * 16
         else:
@@ -442,6 +462,11 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             for sct in IMG_SECTORS:                     # stale device content: the write must restore the image
                 fl.mem[sct * F.SECTOR:(sct + 1) * F.SECTOR] = bytes(x ^ 0x0F for x in fwimg[sct * F.SECTOR:(sct + 1) * F.SECTOR])
         plan = E.plan(img, secs, None, 0x403)
+        if case == "e-seccrc":                          # records fine, the header's sector CRC32 wrong: only the read-back can catch it
+            h = plan.header
+            h.sectors = [(s, m, crc ^ 1) for s, m, crc in h.sectors]
+            blob = h.pack().ljust(h.hdr_records * F.PAGE, b"\0")
+            plan.records[:h.hdr_records] = [F.pack_record(F.SYNC_HDR, k, blob[k * F.PAGE:(k + 1) * F.PAGE]) for k in range(h.hdr_records)]
         mem = ddr_bursts(plan, "180")
         if case == "i-lost":
             for c in range(F.COPIES):
@@ -483,6 +508,9 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             r.check(all(fl.mem[x * F.SECTOR:(x + 1) * F.SECTOR] == img[x * F.SECTOR:(x + 1) * F.SECTOR] for x in secs), f"{case}: flash == the image in every listed sector")
             r.check(r.m.rd(r.fm)[0] == 0 and r.m.rd(IE, 1, "sfr")[0] >> 7 == 1, f"{case}: flash mode off, EA back on")
             r.check(r.reset_seen == (1 if case == "i-clean" else 0), f"{case}: {'image run ends in a self-reset' if case == 'i-clean' else 'scratch run returns, no reset'}")
+        elif case == "e-seccrc":
+            r.check(v["state"] == ST_FAIL and v["why"] == 10 and fl.erases == [SCRATCH * F.SECTOR] and r.reset_seen == 0,
+                    "e-seccrc: a sector whose bytes differ from the header CRC32 fails the read-back (10) after its write", str(v))
         elif case in ("i-guard", "i-lost"):
             why = {"i-guard": 7, "i-lost": 3}[case]
             r.check(v["state"] == ST_FAIL and v["why"] == why and n_er == 0 and not fl.programs, f"{case}: refused (why {why}) before any erase", str(v))
@@ -578,9 +606,9 @@ def main() -> int:
     ap.add_argument("--sectors", default="1,2")
     ap.add_argument("--case", action="append")
     a = ap.parse_args()
-    cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts",
+    cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts", "e7", "e9", "nibble1", "range",
                        "w-clean", "w-retry", "w-all-bad", "w-guard", "w-two", "w-live",
-                       "e-clean", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events"]
+                       "e-clean", "e-seccrc", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events"]
     wcases = [c for c in cases if c.startswith("w-")]
     ecases = [c for c in cases if c[:2] in ("e-", "i-")]
     dcases = [c for c in cases if c.startswith("d-")]
@@ -601,6 +629,17 @@ def main() -> int:
                 mem[u] = bytes(x ^ 0x5A for x in mem[u]) if u in mem else bytes(16)
         if case == "no-ladder":
             mem = {u: bytes([0x7B] * 16) for u in mem}                # flat grey everywhere: no ladder at either end
+        k_err = plan.header.hdr_records + 3                             # a page record
+        if case in ("e7", "e9", "nibble1"):                             # copy 0 only: e7 = every symbol +-7 (decodes); e9 / nibble1 = one symbol off
+            err = {"e7": lambda i, s: s + (7 if i % 2 else -7), "e9": lambda i, s: s + (9 if i == 40 and s < 240 else -9 if i == 40 else 0),
+                   "nibble1": lambda i, s: s + (16 if i == 40 and s < 240 else -16 if i == 40 else 0)}[case]
+            for i, g in enumerate(rec_stored(plan, k_err, err)):
+                mem[2 * ddr_of(F.record_burst(0, k_err) + i, rot)] = g
+        if case == "range":                                             # ladder +8 in every copy: ascending, off 16k + 8
+            for c in range(F.COPIES):
+                for i in range(F.LADDER_BURSTS):
+                    u = 2 * ddr_of(F.copy_base(c) + i, rot)
+                    mem[u] = bytes(min(x + 8, 255) for x in mem[u])
         r.pb.mem = mem
         r.pb.drop = {}
         r.pb.n_reads = 0
@@ -615,7 +654,7 @@ def main() -> int:
                 lv0 = F.to_symbols(F.pack_record(F.SYNC_HDR, k, blob[k * F.PAGE:(k + 1) * F.PAGE]))
                 for c in range(F.COPIES):
                     for i in range(F.REC_BURSTS):
-                        mem[2 * ddr_of(F.record_burst(c, k) + i, rot)] = sent[lv0[i * 16:(i + 1) * 16]].tobytes()
+                        mem[2 * ddr_of(F.record_burst(c, k) + i, rot)] = sent[F.preswap(lv0)[i * 16:(i + 1) * 16]].tobytes()
         v, ms, lines = r.run_cmd(frozen=case != "live")
         say(f"[{case}] state {v['state']} why {WHY.get(v['why'])} sectors {v['sectors']} pages {v['pages']} alt {v['alt']} lost {v['lost']} "
             f"sec ok/bad {v['sec_ok']}/{v['sec_bad']} burst retries {v['retry']} fw {v['ms']} ms, sim wall {ms:.1f} ms, MCU_DC reads {r.pb.n_reads}")
@@ -642,6 +681,13 @@ def main() -> int:
             r.check(v["state"] == ST_FAIL and v["why"] == 6 and v["pages"] == 0, "no ladder at DDR line 0 or 1079: refused, nothing decoded", str(v))
         elif case == "timeouts":
             r.check(v["state"] == ST_OK and v["retry"] >= 1 and v["lost"] == 0, "a burst that times out is re-read, the record still passes", str(v))
+        elif case == "e7":
+            r.check(v["state"] == ST_OK and v["alt"] == 0 and v["lost"] == 0, "every symbol of a record +-7 off its level: still decodes from copy 0", str(v))
+        elif case in ("e9", "nibble1"):
+            r.check(v["state"] == ST_OK and v["alt"] == 1 and v["lost"] == 0 and v["sec_ok"] == len(sec),
+                    f"{case}: one symbol off by {9 if case == 'e9' else 16}: Fletcher-16 refuses copy 0, copy 1 delivers, sectors match", str(v))
+        elif case == "range":
+            r.check(v["state"] == ST_FAIL and v["why"] == 17 and v["pages"] == 0, "ladder off 16k + 8: refused (17), nothing decoded", str(v))
     write_cases(r, [c for c in wcases if c != "w-events"])
     engine_cases(r, ecases)
     write_cases(r, [c for c in wcases if c == "w-events"])

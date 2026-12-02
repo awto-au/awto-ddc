@@ -36,7 +36,7 @@
 #define VFW_RUN_SCRATCH         1
 
 enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL, VF_W_ORIENT,
-       VF_W_GUARD, VF_W_WR_LOST, VF_W_ERASE, VF_W_VERIFY, VF_W_NSEC, VF_W_PROTECT, VF_W_TIME, VF_W_WDT, VF_W_CHIP, VF_W_COPY };    // ucWhy
+       VF_W_GUARD, VF_W_WR_LOST, VF_W_ERASE, VF_W_VERIFY, VF_W_NSEC, VF_W_PROTECT, VF_W_TIME, VF_W_WDT, VF_W_CHIP, VF_W_COPY, VF_W_RANGE };    // ucWhy
 #define VF_WR_F_ERASED          0x01                    // ucWrFlags (0x02 was the post-erase blank check: dropped, the read-back CRC32 catches a bad erase)
 #define VF_WR_F_VERIFIED        0x04
 #define VF_WR_F_SR_OPEN         0x08                    // SR read back after the run: BP / SRWD clear, WIP clear
@@ -72,14 +72,13 @@ typedef struct
 
 typedef struct                                          // engine state + op arguments: one XDATA struct shared by both copies
 {
-    BYTE aucThr[3][15];                                 // ladder midpoints per channel (vf_thr)
     BYTE aucRaw[16];                                    // one MCU_DC burst
     BYTE aucHdr[8];                                     // record head: sync 4, tag 2, ~tag 2
     DWORD ulB;                                          // vf_burst: last encoded burst (0xFFFFFFFF = none), its DDR burst and column
     DWORD ulD;
     WORD usCol;
     BYTE ucFlip;                                        // 1 = memory line L holds encoded line 1079 - L
-    BYTE ucLad;                                         // copy whose ladder is in aucThr
+    BYTE ucLad;                                         // copy whose ladder passed its check last
     BYTE ucEa0;                                         // 1 = EA off: ms from TF2 polls
     WORD usTick;
     WORD usK;                                           // VFW_OP_RECORD: record index, tag, sync
@@ -95,6 +94,11 @@ typedef struct                                          // engine state + op arg
     BYTE aucEnt[7];
     BYTE aucCrc[4];
     BYTE ucCur;
+    BYTE aucAd[4];                                      // MCU_DC address bytes last written (ucAdOk = valid)
+    BYTE ucAdOk;
+    BYTE ucPf;                                          // 1 = read of DDR burst ulPfD issued ahead
+    DWORD ulPfD;
+    DWORD ulPfEnd;                                      // first encoded burst after the record being read (0 = no read ahead)
 } StAwtoVfw;
 
 typedef struct                                          // no-init run result (AWTO_VFRES_ADDR): written by the copy before its reset, reported by the next boot

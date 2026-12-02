@@ -27,7 +27,8 @@ typedef unsigned long u32;
 #define tcVfSyncF               VFW_N(tcVfSyncF)
 #define VfReg                   VFW_N(VfReg)
 #define VfMs                    VFW_N(VfMs)
-#define VfRead1                 VFW_N(VfRead1)
+#define VfIssue                 VFW_N(VfIssue)
+#define VfTake                  VFW_N(VfTake)
 #define VfCopyRecord            VFW_N(VfCopyRecord)
 #define VfFlashAt               VFW_N(VfFlashAt)
 #define VfFlashOff              VFW_N(VfFlashOff)
@@ -50,7 +51,6 @@ typedef unsigned long u32;
 #define AwtoVfw                 VFW_N(AwtoVfw)
 
 #define VF_SHARED_STATE
-#define vf_thr                  g_stAwtoVfw.aucThr
 #define vf_raw                  g_stAwtoVfw.aucRaw
 #define vf_hdr                  g_stAwtoVfw.aucHdr
 
@@ -131,26 +131,50 @@ static u16 VfMs(void)                                   // ms: AwtoMs (common), 
     return g_stAwtoVfw.usTick;
 }
 
-static u8 VfRead1(u32 ulUnit, u8 XD *dst)               // one MCU_DC read, 0 = idle / flag timeout (AWTO_DDRN_STALL_MS)
+static u8 VfIssue(u32 ulUnit)                           // read command for ulUnit (port idle first); address bytes only when changed (MCU_DC: no auto-increment)
 {
     u16 XD ulT = VfMs();
-    u8 XD j;
+    u8 XD a;
 
     while((VF_RB(AWTO_R_MCU_DC_CMD_A) & AWTO_F_MCU_DC_CMD_A_DDR_A_CMD) != 0)
     {
         if((u16)(VfMs() - ulT) >= VF_DDR_STALL_TICKS)
         {
             VF_RB(AWTO_R_MCU_DC_CMD_A) = 0;             // NOP: a command that never completes must not block the next try (#392)
+            g_stAwtoVfw.ucAdOk = 0;
             return 0;
         }
     }
     VfReg();
-    VF_RB(AWTO_R_MCU_DC_ADDR_H_A) = (u8)(ulUnit >> 24);
-    VF_RB(AWTO_R_MCU_DC_ADDR_M_A) = (u8)(ulUnit >> 16);
-    VF_RB(AWTO_R_MCU_DC_ADDR_L_A) = (u8)(ulUnit >> 8);
-    VF_RB(AWTO_R_MCU_DC_ADDR_A) = (u8)ulUnit;
+    a = (u8)(ulUnit >> 24);
+    if((g_stAwtoVfw.ucAdOk == 0) || (a != g_stAwtoVfw.aucAd[0]))
+    {
+        VF_RB(AWTO_R_MCU_DC_ADDR_H_A) = a;
+        g_stAwtoVfw.aucAd[0] = a;
+    }
+    a = (u8)(ulUnit >> 16);
+    if((g_stAwtoVfw.ucAdOk == 0) || (a != g_stAwtoVfw.aucAd[1]))
+    {
+        VF_RB(AWTO_R_MCU_DC_ADDR_M_A) = a;
+        g_stAwtoVfw.aucAd[1] = a;
+    }
+    a = (u8)(ulUnit >> 8);
+    if((g_stAwtoVfw.ucAdOk == 0) || (a != g_stAwtoVfw.aucAd[2]))
+    {
+        VF_RB(AWTO_R_MCU_DC_ADDR_L_A) = a;
+        g_stAwtoVfw.aucAd[2] = a;
+    }
+    VF_RB(AWTO_R_MCU_DC_ADDR_A) = (u8)ulUnit;           // changes every burst
+    g_stAwtoVfw.ucAdOk = 1;
     VF_RB(AWTO_R_MCU_DC_CMD_A) = AWTO_DDRN_CMD_READ;
-    ulT = VfMs();
+    return 1;
+}
+
+static u8 VfTake(u8 XD *dst)                            // READ_FLAG within AWTO_DDRN_STALL_MS, then the 16 B out of the buffer; 0 = timeout
+{
+    u16 XD ulT = VfMs();
+    u8 XD j;
+
     while((VF_RB(AWTO_R_MCU_DC_READ_FLAG_A) & AWTO_DDRN_READ_FLAG) == 0)
     {
         if((u16)(VfMs() - ulT) >= VF_DDR_STALL_TICKS)
@@ -158,9 +182,9 @@ static u8 VfRead1(u32 ulUnit, u8 XD *dst)               // one MCU_DC read, 0 = 
             return 0;
         }
     }
-    for(j = 0; j < VF_BURST_B; j++)                     // the two 8 B halves come swapped
+    for(j = 0; j < VF_BURST_B; j++)                     // data order: the host pre-swaps the halves MCU_DC swaps (format 2)
     {
-        dst[j] = VF_RB(AWTO_R_MCU_DC_DATABUF_R_00_A + ((j + VF_BURST_B / 2) % VF_BURST_B));
+        dst[j] = VF_RB(AWTO_R_MCU_DC_DATABUF_R_00_A + j);
     }
     return 1;
 }
@@ -193,10 +217,21 @@ u8 vf_burst(u32 burst, u8 XD *dst16)                    // encoded burst -> DDR 
     for(t = 0; t < VF_TRIES; t++)
     {
         AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
-        if(VfRead1(ulD * VF_UNITS_PER_BURST, dst16) != 0)
+        if(((g_stAwtoVfw.ucPf != 0) && (g_stAwtoVfw.ulPfD == ulD)) || (VfIssue(ulD * VF_UNITS_PER_BURST) != 0))
         {
-            return 1;
+            g_stAwtoVfw.ucPf = 0;
+            if(VfTake(dst16) != 0)
+            {
+                if(burst + 1 < g_stAwtoVfw.ulPfEnd)     // the next burst of this record: its read runs while this one is decoded
+                {
+                    ulD += ((g_stAwtoVfw.usCol + 1 == VF_LINE_BURSTS) && (g_stAwtoVfw.ucFlip != 0)) ? (u32)(1 - 2L * VF_LINE_BURSTS) : 1;
+                    g_stAwtoVfw.ulPfD = ulD;
+                    g_stAwtoVfw.ucPf = VfIssue(ulD * VF_UNITS_PER_BURST);
+                }
+                return 1;
+            }
         }
+        g_stAwtoVfw.ucPf = 0;
         g_stAwtoVf.usBurstRetry++;
     }
     return 0;
@@ -222,7 +257,9 @@ static u8 VfCopyRecord(u16 usK, const u8 CD *sync, u16 usTag)   // record k of t
         }
         for(t = 0; t < VF_TRIES; t++)
         {
+            g_stAwtoVfw.ulPfEnd = (u32)c * VF_STRIDE + VF_LADDER_BURSTS + (u32)(usK + 1) * VF_REC_BURSTS;   // prefetch inside this record only
             st = vf_record((u32)c * VF_STRIDE + VF_LADDER_BURSTS + (u32)usK * VF_REC_BURSTS, sync, &usGot, g_aucAwtoVfPage);
+            g_stAwtoVfw.ulPfEnd = 0;
             if((st == VF_OK) && (usGot == usTag))
             {
                 if((c != 0) || (t != 0))
@@ -241,22 +278,27 @@ static u8 VfCopyRecord(u16 usK, const u8 CD *sync, u16 usTag)   // record k of t
     return 0;
 }
 
-static u8 VfOrient(void)                                // ladder of copy 0 at DDR line 0 (plain) or line 1079 (flip) on port B (#405)
+static u8 VfOrient(void)                                // ladder of copy 0 at DDR line 0 (plain) or line 1079 (flip) on port B (#405); VF_W_*
 {
+    u8 XD r;
+    u8 XD q;
+
     g_stAwtoVfw.ucFlip = 0;
     g_stAwtoVfw.ulB = VF_NO_BURST;
-    if(vf_ladder(0) != VF_OK)
+    r = vf_ladder(0);
+    if(r != VF_OK)
     {
         g_stAwtoVfw.ucFlip = 1;
         g_stAwtoVfw.ulB = VF_NO_BURST;
-        if(vf_ladder(0) != VF_OK)
+        q = vf_ladder(0);
+        if(q != VF_OK)
         {
             g_stAwtoVfw.ucLad = VF_NO_COPY;
-            return VF_LADDER;
+            return ((r == VF_RANGE) || (q == VF_RANGE)) ? VF_W_RANGE : VF_W_ORIENT;
         }
     }
     g_stAwtoVfw.ucLad = 0;
-    return VF_OK;
+    return VF_W_OK;
 }
 
 static u8 VfOk(u32 ulA, u16 usLen)                      // address guard (compile-time ranges): 1 = [ulA, ulA + usLen) may be written by this copy
@@ -563,6 +605,8 @@ static u8 VfRun(void)                                   // write phase, EA = 0: 
 
 BYTE AwtoVfw(BYTE ucOp)                                 // the copy's one entry (right after the descriptor): VFW_OP_*
 {
+    g_stAwtoVfw.ucAdOk = 0;                             // other code may have used port B since the last op
+    g_stAwtoVfw.ucPf = 0;
     if(ucOp == VFW_OP_ORIENT)
     {
         return VfOrient();

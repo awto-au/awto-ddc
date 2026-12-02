@@ -99,7 +99,7 @@ FILLER_LEVEL = 7                        # flat mid-grey: the screen shows the da
 
 
 def memory_levels(p: Plan, seed: int = 1, filler: int | str = FILLER_LEVEL) -> np.ndarray:
-    """All CAP_SYMBOLS levels of block 1 in memory order (uint8, 0..15): copies at fixed stride; filler = one flat level, or "random" (PRNG, tests)."""
+    """All CAP_SYMBOLS levels of block 1 in memory order (uint8, 0..15; bursts pre-swapped): copies at fixed stride; filler = one flat level, or "random" (PRNG, tests)."""
     if filler == "random":
         lv = np.random.default_rng(seed).integers(0, F.NLEVELS, F.CAP_SYMBOLS, dtype=np.uint8)
     else:
@@ -109,7 +109,7 @@ def memory_levels(p: Plan, seed: int = 1, filler: int | str = FILLER_LEVEL) -> n
         at = F.copy_base(c, p.header.copies) * F.BURST_SYM
         lv[at:at + 48] = F.ladder_symbols()
         lv[at + 48:at + 48 + len(body)] = body
-    return lv
+    return F.preswap(lv)                                # format 2: MCU_DC reads give data order
 
 
 def frame_from_levels(lv: np.ndarray, rotate180: bool = True) -> np.ndarray:

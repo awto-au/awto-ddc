@@ -13,7 +13,8 @@ static unsigned char *mem;
 u8 vf_burst(u32 burst, u8 *dst)
 {
     if (burst >= CAP_BURSTS) return 0;
-    memcpy(dst, mem + burst * VF_BURST_B, VF_BURST_B);
+    for (unsigned j = 0; j < VF_BURST_B; j++)          /* MCU_DC returns the halves swapped: memory holds them pre-swapped (format 2) */
+        dst[j] = mem[burst * VF_BURST_B + (j + VF_BURST_B / 2) % VF_BURST_B];
     return 1;
 }
 
