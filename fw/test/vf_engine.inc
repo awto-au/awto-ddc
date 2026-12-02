@@ -554,6 +554,7 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
     u8 i;
     u8 n;
     u8 ok = 1;
+    u16 t;
     u8 pp = (u8)((g_stAwtoVfw.ucRun == VFW_RUN_SCRATCH) && ((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0));
 
     if(pp == 0)                                         // image runs, fallback: FF7B port, one byte program per write (the SDK path)
@@ -580,11 +581,15 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
         MCU_FF6F_PROGRAM_INSTRUCTION |= VF_PROG_EN;     // the MCU halts until the page program ends (prog_en clear, WIP clear: #415)
         CKCON = (CKCON & ~VF_CKCON_MOVX) | _CKCON_MOVX_DEFAULT_CYCLE;
         AWTO_XB(VF_PPC_FF6F) = MCU_FF6F_PROGRAM_INSTRUCTION;
+        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_WIP;
+        t = VfMs();                                     // program done before the window changes (#415 scratch run 1: swap-back first = page wrong);
+        while(((VfuRdsr() & VF_SR_WIP) != 0) && ((u16)(VfMs() - t) < VF_PP_LIMIT_MS))  // no VfFeed here: its poke bytes sit in the window
+        {
+        }
+        ok = (u8)((VfuRdsr() & VF_SR_WIP) == 0);
+        AWTO_XB(VF_PPC_OK) = ok;
         AWTO_XB(VF_PPC_CRUMB) = VF_PPC_SWAP_OUT;
         VfuSwap();                                      // the live XDATA under the window back
-        AWTO_XB(VF_PPC_CRUMB) = VF_PPC_WIP;
-        ok = VfuWip(VF_PP_LIMIT_MS);                    // a page still running fails the read-back below
-        AWTO_XB(VF_PPC_OK) = ok;
         AWTO_XB(VF_PPC_CRUMB) = VF_PPC_VERIFY;
     }
     VfuPort();
@@ -595,7 +600,10 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
         if(AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT) != g_aucAwtoVfPage[i])
         {
             ok = 0;
-            n++;
+            if(n != 0xFF)
+            {
+                n++;
+            }
         }
     }
     while(++i != 0);
