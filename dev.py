@@ -938,14 +938,27 @@ def _settings_snapshot(u: dict, bus: int, img: Path):
     return out
 
 
-def _flash_prepare(u: dict, bus: int) -> None:
-    """test cmd AWTO_TC_FLASH_PREP on the running image (#404); a failure only warns: the flash goes on"""
+def _flash_prepare(u: dict, bus: int) -> bool:
+    """test cmd AWTO_TC_FLASH_PREP on the running image (#404); a failure only warns: the flash goes on.
+    True = sent (the LED may show 'flash in progress' until the next boot)"""
     m = _flashed(u).get("map")
     if not m:
         log("flash: no prepare command (no map for the image on the unit): pending settings may be lost", "WARN")
-        return
+        return False
     if _py("settings_keep.py", "prepare", "--bus", str(bus), "--serial", u["serial"], "--map", str(m)):
         log("flash: prepare failed (tmp/logs/settings_keep.log): pending settings may be lost, LED not set", "WARN")
+    return True
+
+
+FLASH_RC_NO_ISP = (2, 3)        # rtd_flash_image returned before the MCU was halted: no exit reset (later rcs reset or hold in ISP)
+
+
+def _flash_led_back(u: dict, bus: int, why: str) -> None:
+    """after the prepare command, the flash stopped before ISP: an MCU reset (dev.py reset path) boots the LED back to the state colour"""
+    log(f"flash: stopped before ISP ({why}); LED shows 'flash in progress': resetting the unit (#404)", "WARN")
+    rc = _py("rtd_reset.py", bus, "--serial", u["serial"])
+    log("flash: unit reset, LED back to the state colour at boot" if rc == 0 else
+        f"flash: reset failed (rc {rc}, tmp/logs/rtd_reset.log): LED stays 'flash in progress' until the next state change", "WARN" if rc else "INFO")
 
 
 def _settings_restore(u: dict, bus: int, snap, m: Path, tbl: Path | None) -> None:
@@ -1006,11 +1019,16 @@ def _flash_direct(extra: list[str]) -> int:
         wmode = "burst"
     log(f"flash: bus {bus} kind {kind}, write mode {wmode}, budget {max_min} min (checked before the first erase)")
     _flash_warn(bus)
-    _flash_prepare(u, bus)                  # #404: pending NVRAM saved, LED both colours; the last firmware call before ISP
+    prepared = _flash_prepare(u, bus)       # #404: pending NVRAM saved, LED both colours; the last firmware call before ISP
     # #52.12: from here the flash holds an unknown mix; the old tag/map must not be used by dbg/osd/health.
     # tag "" -> _fwmap/_diag find nothing; image stays so `recover` can retry it.
-    before = flash_registry.snapshot(u["serial"])
-    flash_registry.invalidate(u["serial"], img, tag)
+    try:
+        before = flash_registry.snapshot(u["serial"])
+        flash_registry.invalidate(u["serial"], img, tag)
+    except BaseException:
+        if prepared:
+            _flash_led_back(u, bus, "flash record error")
+        raise
     args = [bus, img, "--serial", u["serial"], "--write", "--no-backup",
             *([] if u.get("relay") else ["--per-sector"]),   # no relay: per sector, boot/common last (#71)
             "--max-min", max_min, *(["--bus-kind", kind] if kind != "unknown" else []),
@@ -1039,6 +1057,8 @@ def _flash_direct(extra: list[str]) -> int:
             _bus(u, wait_s=RECOVER_BUS_WAIT_S)     # EDID back = rebooted (and the same unit)
     if rc in FLASH_RC_NOTHING_ERASED and before is not None:      # refused before any erase: the flash still holds the old image (#380)
         flash_registry.restore(u["serial"], before)
+    if prepared and rc in FLASH_RC_NO_ISP:
+        _flash_led_back(u, bus, f"rtd_flash_image rc {rc}")
     if rc and not _log_unit_state(u, bus, img, rc):
         _host_time_now(_n, own_flash=True)  # #358: a failed flash that reset the unit (not one held in ISP on a mixed image)
     if rc == 0:

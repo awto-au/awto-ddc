@@ -669,3 +669,33 @@ def test_default_unit_is_a_test_unit(dev, monkeypatch):
     units = {"1": {"test": False}, "2": {"test": True}, "3": {"test": False}}
     monkeypatch.setattr(dev, "_units", lambda: units)
     assert dev._default_unit() == "2"
+
+
+# --- #404 prepare for flash: a flash that stops before ISP resets the unit (LED back to the state colour) ---
+
+@pytest.mark.parametrize("rc, reset", [(2, True), (3, True), (0, False), (5, False), (7, False), (10, False)])
+def test_stop_before_isp_after_prepare_resets_the_unit(dev, tmp_path, monkeypatch, rc, reset):
+    img, _fj = _flash_setup(dev, tmp_path, monkeypatch)
+    monkeypatch.setattr(dev, "_bus", lambda u, wait_s=None: 11)      # rc 5 retry waits for the reboot
+    calls = []
+    monkeypatch.setattr(dev, "_flash_prepare", lambda u, bus: True)
+    monkeypatch.setattr(dev, "_py", lambda script, *a, env=None, shield=False:
+                        calls.append(script) or (rc if script == "rtd_flash_image.py" else 0))
+    dev._flash_direct(["--unit", "3", "--force-ungated", str(img)])
+    assert ("rtd_reset.py" in calls) == reset
+    if reset:
+        assert calls.index("rtd_reset.py") > calls.index("rtd_flash_image.py")
+
+
+def test_record_error_after_prepare_resets_the_unit(dev, tmp_path, monkeypatch):
+    img, _fj = _flash_setup(dev, tmp_path, monkeypatch)
+    calls = []
+    monkeypatch.setattr(dev, "_flash_prepare", lambda u, bus: True)
+    monkeypatch.setattr(dev, "_py", lambda script, *a, env=None, shield=False: calls.append(script) or 0)
+
+    def boom(*a):
+        raise OSError("disk")
+    monkeypatch.setattr(dev.flash_registry, "invalidate", boom)
+    with pytest.raises(OSError):
+        dev._flash_direct(["--unit", "3", "--force-ungated", str(img)])
+    assert calls[-1] == "rtd_reset.py" and "rtd_flash_image.py" not in calls
