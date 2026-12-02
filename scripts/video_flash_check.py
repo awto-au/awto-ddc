@@ -638,6 +638,15 @@ def image_sectors(img: bytes) -> tuple[list[int], list[str]]:
     return out, [f"{i:#x}: {why}" for i, why in skip.items()]
 
 
+BANK14 = (IMG_END, IMG_END + 0x10000)          # bank 14: video_flash.c + the common copy the engine runs on (EA = 0)
+
+
+def bank14_diff(new: bytes, old: bytes) -> int:
+    """bytes that differ in bank 14 (blank = 0xFF past an image's end)"""
+    a, b = (x[BANK14[0]:BANK14[1]].ljust(BANK14[1] - BANK14[0], b"\xff") for x in (new, old))
+    return sum(x != y for x, y in zip(a, b, strict=True))
+
+
 def image(a) -> int:
     """Stage 7: the unit rewrites its own image sectors (banks 0-13, boot_last) from the frame with the bank-14 engine (test cmd 0x14).
     IMAGE must be the running image (dev.py passes the flash record's): identical content, so a successful run changes no byte."""
@@ -645,7 +654,11 @@ def image(a) -> int:
     secs, skipped = image_sectors(img)
     if a.changed_from:                           # install a new image: only the sectors that differ from the running one
         old = Path(a.changed_from).read_bytes()
-        gone = [i for i in range(min(len(img), IMG_END) // F.SECTOR) if img[i * F.SECTOR:(i + 1) * F.SECTOR] != old[i * F.SECTOR:(i + 1) * F.SECTOR]
+        if (d14 := bank14_diff(img, old)):
+            raise SystemExit(f"refused: bank 14 (the engine + its common copy) differs from the running image in {d14} byte(s); the "
+                             "engine never rewrites itself, so the unit would run a mixed image. Common or bank-14 change: ask Dan; "
+                             "nothing sent")
+        gone =[i for i in range(min(len(img), IMG_END) // F.SECTOR) if img[i * F.SECTOR:(i + 1) * F.SECTOR] != old[i * F.SECTOR:(i + 1) * F.SECTOR]
                 and i not in secs and not any(s.startswith(f"{i:#x}:") for s in skipped)]
         if gone:
             raise SystemExit(f"refused: sectors {[hex(i) for i in gone]} are blank in {Path(a.image).name} but not in the running image "
