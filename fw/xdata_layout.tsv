@@ -11,7 +11,6 @@ RTD2014NVRamOsd	0xd700	811	89
 video_flash	0xd700	900	194
 RL6449_Series_TMDSRx2	0xd700	1156	82
 ScalerDisplayDPTx	0xd700	1238	77
-nv_gate	0xd700	1315	77
 ScalerMeasure	0xd700	1392	66
 ScalerPLL	0xd700	1458	65
 ScalerCommonTimerFunction	0xd700	1523	64
@@ -121,6 +120,7 @@ __ovl	0xe380	184	1
 flash_screen	0xe380	185	1
 RL6449_Series_GDIPhy	0xe380	252	3
 RL6449_Series_DPRx1	0xe580	0	99
+nv_gate	0xe580	99	78
 sync	0xe780	37	745
 diag	0xe780	782	55
 text_layer	0xe780	837	64

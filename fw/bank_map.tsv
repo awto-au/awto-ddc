@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 37
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1411	11	0x49ec	19
-const	_AwtoPutIniFlg_tName_10000_2932	7	0x06db	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1413	11	0x49ec	18
+const	_AwtoPutIniFlg_tName_10000_2934	7	0x06db	17
 const	_OperationFactoryTable	13	0x0000	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1389	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1391	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -290,7 +290,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x090e	296
-const	_set_ap_rotate_tFlipToSdk_10000_1413	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1415	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x0522	14
 const	_tAwtoAudioTestGain	13	0x0530	21
 const	_tAwtoAudioTestMute	13	0x0545	14
@@ -690,6 +690,7 @@ fn	_AwtoNoCableHold	3	0x8e2b	59
 fn	_AwtoNvCommitSel	3	0x8f49	56
 fn	_AwtoNvDefer	3	0x8f81	343
 fn	_AwtoNvEv	3	0x9fc9	294
+fn	_AwtoNvFlashPrep	3	0xa0ef	26
 fn	_AwtoNvFlush	3	0x90d8	13
 fn	_AwtoNvGroup	3	0x90e5	62
 fn	_AwtoNvLoad	3	0x9123	298
@@ -2243,6 +2244,7 @@ fn	_SysMachineInit	2	0x7d29	159
 fn	_SysMachineJudge	2	0x7dc8	701
 fn	_SysMachineLed	2	0x8085	57
 fn	_SysMachineLedBoot	2	0x80be	13
+fn	_SysMachineLedFlash	2	0x70c3	21
 fn	_SysMachineLedNow	2	0x752d	17
 fn	_SysMachineMemReinit	2	0x0010	68
 fn	_SysMachineOffOrGoing	5	0x1d69	46
@@ -3470,6 +3472,7 @@ stub	3__ScalerOsdSramBaseAddressSet	3	0xa326	8
 stub	3__ScalerOsdVerticalStartSelect	3	0xa2fe	8
 stub	3__ScalerTimerActiveTimerEvent	3	0xa386	8
 stub	3__ScalerTimerDelayXmsQuiet	3	0xa38e	8
+stub	3__SysMachineLedFlash	3	0x33ec	8
 stub	3__SysMachineRequest	3	0xa396	8
 stub	3__SysSourceGetScanType	3	0xa39e	8
 stub	3__SysSourceSetScanType	3	0xa3a6	8
@@ -3524,6 +3527,7 @@ stub	5__AwtoInfoCard	5	0xa251	8
 stub	5__AwtoInputSelect	5	0xa2b1	8
 stub	5__AwtoKeyShow	5	0xa2d1	8
 stub	5__AwtoMenuForget	5	0xa341	8
+stub	5__AwtoNvFlashPrep	5	0x0333	8
 stub	5__AwtoNvLoad	5	0xa2d9	8
 stub	5__AwtoNvService	5	0xa2e1	8
 stub	5__AwtoNvWrite	5	0xa2e9	8
