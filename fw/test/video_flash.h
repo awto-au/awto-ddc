@@ -46,6 +46,7 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
 #define VF_WR_F_ERASED          0x01                    // ucWrFlags (0x02 was the post-erase blank check: dropped, the read-back CRC32 catches a bad erase)
 #define VF_WR_F_VERIFIED        0x04
 #define VF_WR_F_SR_OPEN         0x08                    // SR read back after the run: BP / SRWD clear, WIP clear
+#define VF_WR_F_BYTES           0x10                    // the page engine failed on the run's first page: erased again, FF7B byte path after (#415)
 #define VF_WR_F_WRSR            0x20                    // the run found BP set and wrote SR = 0 (once)
 
 typedef struct

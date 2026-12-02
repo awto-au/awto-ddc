@@ -56,3 +56,4 @@ nodef	fw/timer/t0ev.c	_AWTO_T0EV_TEST	ours: dev.py build -D _AWTO_T0EV_TEST (Tim
 nodef	fw/test/testcmd.c	_AWTO_T0EV_TEST	ours: dev.py build -D _AWTO_T0EV_TEST (Timer0 event / EXINT0 hook test image, wdt_test t0_* prio_*)
 nodef	fw/sdk/Project/Header/RL6449_Project.h	_AWTO_T0EV_TEST	ours: dev.py build -D _AWTO_T0EV_TEST (Timer0 event / EXINT0 hook test image, wdt_test t0_* prio_*)
 nodef	fw/test/video_flash.c	VF_HOST	ours: host model / cycle probe builds only (tests/video_flash_model.c, video_flash_cyc.c), never defined in the firmware
+nodef	fw/test/vf_engine.inc	AWTO_VF_PP_PROBE	ours: dev.py build -D AWTO_VF_PP_PROBE=1|3|4 = test only: one-byte FF6F page-engine probe in the scratch engine run (#415)

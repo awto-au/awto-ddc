@@ -43,6 +43,8 @@ LOG = ROOT / "tmp/logs/video_flash_sim.log"
 TC_VFLASH = 0x12                                    # RL6449_Project.h AWTO_TC_VFLASH
 TC_VFWRITE, TC_VFIMAGE, TC_VFENGINE = 0x13, 0x14, 0x15        # AWTO_TC_VFWRITE / VFIMAGE / VFENGINE
 IE = 0xA8                                           # SFR IE: bit 7 = EA
+CKCON, CKCON_MOVX, CKCON_MOVX_9 = 0x8E, 0x07, 0x07  # SFR CKCON MOVX stretch bits; 7 = 9 cycles (SDK _CKCON_MOVX_9_CYCLE)
+PROG_EN, PROG_WIN = 0x20, 0xE000                    # FF6F prog_en; the page engine's data window in XDATA (#415)
 IMG_SECTORS = (0x00, 0x01, 0x10, 0x25, 0x33)        # image cases: bank 0 sectors 0 / 1 (vectors, common), bank 1 common, two banked sectors
 SCRATCH = E.SCRATCH_ADDR >> 12                      # fw/test/video_flash.c VF_WR_SECTOR_ADDR
 SR_PROT, SR_OPEN = 0x9C, 0x00
@@ -120,10 +122,11 @@ class PortB(FS.DdrPort):
 
 class Flash(FS.FlashDev, FS.FlashHalt):
     """SPI flash for writes: FF60 common instructions (WRSR 01, sector erase 20, RDSR 05; WREN / WRDI no effect), FF7B data port reads
-    and byte programs (FF7C access_flash_en, FF6D = 02); MX25L8006E block protect from the top (BP2..0, datasheet Table 2). Logs every erase /
-    program address; WDT halt time as FlashHalt."""
+    and byte programs (FF7C access_flash_en, FF6D = 02), FF6F prog_en page engine (FF71 + 1 bytes from XDATA 0xE000 to FF64-66 within the
+    page; start needs the 9-cycle MOVX, else the chip hangs: counted as refused, #415); MX25L8006E block protect from the top (BP2..0,
+    datasheet Table 2). Logs every erase / program address; WDT halt time as FlashHalt."""
     reads = (FS.FlashPort.PORT,)
-    writes = (FS.FlashPort.ADDR + 2, FS.FlashPort.PORT, 0xFF60)
+    writes = (FS.FlashPort.ADDR + 2, FS.FlashPort.PORT, 0xFF60, 0xFF6F)
 
     def __init__(self, img: bytes):
         FS.FlashDev.__init__(self, img)
@@ -164,6 +167,9 @@ class Flash(FS.FlashDev, FS.FlashHalt):
             self.fp.ptr += 1
             self._preload(m)
             return
+        if a == 0xFF6F:
+            self._page_engine(m)
+            return
         if a == 0xFF60:
             FS.FlashHalt.on_write(self, m, a)
             if not m.rd(0xFF60)[0] & 1:
@@ -193,6 +199,40 @@ class Flash(FS.FlashDev, FS.FlashHalt):
             m.wr(0xFF60, bytes([m.rd(0xFF60)[0] & 0xFE]))
             return
         FS.FlashDev.on_write(self, m, a)
+
+
+    def _page_engine(self, m):
+        v = m.rd(0xFF6F)[0]
+        if not v & PROG_EN:
+            return
+        m.wr(0xFF6F, bytes([v & ~PROG_EN]))             # the MCU is halted until the program ends (#415): done when it runs again
+        if m.rd(CKCON, 1, "sfr")[0] & CKCON_MOVX != CKCON_MOVX_9 or m.rd(0xFF6D)[0] != 0x02:
+            self.refused += 1                           # plain MOVX start: unit 3 hung (#415)
+            return
+        h, mid, lo = m.rd(0xFF64, 3)
+        ad = h << 16 | mid << 8 | lo
+        data = m.rd(PROG_WIN, m.rd(0xFF71)[0] + 1)
+        if self.protected(ad):
+            self.refused += 1
+            return
+        if ad % F.PAGE == 0:
+            self.tl.append((m.wall_ms, "P"))
+        for i, b in enumerate(data):
+            p = (ad & ~(F.PAGE - 1)) | ((ad + i) & (F.PAGE - 1))
+            self.mem[p] &= b
+            self.programs.append(p)
+        self.ea.add(m.rd(IE, 1, "sfr")[0] >> 7)
+        cr = next(x for x in m.devs if isinstance(x, FS.ChipReset))
+        cr.advance(m)
+        d = (self.MAX if self.use_max else self.TYP)[0x02]
+        counted = not (m.rd(0xFFEA)[0] & 0x20)
+        cr._threshold(m, cr.since, cr.since + d) if counted else None
+        cr.clock += d
+        if counted:
+            cr.since += d
+        self.halts.append((0x02, d, counted))
+        if self.on_page:
+            self.on_page(m, len(self.programs))
 
 
 class Watch(FS.Dev):
