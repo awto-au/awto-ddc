@@ -3158,6 +3158,7 @@ void AwtoFlashFreeze(void)
 
     g_stAwtoFrz.ucTry = 0;
     g_stAwtoFrz.ucHeld = 0;
+    g_stAwtoFrz.ucFrames = 0;
     if((GET_MEMORY_SELECT() == _FRAME_SYNC_LINE_BUFFER) || (GET_MEMORY_SELECT() == _FREE_RUN_NO_INPUT))
     {
         ucState = AWTO_FRZ_ST_NO_FB;
@@ -3188,10 +3189,20 @@ void AwtoFlashFreeze(void)
         }
         else if(ucState == AWTO_FRZ_ST_OK)
         {
-            ScalerTimerWaitForEvent(_EVENT_IVS);        // the freeze takes hold at a frame start: status of both after it
-            g_stAwtoFrz.ucHeld = ((ScalerGetByte(AWTO_R_CAP_M1_STATUS) & AWTO_F_CAP_M1_STATUS_CAP_FRZ_ON) != 0) |
-                                 (((ScalerGetByte(AWTO_R_CAP_M2_STATUS) & AWTO_F_CAP_M2_STATUS_CAP_FRZ_ON) != 0) << 1);
+            // cap_frz_on: not set one IVS after the write on unit 3 (#418); polled per frame start, AWTO_FRZ_HELD_FRAMES at most
+            for(ucTry = 1; ucTry <= AWTO_FRZ_HELD_FRAMES; ucTry++)
+            {
+                ScalerTimerWaitForEvent(_EVENT_IVS);
+                g_stAwtoFrz.ucHeld = ((ScalerGetByte(AWTO_R_CAP_M1_STATUS) & AWTO_F_CAP_M1_STATUS_CAP_FRZ_ON) != 0) |
+                                     (((ScalerGetByte(AWTO_R_CAP_M2_STATUS) & AWTO_F_CAP_M2_STATUS_CAP_FRZ_ON) != 0) << 1);
+                if(g_stAwtoFrz.ucHeld == AWTO_FRZ_HELD_BOTH)
+                {
+                    break;
+                }
+            }
+            g_stAwtoFrz.ucFrames = ucTry;
             AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_FRZ_HELD, g_stAwtoFrz.ucHeld);
+            AwtoSyncPush(AWTO_SYNC_EV_MEM, AWTO_MEM_LOG_FRZ_FRAMES, ucTry);
         }
     }
     g_stAwtoFrz.ucState = ucState;

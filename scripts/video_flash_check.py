@@ -62,9 +62,10 @@ DCR_READY_S = 1.0                        # DCR ready poll: 2 frames (33 ms) but 
 
 TC_MEM_FLASH, TC_FLASH_FREEZE = 0x19, 0x1A     # RL6449_Project.h AWTO_TC_MEM_FLASH / AWTO_TC_FLASH_FREEZE (#418)
 FRZ_OK, FRZ_BOTH = 1, 3                        # AWTO_FRZ_ST_OK; g_stAwtoFrz.ucHeld = cap_frz_on M1 | M2 << 1
+FRZ_BYTES = 5                                  # StAwtoFrz: seq, state, try, held, frames
 FRZ_ST = {0: "no result", 1: "same frame", 2: "a frame start split the M1 / M2 writes on every try", 3: "refused: not in frame-buffer mode",
           4: "no input frame start (IVS timeout)"}
-FRZ_WAIT_S = 0.5                         # firmware freeze: <= 3 x 16.7 ms (IVS at 60 Hz) + 1 IVS = 67 ms, but one struct read is ~60 ms
+FRZ_WAIT_S = 0.5                         # firmware freeze: <= (3 tries + 4 held polls) x 16.7 ms (IVS at 60 Hz) = 117 ms, one struct read ~60 ms
                                          # over NVIDIA (#406): ~6 polls; expiry raises (capture state unknown)
 MODE_WAIT_S = 2.5                        # test cmd -> FRC display on (P5_AC 0x01): SELECT_LIMIT_S of mem_mode.py; expiry is logged
 P5_AC_FRAME = 0x01                       # DISP_M1_DISP_CTRL1: disp_disp_en, disp_src_sel 00 (from capture) = frame buffer
@@ -106,15 +107,15 @@ class Capture:
         if not self.flash:
             FT.freeze(d.io, True)
             return
-        seq0 = d.block(self.addr, 4)[0]
+        seq0 = d.block(self.addr, FRZ_BYTES)[0]
         FT.cmd(d.io, TC_FLASH_FREEZE)
         t = time.monotonic()
-        r = d.block(self.addr, 4)
+        r = d.block(self.addr, FRZ_BYTES)
         while r[0] == seq0 and time.monotonic() - t < FRZ_WAIT_S:
-            r = d.block(self.addr, 4)
-        st, tr, held = r[1], r[2], r[3]
-        say(f"firmware freeze: {FRZ_ST.get(st, st) if r[0] != seq0 else 'no result in ' + str(FRZ_WAIT_S) + ' s'}, try {tr}, "
-            f"cap_frz_on after the next frame start M1 {held & 1} M2 {held >> 1 & 1}")
+            r = d.block(self.addr, FRZ_BYTES)
+        st, tr, held, fr = r[1], r[2], r[3], r[4]
+        say(f"firmware freeze: {FRZ_ST.get(st, st) if r[0] != seq0 else 'no result in ' + str(FRZ_WAIT_S) + ' s'}, try {tr}; "
+            f"cap_frz_on M1 {held & 1} M2 {held >> 1 & 1} after {fr} frame start(s)")
         if r[0] == seq0 or st != FRZ_OK or held != FRZ_BOTH:
             raise RuntimeError(f"firmware freeze not on one frame on both chips: {list(r)}")
 

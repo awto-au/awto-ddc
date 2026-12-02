@@ -1356,6 +1356,7 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_MEM_LOG_FRZ_NO_FB                                  0x0A    // #418 freeze refused: not a frame-buffer memory select (value = select)
 #define AWTO_MEM_LOG_FRZ_NO_IN                                  0x0B    // #418 freeze: no input frame start (IVS wait timed out); nothing written
 #define AWTO_MEM_LOG_FRZ_HELD                                   0x0C    // #418 after the next frame start: cap_frz_on M1 | M2 << 1 (3 = both held)
+#define AWTO_MEM_LOG_FRZ_FRAMES                                 0x0E    // #418 frame starts polled until both cap_frz_on (AWTO_FRZ_HELD_FRAMES + 1 = never)
 #define AWTO_MEM_LOG_UNFRZ                                      0x0D    // #418 M1 + M2 capture unfrozen back to back (test cmd 0x0D)
 // #353: failed frame-buffer M-domain set-ups in one display setting before the memory power cycle (once per episode).
 // 2 leaves ~7 of the ~10 tries the 2.5 s judge timer allows to retry after it; Dan's call (#353).
@@ -1376,13 +1377,16 @@ extern void AwtoOsdBlend(void);                                // OSD blend + os
 #define AWTO_MEM_FORCE_FRAME                                    1       // g_ucAwtoMemForce: frame buffer (0x0C)
 #define AWTO_MEM_FORCE_FLASH                                    2       // g_ucAwtoMemForce: frame buffer + rotation off (0x19)
 #define AWTO_FRZ_TRIES                                          3       // freeze tries when a frame start splits the M1 / M2 writes
-// #418 flash-frame freeze result, read by scripts/video_flash_check.py: seq++ per freeze request, state AWTO_FRZ_ST_*, try, cap_frz_on M1 | M2 << 1
+#define AWTO_FRZ_HELD_FRAMES                                    4       // frame starts polled for cap_frz_on on both chips (#418: not after 1)
+#define AWTO_FRZ_HELD_BOTH                                      3       // ucHeld: M1 | M2 << 1
+// #418 flash-frame freeze result, read by scripts/video_flash_check.py: seq++ per freeze request, state AWTO_FRZ_ST_*, try, cap_frz_on M1 | M2 << 1, frames
 typedef struct
 {
     unsigned char ucSeq;
     unsigned char ucState;
     unsigned char ucTry;
     unsigned char ucHeld;
+    unsigned char ucFrames;                                     // frame starts until both cap_frz_on (AWTO_FRZ_HELD_FRAMES + 1 = never)
 } StAwtoFrz;
 #define AWTO_FRZ_ST_OK                                          1
 #define AWTO_FRZ_ST_SPLIT                                       2

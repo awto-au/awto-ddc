@@ -634,7 +634,7 @@ fn	_AwtoFitCheck	7	0x4967	62
 fn	_AwtoFl	12	0x9c24	96
 fn	_AwtoFlIo	3	0x8e9c	173
 fn	_AwtoFlashDraw	6	0xbaea	846
-fn	_AwtoFlashFreeze	5	0x45f6	291
+fn	_AwtoFlashFreeze	5	0x45f6	345
 fn	_AwtoFlashOpenBoot	12	0x0f13	55
 fn	_AwtoFlashScreen	6	0x4a0e	50
 fn	_AwtoFlashWindowCheck	6	0xa14b	9

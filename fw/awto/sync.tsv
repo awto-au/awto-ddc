@@ -324,8 +324,9 @@ E3	08	n	flash freeze:M1 + M2 capture frozen after one frame start, same frame (t
 E3	09	n	flash freeze FAILED:a frame start fell between the M1 and M2 writes on all % tries, capture left live	warning
 E3	0A	n	flash freeze refused:not in frame-buffer mode (memory select %)	warning
 E3	0B	n	flash freeze:no input frame start (IVS wait timed out, try %), nothing frozen	warning
-E3	0C	n	flash freeze:cap_frz_on after the next frame start, M1 + 2 x M2 = % (3 = both held)
+E3	0C	n	flash freeze:cap_frz_on M1 + 2 x M2 = % (3 = both held)
 E3	0D	-	capture unfrozen on M1 + M2 together (test cmd 0x0D)
+E3	0E	n	flash freeze:held on both chips after % frame start(s) (5 = not within 4)
 E3	10	n	memory select:frame-sync line buffer (force %)
 E3	11	n	memory select:frame-sync frame buffer (force %)
 E3	12	n	memory select:free-run frame buffer (force %)

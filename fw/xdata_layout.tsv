@@ -129,7 +129,7 @@ diag	0xe380	59	55
 text_layer	0xe380	114	67
 sync	0xe780	37	745
 console	0xe780	782	348
-testcmd	0xe780	1130	19
+testcmd	0xe780	1130	20
 vf_writer_a	0xe780	1196	22
 ScalerCommonDebug	0xe780	1226	363
 awto_settings_settings	0xe780	1589	350
