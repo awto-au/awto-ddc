@@ -558,7 +558,12 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
     u8 a0;
     u8 a1;
     u8 a2;
-    u8 pp = (u8)((g_stAwtoVfw.ucRun == VFW_RUN_SCRATCH) && ((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0));
+    u8 pp;
+
+#if defined(AWTO_VF_PP_OFF)                             // test build: byte path only, flag 0x10 set from the first page (#415 timing reference)
+    g_stAwtoVf.ucWrFlags |= VF_WR_F_BYTES;
+#endif
+    pp = (u8)((g_stAwtoVfw.ucRun == VFW_RUN_SCRATCH) && ((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0));
 
     if(pp == 0)                                         // image runs, fallback: FF7B port, one byte program per write (the SDK path)
     {
