@@ -33,7 +33,7 @@ def regs() -> dict:
     t = (ROOT / "fw/sdk/Project/Header/AwtoRegs.h").read_text()
     return {n: int(re.search(rf"^#define\s+{n}\s+(0x[0-9A-Fa-f]+)", t, re.MULTILINE).group(1), 0)
             for n in ("AWTO_R_MCU_DC_CMD_A", "AWTO_F_MCU_DC_CMD_A_DDR_A_CMD", "AWTO_R_MCU_DC_ADDR_H_A", "AWTO_R_MCU_DC_ADDR_M_A", "AWTO_R_MCU_DC_ADDR_L_A",
-                      "AWTO_R_MCU_DC_ADDR_A", "AWTO_R_MCU_DC_DATABUF_R_00_A", "AWTO_R_MCU_DC_READ_FLAG_A")}
+                      "AWTO_R_MCU_DC_ADDR_A", "AWTO_R_MCU_DC_DATABUF_R_00_A", "AWTO_R_MCU_DC_READ_FLAG_A", "AWTO_R_MCU_DC_LEN_A")}
 
 
 def port_wait_s() -> float:
@@ -47,18 +47,18 @@ def read_line(d, r: dict, seq: int) -> bytes:
     out = b""
     for b in range(bursts):
         u = base + (seq & (n_slots - 1)) * line_units + b * (size // 8)
-        t0, lim = time.monotonic(), port_wait_s()
-        while d.rd(r["AWTO_R_MCU_DC_CMD_A"]) & r["AWTO_F_MCU_DC_CMD_A_DDR_A_CMD"]:
-            if time.monotonic() - t0 > lim:
-                raise OSError(f"MCU_DC port A busy: note {seq} burst {b} CMD not idle in {lim * 1000:.1f} ms, {(time.monotonic() - t0) * 1000:.1f} ms elapsed")
+        lim = port_wait_s()
+        ok, n, s = d.poll(r["AWTO_R_MCU_DC_CMD_A"], r["AWTO_F_MCU_DC_CMD_A_DDR_A_CMD"], 0, lim)
+        if not ok:
+            raise OSError(f"MCU_DC port A busy: note {seq} burst {b} CMD not idle in {lim * 1000:.1f} ms, {n} polls, {s * 1000:.1f} ms elapsed")
         for reg, sh in (("AWTO_R_MCU_DC_ADDR_H_A", 24), ("AWTO_R_MCU_DC_ADDR_M_A", 16), ("AWTO_R_MCU_DC_ADDR_L_A", 8), ("AWTO_R_MCU_DC_ADDR_A", 0)):
             d.wr(r[reg], (u >> sh) & 0xFF)
         d.wr(r["AWTO_R_MCU_DC_CMD_A"], hdef("AWTO_DDRN_CMD_READ"))
-        t0 = time.monotonic()
-        while not d.rd(r["AWTO_R_MCU_DC_READ_FLAG_A"]) & hdef("AWTO_DDRN_READ_FLAG"):
-            if time.monotonic() - t0 > lim:
-                raise OSError(f"MCU_DC port A: note {seq} burst {b} READ_FLAG not up in {lim * 1000:.1f} ms, {(time.monotonic() - t0) * 1000:.1f} ms elapsed")
-        buf = bytes(d.rd(r["AWTO_R_MCU_DC_DATABUF_R_00_A"] + k) for k in range(size))
+        flag = hdef("AWTO_DDRN_READ_FLAG")
+        ok, n, s = d.poll(r["AWTO_R_MCU_DC_READ_FLAG_A"], flag, flag, lim)
+        if not ok:
+            raise OSError(f"MCU_DC port A: note {seq} burst {b} READ_FLAG not up in {lim * 1000:.1f} ms, {n} polls, {s * 1000:.1f} ms elapsed")
+        buf = d.block(r["AWTO_R_MCU_DC_DATABUF_R_00_A"], size)              # one checksummed block, not 16 byte-path reads (48 messages)
         out += bytes(buf[(j + half) % size] for j in range(size))
     return out
 
@@ -78,6 +78,40 @@ def text_of(io, seq: int) -> str | None:
     return "".join(chr(c) if 0x20 <= c <= 0x7E else "?" for c in line[o:o + n])
 
 
+def probe(d, n: int) -> int:
+    """#413 smallest reads: LEN_A (always 0x02: the firmware writes it before every command) by the byte path and the block path,
+    then one DRAM log header burst (dram_log.ddr_reader) per round; junk values, chunk failures, expiries and polls counted"""
+    import collections
+
+    import ddr_frame_test as T
+    import dram_log as D
+    len_a = regs()["AWTO_R_MCU_DC_LEN_A"]
+    st: dict = {}
+    rd = D.ddr_reader(d, regs(), st)
+    junk_b, junk_v, fail_v, bad_hdr = collections.Counter(), collections.Counter(), 0, 0
+    t0 = time.monotonic()
+    for i in range(n):
+        v = d.rd(len_a)
+        if v != 2:
+            junk_b[v] += 1
+            T.log(f"probe {i}: byte path LEN_A = {v:#04x} (expected 0x02)")
+        try:
+            v = d.rdv(len_a)
+            if v != 2:
+                junk_v[v] += 1
+                T.log(f"probe {i}: block path LEN_A = {v:#04x} (expected 0x02)")
+        except OSError as e:
+            fail_v += 1
+            T.log(f"probe {i}: block path: {e}")
+        if D.header(rd) is None:
+            bad_hdr += 1
+    s = time.monotonic() - t0
+    T.log(f"probe: {n} rounds in {s:.1f} s; byte path junk {sum(junk_b.values())}/{n} {dict(junk_b)}; block path junk {sum(junk_v.values())}/{n} "
+          f"{dict(junk_v)}, failed {fail_v}; header bursts {st.get('bursts', 0)} ok, {st.get('expired', 0)} expired, {bad_hdr} not valid, {st.get('repolls', 0)} extra polls; "
+          f"{st.get('s', 0) / max(1, st.get('bursts', 0)) * 1000:.0f} ms per burst")
+    return 0
+
+
 def main() -> int:
     import ddr_frame_test as T
     import sw_timeline as SW
@@ -88,10 +122,13 @@ def main() -> int:
     ap.add_argument("--map", type=Path, required=True)
     ap.add_argument("--last", type=int, default=5)
     ap.add_argument("--seq", type=int, nargs="*")
+    ap.add_argument("--probe", type=int, metavar="N", help="#413: N x (LEN_A byte path, LEN_A block path, one DRAM log header burst); counts junk and expiries")
     a = ap.parse_args()
     T.LOG = ROOT / "tmp/logs/ddr_note_read.log"
     d = T.Dbg(a.unit, a.bus)
     r = regs()
+    if a.probe:
+        return probe(d, a.probe)
     seqs = a.seq
     if not seqs:
         n = (d.rd(SW.sym(a.map, "g_usAwtoNoteN")) << 8) | d.rd(SW.sym(a.map, "g_usAwtoNoteN") + 1)

@@ -93,6 +93,22 @@ class Dbg:
         self._raw(f"blk {a:04X}+{n} -> {r.hex()}")
         return r
 
+    def rdv(self, a: int) -> int:
+        """one register byte, checksummed block path (2 messages); the byte path (3, unchecked) returned junk on NVIDIA (#413)"""
+        return self.block(a, 1)[0]
+
+    def poll(self, a: int, mask: int, want: int, limit_s: float) -> tuple[bool, int, float]:
+        """(reg & mask) == want: (seen, polls, s). Expiry = a poll that started after limit_s still failed: one poll over
+        I2C-over-AUX takes longer than a 62.5 ms limit, so a time-only check gave up after a single read (#413)"""
+        t0, n = time.monotonic(), 0
+        while True:
+            ts = time.monotonic()
+            n += 1
+            if self.rdv(a) & mask == want:
+                return True, n, time.monotonic() - t0
+            if ts - t0 > limit_s:
+                return False, n, time.monotonic() - t0
+
     def mod(self, a: int, mask: int, val: int) -> None:
         self.wr(a, (self.rd(a) & ~mask & 0xFF) | (val & mask))
 
@@ -189,11 +205,10 @@ def dc_burst_read(d: Dbg, port: str, addr: int, ln: int, buf: str = "r", timeout
         d.wr(r["addr"] + i, (addr >> sh) & 0xFF)
     d.block(r["rbuf"], 16)                        # clear a stale ready flag
     d.wr(r["cmd"], DC_CMD_READ)
-    t = time.monotonic()
-    while time.monotonic() - t < timeout_s:
-        if d.rd(r["flag"]) & 1:
-            return d.block(r["rbuf"] if buf == "r" else r["wbuf"], 16)
-    log(f"MCU_DC port {port} read flag not set after {(time.monotonic() - t) * 1000:.0f} ms at addr 0x{addr:07X}")
+    ok, n, s = d.poll(r["flag"], 1, 1, timeout_s)
+    if ok:
+        return d.block(r["rbuf"] if buf == "r" else r["wbuf"], 16)
+    log(f"MCU_DC port {port} read flag not set after {s * 1000:.0f} ms, {n} polls (limit {timeout_s * 1000:.0f} ms) at addr 0x{addr:07X}")
     return None
 
 

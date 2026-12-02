@@ -51,7 +51,10 @@ BOX_SET_MSGS = 4 * DBG_WR_MSGS + BLK_MSGS                 # code + value lo / hi
 BOX_PRE_MSGS = BLK_MSGS                                   # first call of a run: magic + seq
 CHG_MSGS, CHG_ACK_MSGS = BLK_MSGS, 4 * DBG_WR_MSGS        # _set_chg read; ack lo / hi + ack_req + host token
 BOX_PASS_S = 0.003                       # per mailbox call: the main loop serves the box once per pass (~3 ms, settings_cli POLLS)
-DDR_BURST_MSGS = 4 + 5 * DBG_WR_MSGS + 4 + 3   # dram_log.ddr_reader: CMD idle, 5 port writes, READ_FLAG, one 16 B block (write + read)
+DDR_BURST_MSGS = BLK_MSGS + 5 * DBG_WR_MSGS + BLK_MSGS + BLK_MSGS   # dram_log.ddr_reader: CMD idle poll, 5 port writes, READ_FLAG poll, 16 B block (#413)
+DDR_FIXED_BURSTS = 2                     # dram_log.snapshot: DDR header + the entry before the XDATA write index
+NOTE_BURSTS = 8                          # ddr_note_read.read_line: one note text = AWTO_DDRN_BURSTS bursts
+NOTE_TEXTS = 1                           # note texts per job in the model (98 s run, #416: one); each further note adds NOTE_BURSTS
 SYNC_XDATA_MSGS = 60                     # ring header + 32-line tail (344 B = 15 blocks x 3) + host time, boot base, episode start, note
 SYNC_TAIL = 32                           # sync_log.V4_TAIL: the newest lines come from XDATA, not the DDR
 HEALTH_MSGS = 148                        # fw_probe + unit_health: 66 transfers traced on unit 3, 2026-12-02 12:20 (<= 2 messages each) + fw_probe
@@ -123,7 +126,9 @@ def job_msgs(cmd: list[str], nbuses: int) -> tuple[int, float, str]:
     if name == "synclog":
         n, why = synclog_entries(args)
         ddr = n if "--dram" in args else max(0, n - SYNC_TAIL)
-        return live + LINK_MSGS + SYNC_XDATA_MSGS + ddr * DDR_BURST_MSGS, LINK_WAIT_S, f"{ddr} DDR entries; {why}"
+        more = (DDR_FIXED_BURSTS if "--dram" in args else 0) + NOTE_TEXTS * NOTE_BURSTS
+        return (live + LINK_MSGS + SYNC_XDATA_MSGS + (ddr + more) * DDR_BURST_MSGS, LINK_WAIT_S,
+                f"{ddr} DDR entries + {more} header / note bursts; {why}")
     if name == "note":
         text = pos[-1] if pos else ""
         m = 7 + 3 * DBG_WR_MSGS + (3 + len(text)) * DBG_WR_MSGS + 7 * 2    # counter, console + cmd, tag/len/text, two counter polls

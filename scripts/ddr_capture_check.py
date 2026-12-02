@@ -237,11 +237,7 @@ class Reader:
                 self.cur[i] = b
         d.block(r["rbuf"], 16)
         d.wr(r["cmd"], self.T.DC_CMD_READ)
-        t = time.monotonic()
-        while time.monotonic() - t < limit_s:
-            if d.rd(r["flag"]) & 1:
-                return d.block(r["rbuf"], 16)
-        return None
+        return d.block(r["rbuf"], 16) if d.poll(r["flag"], 1, 1, limit_s)[0] else None
 
 
 def pattern_start(F, connector: str) -> subprocess.Popen:

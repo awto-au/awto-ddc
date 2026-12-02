@@ -79,6 +79,7 @@ def newest(read, hdr: dict, ahead: int | None = None) -> int:
     return a
 
 
+FLAG_TRIES = 2                    # read commands per burst: the first READ_FLAG can be taken by the firmware's own port A op (#413)
 PROGRESS_N = 100                  # entries between progress lines: ~1.3 s at the measured 77.7 entries/s (unit 3, 2026-11-27), a reader's stall guard sees them
 
 
@@ -104,32 +105,44 @@ def ddr_reader(d, r: dict, stats: dict | None = None):
 
     lim = port_wait_s()
 
-    def expired(op: str, u: int, t: float) -> None:
+    def expired(op: str, u: int, n: int, s: float, last: bool) -> None:
         if stats is not None:
             stats["expired"] = stats.get("expired", 0) + 1
-        log(f"DDR read unit {u:#x}: {op} not seen in {lim * 1000:.1f} ms (limit), {(time.monotonic() - t) * 1000:.1f} ms elapsed: entry unread")
+        log(f"DDR read unit {u:#x}: {op} not seen in {lim * 1000:.1f} ms (limit), {n} polls, {s * 1000:.1f} ms elapsed: "
+            + ("entry unread" if last else "read issued again"))
+
+    def burst(u: int, last: bool) -> tuple[bytes | None, int, bool]:
+        """(16 B | None, polls beyond the first, READ_FLAG expired: worth issuing again)"""
+        ok, n, s = d.poll(r["AWTO_R_MCU_DC_CMD_A"], r["AWTO_F_MCU_DC_CMD_A_DDR_A_CMD"], 0, lim)
+        if not ok:
+            expired("CMD idle", u, n, s, True)
+            return None, n - 1, False
+        extra = n - 1
+        for reg, sh in (("AWTO_R_MCU_DC_ADDR_H_A", 24), ("AWTO_R_MCU_DC_ADDR_M_A", 16), ("AWTO_R_MCU_DC_ADDR_L_A", 8), ("AWTO_R_MCU_DC_ADDR_A", 0)):
+            d.wr(r[reg], (u >> sh) & 0xFF)
+        d.wr(r["AWTO_R_MCU_DC_CMD_A"], ndef("AWTO_DDRN_CMD_READ"))
+        ok, n, s = d.poll(r["AWTO_R_MCU_DC_READ_FLAG_A"], ndef("AWTO_DDRN_READ_FLAG"), ndef("AWTO_DDRN_READ_FLAG"), lim)
+        if not ok:
+            expired("READ_FLAG", u, n, s, last)
+            return None, extra + n - 1, True
+        return d.block(r["AWTO_R_MCU_DC_DATABUF_R_00_A"], 16), extra + n - 1, False     # one block read, not 16 byte-path reads
 
     def read_burst(u: int) -> bytes | None:
-        t0 = time.monotonic()
+        t0, extra = time.monotonic(), 0
         try:
-            while d.rd(r["AWTO_R_MCU_DC_CMD_A"]) & r["AWTO_F_MCU_DC_CMD_A_DDR_A_CMD"]:
-                if time.monotonic() - t0 > lim:
-                    expired("CMD idle", u, t0)
-                    return None
-            for reg, sh in (("AWTO_R_MCU_DC_ADDR_H_A", 24), ("AWTO_R_MCU_DC_ADDR_M_A", 16), ("AWTO_R_MCU_DC_ADDR_L_A", 8), ("AWTO_R_MCU_DC_ADDR_A", 0)):
-                d.wr(r[reg], (u >> sh) & 0xFF)
-            d.wr(r["AWTO_R_MCU_DC_CMD_A"], ndef("AWTO_DDRN_CMD_READ"))
-            t1 = time.monotonic()
-            while not d.rd(r["AWTO_R_MCU_DC_READ_FLAG_A"]) & ndef("AWTO_DDRN_READ_FLAG"):
-                if time.monotonic() - t1 > lim:
-                    expired("READ_FLAG", u, t1)
-                    return None
-            buf = d.block(r["AWTO_R_MCU_DC_DATABUF_R_00_A"], 16)                 # one block read, not 16 register reads (~3 debug-link transfers each)
+            for k in range(FLAG_TRIES):                  # a firmware port A op in our window takes the READ_FLAG (#413): issue again
+                buf, x, again = burst(u, k == FLAG_TRIES - 1)
+                extra += x
+                if not again:
+                    break
         except OSError:
+            return None
+        if buf is None:
             return None
         if stats is not None:
             stats["bursts"] = stats.get("bursts", 0) + 1
             stats["s"] = stats.get("s", 0.0) + time.monotonic() - t0
+            stats["repolls"] = stats.get("repolls", 0) + extra           # polls beyond the first (port busy / flag late)
         half = ndef("AWTO_DDRN_HALF")
         return bytes(buf[(j + half) % 16] for j in range(16))
 

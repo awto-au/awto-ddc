@@ -145,7 +145,7 @@ def test_stale_app_reasons(tmp_path):
 def test_synclog_limit_is_sized_from_the_request():
     cost, nb = 0.0005, 2
     lim, why = GC.synclog_limit(["--dram", "--last", "200"], cost, nb)
-    msgs = nb * GC.EDID_MSGS + 1 + GC.EDID_MSGS + GC.LINK_MSGS + GC.SYNC_XDATA_MSGS + 200 * GC.DDR_BURST_MSGS
+    msgs = nb * GC.EDID_MSGS + 1 + GC.EDID_MSGS + GC.LINK_MSGS + GC.SYNC_XDATA_MSGS + (200 + GC.DDR_FIXED_BURSTS + GC.NOTE_TEXTS * GC.NOTE_BURSTS) * GC.DDR_BURST_MSGS
     assert lim == round(GC.LIMIT_MULT * (GC.HOST_S + GC.LINK_WAIT_S + msgs * cost), 1) and "200 DDR entries" in why and "1.25 x" in why
     assert GC.synclog_limit(["--dram"], cost, nb)[0] == GC.synclog_limit(["--dram", "--last", "64"], cost, nb)[0]
     assert GC.synclog_limit(["--whole"], cost, nb)[0] < GC.synclog_limit([], cost, nb)[0]   # ring view 88 < one episode up to 175 from the DDR

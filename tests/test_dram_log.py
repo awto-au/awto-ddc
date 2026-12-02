@@ -145,3 +145,52 @@ def test_saver_appends_by_absolute_index(tmp_path):
     assert [x.split()[2] for x in out] == ["10", "11", "12"]
     out = s.ingest(snap(20, 22))
     assert out[0].startswith("# ") and "gap: 7 entries" in out[0]
+
+
+class SlowPort:
+    """#413: MCU_DC port A over a slow bus. Every register poll costs `poll_s` (clock advanced by the fake); READ_FLAG answers come
+    from `flags` per read command (a list of poll results), the data is a fixed 16 B burst."""
+
+    def __init__(self, poll_s: float, flags: list[list[int]]):
+        import ddr_frame_test as T
+        import ddr_note_read as DN
+        self.r, self.now, self.poll_s, self.flags, self.cmds = DN.regs(), 0.0, poll_s, flags, 0
+        self.d = T.Dbg.__new__(T.Dbg)
+        self.d.io, self.d.bus, self.d.n_tx = None, None, 0
+        self.d._raw = lambda s: None
+        self.d.rdv = self.rdv
+        self.d.wr = self.wr
+        self.d.block = lambda a, n: bytes(range(n))
+
+    def clock(self) -> float:
+        return self.now
+
+    def wr(self, a: int, v: int) -> None:
+        if a == self.r["AWTO_R_MCU_DC_CMD_A"] and v:
+            self.cmds += 1
+
+    def rdv(self, a: int) -> int:
+        self.now += self.poll_s
+        if a == self.r["AWTO_R_MCU_DC_READ_FLAG_A"]:
+            seq = self.flags[min(self.cmds, len(self.flags)) - 1]
+            return seq.pop(0) if len(seq) > 1 else seq[0]
+        return 0
+
+
+def test_port_poll_limit_counts_polls_started_after_it_and_a_taken_flag_is_read_again(monkeypatch):
+    import ddr_frame_test as T
+    monkeypatch.setattr(D, "log", lambda s: None)       # no fake expiries in tmp/logs/dram_log.log
+    p = SlowPort(0.112, [[0, 1]])                       # NVIDIA: one poll (2 messages) ~112 ms > the 62.5 ms limit; flag up on the 2nd poll
+    monkeypatch.setattr(T.time, "monotonic", p.clock)
+    monkeypatch.setattr(D.time, "monotonic", p.clock)
+    st: dict = {}
+    assert D.ddr_reader(p.d, p.r, st)(0) is not None and st.get("expired") is None and st["repolls"] == 1
+    p = SlowPort(0.112, [[0], [1]])                     # first read command never answers (flag taken), the second does
+    monkeypatch.setattr(T.time, "monotonic", p.clock)
+    monkeypatch.setattr(D.time, "monotonic", p.clock)
+    st = {}
+    assert D.ddr_reader(p.d, p.r, st)(0) is not None and st["expired"] == 1 and p.cmds == 2
+    p = SlowPort(0.112, [[0], [0]])                     # both taken: unread after FLAG_TRIES commands
+    monkeypatch.setattr(T.time, "monotonic", p.clock)
+    monkeypatch.setattr(D.time, "monotonic", p.clock)
+    assert D.ddr_reader(p.d, p.r, {})(0) is None and p.cmds == D.FLAG_TRIES
