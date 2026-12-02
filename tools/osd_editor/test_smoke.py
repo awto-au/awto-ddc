@@ -22,6 +22,16 @@ ROOT = A.ROOT
 SHOTS = ROOT / "tmp" / "osdedit" / "shots"
 TTF = "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf"
 
+# Offscreen GUI tests run on this fixed unit list, never the live scripts/devices.json (its test flags / cabling change by hand: #372).
+# Real serials (dev.py / gui_client look them up); all writable; unit 3 on DDC, unit 2 on DP AUX (light probe).
+FIXTURE_UNITS = {
+    "1": {"serial": "AWT26110001", "input": "HDMI", "connector": "card1-HDMI-A-1", "bus_kind": "ddc", "test": True},
+    "2": {"serial": "AWT26110002", "input": "DP", "connector": "card1-DP-1", "bus_kind": "dp-aux", "test": True},
+    "3": {"serial": "AWT26110003", "input": "HDMI", "connector": "card1-HDMI-A-2", "bus_kind": "ddc", "test": True},
+}
+MON.load_units = lambda: json.loads(json.dumps(FIXTURE_UNITS))
+MON.load_references = lambda: {}                 # no reference monitor: its serial is the tests' "unknown monitor" (test_reference_pane covers #390)
+
 
 def roundtrip(bpp, geom, win):
     gs = M.import_ttf(TTF, bpp, geom)

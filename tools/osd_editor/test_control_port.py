@@ -2,6 +2,7 @@
 QT_QPA_PLATFORM=offscreen tools/osd_editor/.venv/bin/python tools/osd_editor/test_control_port.py"""
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -17,6 +18,10 @@ WORK.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["AWTO_LOCK_DIR"] = tempfile.mkdtemp(prefix="locks-", dir=WORK)          # a test flash never takes a real unit lock
 os.environ["AWTO_FLASH_JOBS_DIR"] = tempfile.mkdtemp(prefix="jobs-", dir=WORK)
+# sun_path is 108 B; control_port binds "<sock>.<pid>.tmp" first. An agent worktree's WORK is too long (#372): sockets go to a
+# private dir under $XDG_RUNTIME_DIR then (logs / ini stay in WORK)
+SOCK_TAIL = len("/tree-window/awto-gui.sock.4194304.tmp")
+SOCKS = WORK if len(str(WORK)) + SOCK_TAIL < 108 else Path(tempfile.mkdtemp(prefix="awto-cp-", dir=os.environ.get("XDG_RUNTIME_DIR")))
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "scripts"))
 import control_port as CP
@@ -34,6 +39,14 @@ from test_smoke import FakeBackend
 WAIT_S = 10.0                       # a fake call is instant; 10 s = a stuck handshake
 SERIAL = {n: u["serial"] for n, u in MON.load_units().items()}
 PY = sys.executable
+
+
+def sock(name: str) -> Path:
+    """<SOCKS>/<name>/awto-gui.sock, its dir made, any old socket gone"""
+    d = SOCKS / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "awto-gui.sock").unlink(missing_ok=True)
+    return d / "awto-gui.sock"
 
 
 class StatefulBackend(FakeBackend):
@@ -117,7 +130,7 @@ class Rig:
     def __init__(self, name, backend=None, uid=None, headless=False):
         d = WORK / name
         d.mkdir(parents=True, exist_ok=True)
-        self.path = d / "awto-gui.sock"
+        self.path = sock(name)
         self.fb = backend or StatefulBackend()
         ini = d / "x.ini"
         ini.unlink(missing_ok=True)
@@ -334,9 +347,8 @@ def security():
 
 
 def autostart_and_no_app():
-    path = WORK / "auto" / "awto-gui.sock"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.unlink(missing_ok=True)
+    path = sock("auto")
+    (WORK / "auto").mkdir(parents=True, exist_ok=True)
     fb = StatefulBackend()
     ini = WORK / "auto" / "x.ini"
     ini.unlink(missing_ok=True)
@@ -537,9 +549,8 @@ def flash_survives_app_and_reattaches():
 
 def startup_wait_polls_and_fails_with_log():
     assert GC.START_WAIT_S >= 3, "the start bound is never below 3 s (measured cold + loaded max 1.11 s x 1.25 = 1.4 s)"
-    path = WORK / "wait" / "awto-gui.sock"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.unlink(missing_ok=True)
+    path = sock("wait")
+    (WORK / "wait").mkdir(parents=True, exist_ok=True)
     fb = StatefulBackend()
     ini = WORK / "wait" / "x.ini"
     ini.unlink(missing_ok=True)
@@ -678,8 +689,7 @@ def ping_pumped(path):
 def handover_and_late_unlink():
     d = WORK / "handover"
     d.mkdir(parents=True, exist_ok=True)
-    path = d / "awto-gui.sock"
-    path.unlink(missing_ok=True)
+    path = sock("handover")
 
     def page(n):
         ini = d / f"{n}.ini"
@@ -707,7 +717,7 @@ def handover_and_late_unlink():
     old.stop()
     assert path.exists(), "a foreign stop() deleted the new socket"
     assert ping_pumped(path)
-    assert not list(d.glob("*.tmp")), "temp socket left behind"
+    assert not list(path.parent.glob("*.tmp")), "temp socket left behind"
     new.stop()
     assert not path.exists()
     for pg in (old_pg, new_pg):
@@ -879,6 +889,8 @@ def main():
                tree_mismatch_restart_or_refuse, second_app_exits, synclog_limits_sized):
         fn()
     app.processEvents()
+    if SOCKS != WORK:
+        shutil.rmtree(SOCKS, ignore_errors=True)
     print("PASS")
 
 
