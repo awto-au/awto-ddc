@@ -43,3 +43,27 @@ def test_refuses_unknown_unit(monkeypatch):
 def test_unit_or_units_required(monkeypatch):
     with pytest.raises(SystemExit):
         _run(monkeypatch, ["--once"], [])
+
+
+def test_dbg_session_blocks_other_tree(monkeypatch, tmp_path):
+    """#417: a second 0x35 user on the same bus is refused (wait=False); a nested holder in this tree passes through."""
+    import os
+    import subprocess
+
+    import dbg_link
+    import unit_lock
+    monkeypatch.setattr(unit_lock, "LOCKS", tmp_path)
+    monkeypatch.delenv(dbg_link.SESSION_ENV, raising=False)
+    code = ("import sys; sys.path.insert(0, 'scripts'); import unit_lock, dbg_link; from pathlib import Path; "
+            f"unit_lock.LOCKS = Path({str(tmp_path)!r})\n"
+            "try:\n    with dbg_link.session(99, wait=False): print('got')\nexcept BlockingIOError: print('busy')")
+    env = {k: v for k, v in os.environ.items() if k != dbg_link.SESSION_ENV}
+    root = Path(__file__).resolve().parents[1]
+
+    def other() -> str:
+        return subprocess.run([sys.executable, "-c", code], check=True, cwd=root, env=env, capture_output=True, text=True).stdout.strip()
+    with dbg_link.session(99):
+        with dbg_link.session(99, wait=False):
+            pass
+        assert other() == "busy"
+    assert other() == "got"

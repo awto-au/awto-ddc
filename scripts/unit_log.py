@@ -164,7 +164,7 @@ def joins(pe: dict, e: dict, ms: int, pms: int) -> bool:
 def join_text(e: dict) -> str:
     import sync_log as S
     t = e["text"].split(":", 1)[1]                          # after the "nnnnn:" / "  1.234s:" time
-    return " | " + (t.split("monitor: ", 1)[-1] if e["id"] == S.MON_EV else t)
+    return S.join_part(e["id"], t)
 
 
 def note_written(serial: str, seq: int, text: str, d: Path | None = None) -> None:

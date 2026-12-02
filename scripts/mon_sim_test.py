@@ -66,7 +66,7 @@ class Rig:
 
     def lines(self):
         _, ln = SL.decode(SL.read_ring(lambda a, n: self.m.rd(a, n), self.m.addr("g_stAwtoSync")), self.rows, whole=True)
-        return [x for x in ln if "monitor:" in x]
+        return [x for x in ln if "health:" in x]
 
     def new(self):
         ln = self.lines()
@@ -83,8 +83,8 @@ def kinds(ln):
     """row kind per monitor line (texts: sync_log.mon_text)"""
     out = []
     for x in ln:
-        t = x.split("monitor: ", 1)[1]
-        out.append("ADC" if t.startswith("ADC") else "IOSC" if t.startswith("IOSC") else "headroom" if t.startswith("free")
+        t = x.split("health: ", 1)[1]
+        out.append("ADC" if t.startswith("ADC") else "IOSC" if t.startswith("IOSC") else "headroom" if t.startswith("CPU busy")
                    else "uptime" if t.startswith("up ") else "main loop")
     return sorted(out)
 
@@ -122,7 +122,7 @@ def main():
         r.check("first sample: the heartbeat rows (+ headroom on a paced image), no ADC row (the reference level, Dan 2026-11-27)",
                 kinds(first) == beat_rows, str(kinds(first)))
         r.check("first sample: loop rate > 0 and a watchdog gap are in the row",
-                any(re.search(r"monitor: [1-9]\d*/s gap \d+\.\dms", x) for x in first))
+                any(re.search(r"health: loop [1-9]\d*/s, longest watchdog gap \d+\.\d ms", x) for x in first))
         c0 = r.calls
         r.wait(ms / 1000.0 + pad)
         r.check("one sample period, nothing changed: no new row", r.new() == [] or kinds(r.new()) == [], f"{r.new()}")

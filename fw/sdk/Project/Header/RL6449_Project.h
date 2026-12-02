@@ -1652,6 +1652,7 @@ extern void AwtoSyncFreq(void);
 #ifndef AWTO_PSTG_SLOW_MS
 #define AWTO_PSTG_SLOW_MS                                         20      // a segment this long writes a line (7x a 4K60 pass); constant, no registry row (XDATA / NVRAM)
 #endif
+#define AWTO_PSTG_FM_ARG                                          0x45    // 96 arg: flash-mode summary, value = slow test-cmd passes << 16 | longest ms (#416)
 #define AWTO_PSTG_NOTE_MS                                         4       // shorter segments cost one compare; from here the longest pass per state is tracked
 #define AWTO_PSTG_STATES                                          4       // INITIAL, SEARCH, DISPLAY SETTING, ACTIVE (AWTO_SYS_INITIAL + n)
 #define AWTO_PSTG_MAIN                                            0       // stage ids: names in sync.tsv (table 19), max 31

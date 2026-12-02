@@ -89,7 +89,7 @@ class Run:
         self.bus = S.SimBus(a.bin, a.map, "panel-" + a.bin.stem, None, boot=False, devs=[PinWatch(self), w1c, self.led], video=a.mode)
         self.m = self.bus.m
         mt = self.m.map_text
-        self.led_addr = self.m.addr("isr_g_ucAwtoLedMode") if re.search(r"\s_g_ucAwtoLedMode\b", mt) else None
+        self.led_addr = self.m.addr("isr_g_ucAwtoLedMode") if re.search(r"\s_isr_g_ucAwtoLedMode\b", mt) else None
         self.led_table = []
         self.own = self.m.addr("g_ucAwtoPanelOwn") if re.search(r"\s_g_ucAwtoPanelOwn\b", mt) else None
         self.pwr = self.m.addr("isr_g_stPowerInfo")
@@ -159,8 +159,8 @@ class Run:
         say(f"  ring ({title}): {len(new)} new lines")
         for x in new:
             say(f"    {x}")
-        st = next((m.group(1) for x in reversed(self.lines_seen) if (m := re.search(r"system:in .+? for \d+ms->(.+?):", x))), None)
-        LED.sample(self.m, self.led, st, self.phase, self.led_addr, self.led_check, self.led_table)
+        st, since = LED.state_since(self.lines_seen, self.t(), self.bus.diag_t2())   # LED edges in this state only
+        LED.sample(self.m, self.led, st, self.phase, self.led_addr, self.led_check, self.led_table, since)
         return new
 
     def led_check(self, ok, what, detail=""):

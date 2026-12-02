@@ -20,7 +20,6 @@ RTDFactoryFunction	0xd700	1561	63
 RL6449_Series_FRC	0xd700	1624	62
 ScalerCommonSync	0xd700	1686	62
 awto_settings_vcp	0xd700	1748	52
-diag	0xd700	1800	51
 awto_arith_arith	0xd700	1851	50
 ScalerSync	0xd700	1901	48
 qc_osd	0xd700	1949	39
@@ -130,6 +129,7 @@ SysCec	0xe380	55	1
 __ovl	0xe380	56	1
 flash_screen	0xe380	57	1
 osd_rot	0xe380	58	1
+diag	0xe380	59	55
 sync	0xe780	37	745
 video_flash	0xe780	782	444
 ScalerCommonDebug	0xe780	1226	363

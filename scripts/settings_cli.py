@@ -264,6 +264,7 @@ def read_changes(box: Box, since: int) -> tuple[int, dict[int, int]]:
     seq, host, idx = box.changes()
     if since < 0 or not host or (seq != since and not idx):
         say(f"changes: {'no earlier read' if since < 0 else 'unit rebooted' if not host else 'map cleared by another reader'}, reading all")
+        check_schema(box)                               # a reflash reboots (token 0), so the full read is where a new schema shows
         return read_all(box, ack=True)
     if seq == since:
         say(f"changes seq {seq}: none")
@@ -331,11 +332,16 @@ def main() -> int:
         say(f"{a.cmd}: {bus.msgs} I2C messages (x {nv * 1000:.0f} ms NVIDIA msg_cost_s = {bus.msgs * nv:.1f} s)")
 
 
-def run(a, bus, sim) -> int:
-    box = Box(bus, Path(a.map).read_text(errors="replace"), sim)
+def check_schema(box: Box):
     sch = box.schema()
     if sch != T.SCHEMA:
         say(f"WARN firmware settings schema 0x{sch:04X}, host table 0x{T.SCHEMA:04X}: regenerate or flash the matching image")
+
+
+def run(a, bus, sim) -> int:
+    box = Box(bus, Path(a.map).read_text(errors="replace"), sim)
+    if a.cmd != "changes" or box.chg is None:          # `changes` checks it only before a full read: the idle check stays one block read (#412)
+        check_schema(box)
     if a.cmd == "list" or (a.cmd == "changes" and box.chg is None):
         if box.chg is None:                              # image before #412: two mailbox calls per row
             for r in T.ROWS:

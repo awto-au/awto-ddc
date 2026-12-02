@@ -289,10 +289,10 @@ def main() -> int:
     gap = [r for r in rs if r["delta"] is not None and r["delta"] >= GAP_UNITS * 0x10000]
     s.check(len(gap) == 1 and not any(r["wrap"] for r in rs), "host: one row after the gap shows the full delta (32-bit ms), no wrap row",
             str([(SL.fmt_delta(r["delta"]), r["text"][:30]) for r in gap]))
-    s.check(any(r["text"].startswith("monitor: IOSC 2001 | ") for r in rs), "host: the injected monitor pair is one row")
+    s.check(any(r["text"].startswith("health: IOSC trim 2001, ") for r in rs), "host: the injected monitor pair is one row")
     txt = s.text()
     s.check(any(re.search(r"[ ]\d\d:\d\d:\d\d\.\d{3} \+ 13\d s:", x) for x in txt), "console: a row with host clock and the > 65 s delta (+ 13x s)")
-    s.check(any("monitor: IOSC 2001 | " in x for x in txt), "console: the monitor pair on one row")
+    s.check(any("health: IOSC trim 2001, " in x for x in txt), "console: the monitor pair on one row")
     h, lines = SL.decode(SL.read_ring(s.m.rd, s.a_sync), s.rows, whole=True)
     host = [ln for ln, _ in SL.ring_rows(h, lines, ht(s), int.from_bytes(ms2, "big"))]
     (out / "host.txt").write_text("\n".join(host) + "\n")

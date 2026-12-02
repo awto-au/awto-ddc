@@ -387,8 +387,7 @@ def value_segs(f: str, r: list, port: list) -> list:
         "cec": [["tx result:no ack (header)", "block off", "hook:User Control (no action)", "rx F>? Give Device Power Status FF FF +",
                  "tx F>0 Report Physical Address FF FF +"]],
         "note": [["x" * c_int("AWTO_NOTE_CHARS", HEADER), "text overwritten"]],
-        "mon": [["ADC A0 FF A1 FF A2 FF A3 FF", "IOSC trim count 9999", "main loop 99999 passes/s, longest watchdog gap 999.9 ms", "headroom 4095 passes/s, busy 100 %, worst pass 255.937ms",
-                 "uptime 9999999 s, stack high FF"]],
+        "mon": [list(MON_WORST.values())],
         "nvw": [["nothing changed, no flash write (", "wrote "], ["511+", "1023+"], ["ms)", "B"],
                 ["", " (system data, OSD data, colour, panel time, awto settings)"], [" in "], ["63+"], [" programs, "],
                 ["3+"], [" erases, "], ["511+"], ["ms"]],
@@ -436,6 +435,12 @@ def console_rows(n: int, word: int, w: int, txt0: int) -> int:
     return 2 if txt0 + n - (w - word) - 1 <= w else 3
 
 
+# fmt mon worst case per row (console AwtoPutMon); a heartbeat's rows share one line (MON_BEAT, ", " between)
+MON_WORST = {1: "ADC A3 DP HPD out (pin 97) FF -> FF", 3: "loop 65535/s, longest watchdog gap 6553.5 ms",
+             5: "CPU busy 255 %, worst pass 255.937 ms, headroom 4095/s", 4: "up 4660 h 59 min 59 s, stack FF", 2: "IOSC trim 4294967295"}
+MON_BEAT = (3, 5, 4, 2)                              # fw/diag/monitor.c push order on the beat
+
+
 def line_check(r: list, wraps: bool = False) -> int:
     """every row's worst-case line in at most 2 rows of the main-page log; the host time line + its fw tail in one row
     (AwtoConLogTail moves cells, no wrap there). Returns the number of failures; widths read from the firmware."""
@@ -452,6 +457,11 @@ def line_check(r: list, wraps: bool = False) -> int:
         if k > 2:
             bad += 1
             log(f"LINE TOO LONG {x['id']:02X} {x['a']}: worst case {n} cells, more than 2 rows of {w}: {x['text']}")
+    mon = next(x for x in r if x["f"] == "mon")
+    n = txt0 + len(mon["text"].replace("%", "")) + len(", ".join(MON_WORST[k] for k in MON_BEAT))
+    if console_rows(n, max(len(w_) for k in MON_BEAT for w_ in MON_WORST[k].split()), w, txt0) > 2:
+        bad += 1
+        log(f"LINE TOO LONG {mon['id']:02X} heartbeat (joined rows {MON_BEAT}): worst case {n} cells, more than 2 rows of {w}")
     host = next(x for x in r if x["id"] == 0xD7)
     for fw in (x for x in r if x["id"] == 0xD8):
         n = seg_len(segments(host, r, port))[0] + 1 + seg_len(segments(fw, r, port)[1:])[0]

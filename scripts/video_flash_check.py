@@ -349,7 +349,7 @@ def probe(a) -> int:
         say(f"probe reads {len(out)} in {time.monotonic() - t_on - t_frz:.1f} s after the freeze")
     finally:
         if proc is not None:
-            FT.finish(d, proc, t_on)
+            FT.finish(d, proc, t_on, clear=False)
         else:
             FT.freeze(d.io, False)
             FT.cmd(d.io, FT.TC_SDK)
@@ -472,7 +472,7 @@ def send(a) -> int:
         say(f"reads: {len(reads)} bursts in {read_s} s after the freeze ({1000 * read_s / max(len(reads), 1):.1f} ms each)")
     finally:
         if proc is not None:
-            FT.finish(d, proc, t_on)
+            FT.finish(d, proc, t_on, clear=False)
             screen_s = round(time.monotonic() - t_on, 2)
         else:
             FT.freeze(d.io, False)
@@ -545,6 +545,15 @@ def install_runs(secs: list[int]) -> list[tuple[str, list[int]]]:
     return [("a", [s for s in secs if s not in s14]), ("b", s14)]
 
 
+def _console_note(d, a, text: str) -> None:
+    """open the diag console and log one host note (Dan 2026-12-02: every flash with the diag window up); a failed note is logged, not fatal"""
+    import host_note
+    try:
+        host_note.note_io(d.io, Path(a.map), text, open_console=True)
+    except (OSError, SystemExit) as e:
+        say(f"WARN diag console note not shown: {e}")
+
+
 def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after: int | None = None) -> dict:
     """Frame of `plan` on the unit, freeze, test cmd `tc`, poll g_stAwtoVf every poll_s until the run ends or `hold`; restore (unfreeze, SDK
     memory mode, console). Poll NAKs are counted, not fatal: the MCU is deaf in a flash halt, and for the whole engine phase (EA = 0).
@@ -563,6 +572,7 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
     errs = 0
     sent = False
     try:
+        _console_note(d, a, f"video flash: test cmd {tc:#04x}, {len(plan.header.sectors)} sector(s), {plan.header.pages} page(s): start")
         FT.frame_mode(d.io)
         t_on = time.monotonic()
         proc = C.pattern_start(FT, a.connector)
@@ -605,8 +615,11 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
             FT.pattern_cmd("quit")
             say(f"run ended in the self-reset; host window closed after {time.monotonic() - t_on:.2f} s")
         elif proc is not None and (res.get("done", False) or not sent):
-            FT.finish(d, proc, t_on)
+            FT.finish(d, proc, t_on, clear=False)
             say(f"flash frame on screen {time.monotonic() - t_on:.2f} s")
+            if not getattr(a, "changed_from", None):     # an install: the map is the old image's, the exit reset boots NEW (console Always)
+                _console_note(d, a, f"video flash: {VF_WHY.get(res.get('why', -1), '?')}, {res.get('wr_done', 0)} sector(s) written, "
+                                    f"{res.get('host_s', 0)} s")
         elif proc is not None:                       # sent, run not finished: the frame stays frozen (a mode set now could unfreeze it mid-write)
             FT.pattern_cmd("quit")
             say(f"run not finished: capture left frozen, host window closed after {time.monotonic() - t_on:.2f} s")
@@ -678,7 +691,11 @@ def image(a) -> int:
     secs, skipped = image_sectors(img)
     if a.changed_from:                           # install a new image: only the sectors that differ from the running one
         old = Path(a.changed_from).read_bytes()
-        gone = [i for i in range(min(len(img), IMG_END) // F.SECTOR) if img[i * F.SECTOR:(i + 1) * F.SECTOR] != old[i * F.SECTOR:(i + 1) * F.SECTOR]
+        import vf_writer as VW
+        if not (VW.copy_ok(old, "a") and VW.copy_ok(old, "b")):
+            raise SystemExit(f"refused: {Path(a.changed_from).name} has no dual writer (copies A / B, #403): the layout migration is one I2C full "
+                             "flash (dev.py flash); nothing sent")
+        gone =[i for i in range(min(len(img), IMG_END) // F.SECTOR) if img[i * F.SECTOR:(i + 1) * F.SECTOR] != old[i * F.SECTOR:(i + 1) * F.SECTOR]
                 and i not in secs and not any(s.startswith(f"{i:#x}:") for s in skipped)]
         if gone:
             raise SystemExit(f"refused: sectors {[hex(i) for i in gone]} are blank in {Path(a.image).name} but not in the running image "
@@ -812,7 +829,7 @@ def fwrun(a) -> int:
         res["host_s"] = round(time.monotonic() - t_cmd, 2)
     finally:
         if proc is not None:
-            FT.finish(d, proc, t_on)
+            FT.finish(d, proc, t_on, clear=False)
         else:
             FT.freeze(d.io, False)
             FT.cmd(d.io, FT.TC_SDK)
