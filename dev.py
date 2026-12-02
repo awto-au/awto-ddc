@@ -1776,7 +1776,7 @@ def cmd_ddr_capture(extra: list[str]) -> int:
 
 
 @command("flash over video, stage 2 (#403, docs/video-flash-design.md): send = encoded sector-list frame on the unit (few seconds), freeze, sampled DDR read-back, host decode; fw = the unit's own firmware pre-validate (stage 3, test cmd 0x12); write = stage 4, the unit writes its scratch sector from the frame (test cmd 0x13); --isp-verify (write / image) = an extra ISP read-back after the firmware's CRC32 verify; isp-read = one sector over ISP; check = decode a saved read set (no hardware, no flash write)",
-         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine] [--isp-verify] | image [--image NEW.bin --changed-from RUNNING.bin] [--part k/n] [--isp-verify] | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
+         args="[--unit N] send [--image BIN] [--sectors 45,108,138] [--cap-s S] | fw [--sectors 1,2,3|all] | write [--sector 0xF8000] [--engine [--copy b]] [--isp-verify] | image [--image NEW.bin --changed-from RUNNING.bin] [--copy a|b | --run k | --part k/n] [--isp-verify] | isp-read [--sector A] [--expect blank|pattern] | check [READS.json]", kind="action")
 def cmd_video_flash(extra: list[str]) -> int:
     n, u = _unit(extra)
     isp_verify = _flag(extra, "--isp-verify")     # off by default: the firmware's per-sector read-back CRC32 is the verify (Dan 2026-12-02)
@@ -1798,16 +1798,24 @@ def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int
         sec = _opt(extra, "--sector")
         sec = ["--sector", sec] if isinstance(sec, str) else []
         eng = ["--engine"] if _opt(extra, "--engine") else []
+        cp = _opt(extra, "--copy")
+        eng += ["--copy", cp] if isinstance(cp, str) else []                                    # --engine --copy b: scratch run on copy B (0x18)
         rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], "--map", fwmap, "write", *sec, *eng)
         if rc or not isp_verify:
             return rc
         return _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--expect", "pattern", *sec)   # outside the debug link
     img = [] if "--image" in extra else ["--image", _flashed(u)["image"]]
     fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] in (["fw"], ["image"]) else []
+    if extra[:1] == ["image"] and "--changed-from" in extra and not {"--part", "--run", "--copy"} & set(extra):
+        new = Path(extra[extra.index("--image") + 1]) if "--image" in extra else Path(img[1])
+        rc = _video_install_runs(n, u, b, img, fwmap, extra, new)
+        if rc == 0:
+            rc = _video_install_done(u, n, new)
+        return rc
     rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
     if rc and (why := _host_off(u)):
         log(f"video-flash rc={rc}{why}", "WARN")
-    if rc == 0 and extra[:1] == ["image"] and "--changed-from" in extra and "--part" not in extra:
+    if rc == 0 and extra[:1] == ["image"] and "--changed-from" in extra and not {"--part", "--run", "--copy"} & set(extra):
         rc = _video_install_done(u, n, Path(img[1] if img else extra[extra.index("--image") + 1]))
     if rc == 0 and isp_verify and extra[:1] == ["image"]:  # the last sector the engine wrote (bank 0 common, boot_last)
         res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
@@ -1815,6 +1823,28 @@ def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int
         return _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--sector", hex(res["last"] * 4096),
                    "--expect", "image", "--image", new)
     return rc
+
+
+def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: list[str], new: Path) -> int:
+    """Dual writer (#403): run 1 = the copy whose bank is untouched (both touched: A over all but bank 14), self-reset into NEW; run 2 = B over
+    bank 14 (video_flash_check.install_runs). Run 2 polls with NEW's map; both read the result from NEW's boot."""
+    newmap = new.with_suffix(".map")
+    if not newmap.exists():
+        raise SystemExit(f"video-flash: {newmap} missing (the map of {new.name}): needed for the result after the self-reset; nothing sent")
+    rest = [x for i, x in enumerate(extra) if x != "--map" and (i == 0 or extra[i - 1] != "--map")]
+    for k in (1, 2):
+        mp = fwmap if k == 1 else ["--map", str(newmap)]
+        rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *mp, "--map-after", str(newmap),
+                     *rest, "--run", str(k))
+        if rc:
+            if why := _host_off(u):
+                log(f"video-flash run {k} rc={rc}{why}", "WARN")
+            return rc
+        res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
+        if res.get("runs", 0) <= k:
+            return 0
+        log(f"video-flash: run {k} of {res['runs']} done (copy {res.get('copy', '?').upper()}), unit on {new.name} except bank 14; run {k + 1} next")
+    return 0
 
 
 def _video_install_done(u: dict, n: str, new: Path) -> int:

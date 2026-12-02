@@ -488,10 +488,14 @@ VF_FIELDS = ("go", "seq", "state", "why", "sectors", "pages", "alt", "lost", "se
 VF_WR_FIELDS = ("wr_sector", "wr_before", "wr_pages", "wr_bad", "wr_ms")
 VF_WHY = {0: "ok", 1: "capture not frozen", 2: "header refused", 3: "record(s) lost", 4: "sector CRC mismatch", 5: "stall", 6: "no ladder at DDR line 0 or 1079",
           7: "address guard", 8: "record lost after the erase", 9: "erase WIP timeout", 10: "read-back CRC", 11: "not one sector", 12: "status register: block protect set or WIP after the run",
-          13: "flash-mode run limit", 14: "watchdog counts flash halts", 15: "flash chip is not MX25L8006E"}
-VF_WR_BYTES = 35                         # StAwtoVf with the stage 4 / 7 fields
-VF_TC_IMAGE, VF_TC_ENGINE = 0x14, 0x15   # AWTO_TC_VFIMAGE / AWTO_TC_VFENGINE
-IMG_END = 0xE0000                        # video_flash.c VF_IMG_END: banks 0-13
+          13: "flash-mode run limit", 14: "watchdog counts flash halts", 15: "flash chip is not MX25L8006E", 16: "writer copy is not this build's (stale or cut)"}
+VF_WR_BYTES = 38                         # StAwtoVf with the stage 4 / 7 fields + ucWrCopy / ucAOk / ucBOk (fw/test/video_flash.h)
+VF_TC_IMAGE, VF_TC_ENGINE = 0x14, 0x15   # AWTO_TC_VFIMAGE / AWTO_TC_VFENGINE: copy A (bank 14)
+VF_TC_ENGINE_B = 0x18                    # AWTO_TC_VFENGINE_B: scratch sector with copy B (bank 13)
+COPY_TC = {"a": 0x14, "b": 0x16}         # AWTO_TC_VFIMAGE / AWTO_TC_VFIMAGE_B
+COPY_BANK = {"a": 14, "b": 13}           # the bank each copy never writes (vf_writer.COPIES)
+IMG_END = 0xF0000                        # video_flash.h VFW_IMG_END: banks 0-14 (bank 15 = settings / manifest / scratch)
+RELINK_S = 2.0                           # image run, polls NAK (engine EA = 0, then the self-reset parks 0x35): try the debug link this often
 ISP_READS_MAX = 4                        # isp-read: sector reads until two in a row agree
 BLK = 24                                 # dbg_xdata.BLK_MAX
 POLL_S = 0.25                            # struct poll period (one poll ~30-60 ms over NVIDIA I2C-over-AUX)
@@ -525,12 +529,27 @@ def parse_vfw(b: bytes) -> dict:
     r = parse_vf(b[:VF_BYTES])
     r.update({k: int.from_bytes(b[VF_BYTES + 2 * i:VF_BYTES + 2 * i + 2], "big") for i, k in enumerate(VF_WR_FIELDS)})
     r.update({"wr_flags": b[30], "wr_sr": b[31], "wr_ign": b[32], "wr_done": int.from_bytes(b[33:35], "big")})
+    r.update({"copy": b[35], "a_ok": b[36], "b_ok": b[37]})
     return r
 
 
-def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
+def install_runs(secs: list[int]) -> list[tuple[str, list[int]]]:
+    """Dual writer (#403): (copy, sectors) per run. A copy never writes its own bank; a bank-13 change rewrites main code that copy B's run
+    would leave mixed, so bank 13 always goes with A. Run 1 = the copy whose bank is untouched; both touched = A (all but 14), reset, B (14)."""
+    s14 = [s for s in secs if s * F.SECTOR // 0x10000 == COPY_BANK["a"]]
+    s13 = [s for s in secs if s * F.SECTOR // 0x10000 == COPY_BANK["b"]]
+    if not s14:
+        return [("a", secs)]
+    if not s13:
+        return [("b", secs)]
+    return [("a", [s for s in secs if s not in s14]), ("b", s14)]
+
+
+def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after: int | None = None) -> dict:
     """Frame of `plan` on the unit, freeze, test cmd `tc`, poll g_stAwtoVf every poll_s until the run ends or `hold`; restore (unfreeze, SDK
-    memory mode, console). Poll NAKs are counted, not fatal: the MCU is deaf in a flash halt, and for the whole engine phase (EA = 0)."""
+    memory mode, console). Poll NAKs are counted, not fatal: the MCU is deaf in a flash halt, and for the whole engine phase (EA = 0).
+    addr_after (image runs): the run ends in a self-reset into the new image, whose debug link starts parked: while polls NAK, the link is
+    re-enabled every RELINK_S and g_stAwtoVf read at the new image's address (VfBoot reports the run with seq + 1)."""
     import ddr_capture_check as C
     import ddr_frame_test as T
     import ddr_freeze_test as FT
@@ -559,6 +578,7 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
         t_cmd = time.monotonic()
         say(f"test cmd {tc:#04x} sent {t_cmd - t_on:.2f} s after the window start")
         done = False
+        t_link = time.monotonic()
         while time.monotonic() - t_cmd < hold:
             t = time.monotonic()
             try:
@@ -568,6 +588,11 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
                     break
             except OSError:
                 errs += 1
+                if addr_after is not None and time.monotonic() - t_link >= RELINK_S:
+                    t_link = time.monotonic()
+                    res, done = _after_reset(a, addr_after, seq0, res)
+                    if done:
+                        break
             while time.monotonic() - t < poll_s:
                 pass
         if not done:
@@ -585,6 +610,23 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
         d.io.close()
     say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')})")
     return res
+
+
+def _after_reset(a, addr: int, seq0: int, last: dict) -> tuple[dict, bool]:
+    """One try: debug link on (the new image parks 0x35 at boot), g_stAwtoVf at the new image's address. (result, done)."""
+    import dbg_link
+    import ddr_frame_test as T
+    try:
+        dbg_link.on(int(a.bus))
+        d = T.Dbg(a.unit, a.bus)
+        try:
+            res = parse_vfw(vf_block(d, addr))
+        finally:
+            d.io.close()
+    except (OSError, SystemExit):
+        return last, False
+    res["reset"] = True
+    return res, res["seq"] == (seq0 + 1) & 0xFF and res["state"] != VF_ST_RUN
 
 
 def vf_block(d, addr: int) -> bytes:
@@ -609,7 +651,7 @@ def write(a) -> int:
     hold = round(PRE_READ_S + FW_FIXED_S + FW_MARGIN * (FW_REC_S * n_rec + WR_WORST_S), 1)
     say(f"write ({'bank-14 engine, test cmd 0x15' if a.engine else 'SDK path, test cmd 0x13'}): sector {sector:#x} (index {idx:#x}), test pattern, "
         f"{plan.header.pages} page records; hold limit {hold} s ({PRE_READ_S} + {FW_FIXED_S} + {FW_MARGIN} x ({FW_REC_S} s x {n_rec} records + {WR_WORST_S} s datasheet write worst case))")
-    res = _run_write(a, plan, VF_TC_ENGINE if a.engine else VF_TC_WRITE, hold, POLL_S)
+    res = _run_write(a, plan, (VF_TC_ENGINE_B if a.copy == "b" else VF_TC_ENGINE) if a.engine else VF_TC_WRITE, hold, POLL_S)
     ok = write_ok(res, plan)
     say(f"VERDICT {'FIRMWARE WRITE OK: pre-validate, erase, ' + str(plan.header.pages) + ' pages, read-back CRC32, SR ' + hex(res.get('wr_sr', 0)) if ok else 'FIRMWARE WRITE NOT OK'}")
     (ROOT / "tmp/logs/video_flash_write.json").write_text(json.dumps({"sector": sector, "engine": a.engine, "result": res}))
@@ -617,7 +659,7 @@ def write(a) -> int:
 
 
 def image_sectors(img: bytes) -> tuple[list[int], list[str]]:
-    """Stage 7 list: every non-blank image sector of banks 0-13 (bank 14 = the engine, never written), minus the per-unit EDID sector."""
+    """Every non-blank image sector of banks 0-14, minus the per-unit EDID sector (install_runs splits them over the two copies)."""
     from build_fw_edid_sector import edid_offsets
     skip = {edid_offsets(img)[0] // F.SECTOR: "per-unit EDID sector (dev.py deploy)"}
     n = min(len(img) // F.SECTOR, IMG_END // F.SECTOR)
@@ -626,8 +668,9 @@ def image_sectors(img: bytes) -> tuple[list[int], list[str]]:
 
 
 def image(a) -> int:
-    """Stage 7: the unit rewrites its own image sectors (banks 0-13, boot_last) from the frame with the bank-14 engine (test cmd 0x14).
-    IMAGE must be the running image (dev.py passes the flash record's): identical content, so a successful run changes no byte."""
+    """The unit rewrites image sectors from the frame with one writer copy (--copy a: 0x14, bank 14; b: 0x16, bank 13), boot_last order; the run
+    ends in a self-reset. --run k: the k-th run of install_runs (dev.py drives both). Without --changed-from: the running image, every sector
+    the copy may write (identical content, no byte changes)."""
     img = Path(a.image).read_bytes()
     secs, skipped = image_sectors(img)
     if a.changed_from:                           # install a new image: only the sectors that differ from the running one
@@ -641,8 +684,22 @@ def image(a) -> int:
         secs = [i for i in secs if img[i * F.SECTOR:(i + 1) * F.SECTOR] != old[i * F.SECTOR:(i + 1) * F.SECTOR]]
         skipped.append(f"unchanged vs {Path(a.changed_from).name}: {n0 - len(secs)} of {n0}")
         if not secs:
-            say("no changed sector in banks 0-13: nothing sent")
+            say("no changed sector in banks 0-14: nothing sent")
+            (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "runs": []}))
             return 0
+    runs = install_runs(secs)
+    if a.run:
+        if a.run > len(runs):
+            say(f"run {a.run} of {len(runs)}: nothing to send")
+            return 0
+        key, secs = runs[a.run - 1]
+        skipped.append(f"run {a.run}/{len(runs)}: copy {key.upper()}")
+    else:
+        key = a.copy
+        own = [s for s in secs if s * F.SECTOR // 0x10000 == COPY_BANK[key]]
+        secs = [s for s in secs if s not in own]
+        if own:
+            skipped.append(f"bank {COPY_BANK[key]} (copy {key.upper()}'s own): {len(own)} sector(s)")
     if a.part:                                   # k/n: the k-th of n runs over the boot_last order (bank 0 common in the last run)
         k, n = (int(x) for x in a.part.split("/"))
         order = E.sector_order(secs)
@@ -658,11 +715,14 @@ def image(a) -> int:
     say(f"stage 7 starting: {len(secs)} sectors ({pages} pages, {len(plan.records)} records), projected {pre + typ:.0f} s "
         f"(pre-pass {pre:.1f} s + write {typ:.1f} s at datasheet typ), datasheet worst {pre + worst:.0f} s, hold limit {hold} s; "
         f"image {Path(a.image).name}; skipped {skipped}; order boot_last, first {plan.header.sectors[0][0]:#x}, last {plan.header.sectors[-1][0]:#x}")
-    res = _run_write(a, plan, VF_TC_IMAGE, hold, POLL_IMAGE_S)
+    after = SL.sym(Path(a.map_after), "g_stAwtoVf") if a.map_after else SL.sym(Path(a.map), "g_stAwtoVf")
+    res = _run_write(a, plan, COPY_TC[key], hold, POLL_IMAGE_S, addr_after=after)
     ok = (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_done") == len(secs) and res.get("wr_pages") == pages
-          and res.get("wr_bad") == 0 and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL)
-    say(f"VERDICT {'IMAGE SELF-WRITE OK: ' + str(len(secs)) + ' sectors erased, programmed and CRC-verified by the firmware' if ok else 'IMAGE SELF-WRITE NOT OK'}")
-    (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "sectors": secs, "last": plan.header.sectors[-1][0], "result": res}))
+          and res.get("wr_bad") == 0 and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL and res.get("copy") == (0 if key == "a" else 1))
+    say(f"VERDICT {'IMAGE SELF-WRITE OK: copy ' + key.upper() + ', ' + str(len(secs)) + ' sectors erased, programmed and CRC-verified, self-reset' if ok else 'IMAGE SELF-WRITE NOT OK'}"
+        f"; copies after the run: A ok {res.get('a_ok')}, B ok {res.get('b_ok')}")
+    (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "copy": key, "run": a.run, "runs": len(runs), "sectors": secs,
+                                                                      "last": plan.header.sectors[-1][0], "result": res}))
     return 0 if ok else 1
 
 
@@ -768,6 +828,9 @@ def main() -> int:
     ap.add_argument("--part", help="image: k/n = the k-th of n runs (the pre-pass limit of a run, #403 stage 7)")
     ap.add_argument("--changed-from", help="image: the running image; only sectors that differ from it are sent (install a new image)")
     ap.add_argument("--engine", action="store_true", help="write: the bank-14 engine (EA = 0, test cmd 0x15) instead of the SDK path")
+    ap.add_argument("--copy", choices=("a", "b"), default="a", help="image: writer copy (a = bank 14, test cmd 0x14; b = bank 13, 0x16); its own bank is skipped")
+    ap.add_argument("--run", type=int, help="image --changed-from: the k-th run of the dual-writer split (1 or 2; install_runs)")
+    ap.add_argument("--map-after", help="image: map of the image the unit boots after the run's self-reset (default --map)")
     ap.add_argument("reads", nargs="?")
     ap.add_argument("--unit", type=int, default=3)
     ap.add_argument("--bus", type=int)

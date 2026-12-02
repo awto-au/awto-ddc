@@ -556,3 +556,11 @@ def test_parse_vf_matches_the_firmware_struct():
     assert K.parse_vf(b) == {"go": 0, "seq": 7, "state": 2, "why": 0, "sectors": 3, "pages": 48, "alt": 1, "lost": 0, "sec_ok": 3, "sec_bad": 0,
                              "retry": 5, "ms": 321}
     assert len(b) == K.VF_BYTES
+
+
+def test_install_runs_dual_writer():
+    """#403 dual writer split: run 1 = the copy whose bank is untouched; banks 13 and 14 both changed = A (all but 14), then B (bank 14)."""
+    import video_flash_check as K
+    assert K.install_runs([0x25, 0xD3]) == [("a", [0x25, 0xD3])]
+    assert K.install_runs([0x25, 0xE2]) == [("b", [0x25, 0xE2])]
+    assert K.install_runs([0x00, 0xD3, 0xE2, 0xE3]) == [("a", [0x00, 0xD3]), ("b", [0xE2, 0xE3])]
