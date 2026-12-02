@@ -47,8 +47,8 @@ def test_limits_scale_with_the_nvidia_cost(monkeypatch):
     monkeypatch.delenv(i2cbus.YIELD_ENV, raising=False)
     nv, intel, nb = i2cbus.msg_cost_s(NV), i2cbus.msg_cost_s(INTEL), 5
     get4 = ["settings", "get", "console_mode", "osd_font", "panel_hours", "panel_min"]
-    # 2026-12-02 12:16 unit 3 NVIDIA (#404): ~4.4 s per row; the old fixed 20 s killed it after 3 rows
-    assert GC.job_limit(get4, nv, nb)[0] > 4 * 4.4 + GC.HOST_S
+    # per row: select (set call) + get call, one poll each, box reads as blocks (#412); the byte path was ~4.4 s per row (#404)
+    assert GC.job_limit(get4, nv, nb)[0] > 4 * (GC.BOX_SET_MSGS + GC.BOX_GET_MSGS) * nv + GC.HOST_S
     # the ring read run directly took ~80 s on NVIDIA; the old fixed limit was 5.6 s
     assert GC.job_limit(["synclog"], nv, nb)[0] > 80
     for cmd in (get4, ["settings", "list"], ["synclog", "--dram", "--last", "200"], ["note", "x" * 30], ["health"], ["i2c", "0x35"],
@@ -56,7 +56,7 @@ def test_limits_scale_with_the_nvidia_cost(monkeypatch):
         lo, hi = GC.job_limit(cmd, intel, nb)[0], GC.job_limit(cmd, nv, nb)[0]
         msgs, waits, _ = GC.job_msgs(cmd, nb)
         assert hi == round(GC.LIMIT_MULT * (GC.HOST_S + waits + msgs * nv), 1) and hi > lo, (cmd, lo, hi)
-    assert GC.job_limit(["settings", "list"], intel, nb)[0] > 6.4             # measured on Intel gmbus 2026-11-18
+    assert GC.job_limit(["settings", "list"], intel, nb)[0] > GC.LIMIT_MULT * GC.HOST_S + 238 * GC.BOX_PASS_S   # one pass per call
     assert GC.synclog_stall_s(["--dram"], nv) > GC.synclog_stall_s(["--dram"], intel)
     assert GC.term_grace_s(nv) > GC.term_grace_s(intel)
 
@@ -64,7 +64,7 @@ def test_limits_scale_with_the_nvidia_cost(monkeypatch):
 def test_request_and_worker_argv_use_the_units_bus(monkeypatch):
     monkeypatch.setattr(GC, "unit_bus", lambda unit: (i2cbus.NOMINAL_MSG_S["nvidia"] + 0.020, 5))
     req = GC.request_limit_s("passthrough", {"unit": "3", "name": "settings", "args": ["get", "a", "b", "c", "d"]})
-    assert req == round(GC.SERVER_LIMIT_S + GC.job_limit(["settings", "get", "a", "b", "c", "d"], 0.045, 5)[0], 1) and req > 45 + 20
+    assert req == round(GC.SERVER_LIMIT_S + GC.job_limit(["settings", "get", "a", "b", "c", "d"], 0.045, 5)[0], 1) and req > GC.SERVER_LIMIT_S + 4 * (GC.BOX_SET_MSGS + GC.BOX_GET_MSGS) * 0.045
     assert GC.job_cmd(["python3", ROOT / "dev.py", "settings", "list", "--unit", "3", "--direct"])[:2] == ["settings", "list"]
     assert GC.job_cmd(["python3", ROOT / "scripts" / "kvm.py", "D1", "--units", "3"]) == ["kvm", "D1", "--units", "3"]
     assert GC.job_msgs(["settings", "list", "--unit", "3", "--direct"], 5)[0] == GC.job_msgs(["settings", "list"], 5)[0]

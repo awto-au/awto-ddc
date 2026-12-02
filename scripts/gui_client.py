@@ -44,7 +44,13 @@ EDID_MSGS = 2                            # i2cbus.edid_serial: index write + 128
 DBG_RD_MSGS, DBG_WR_MSGS = 4, 3          # one XDATA byte over 0x35: stage hi + lo + (index + read) / stage hi + data + commit
 LINK_MSGS = 10 + 2 * DBG_RD_MSGS + 7     # dbg_link.linked: on (NAK probe, VCP E3, 8-message 'AD' probe), ucHold before / after, off (test byte + 2 checks)
 LINK_WAIT_S = 2 * 0.050                  # MCCS waits of on + off (dbg_link.MCCS_WAIT_S)
-BOX_CALL_MSGS = 2 * DBG_RD_MSGS + 4 * DBG_WR_MSGS + 2 * DBG_RD_MSGS + DBG_RD_MSGS + 5 * DBG_RD_MSGS   # settings_cli.Box.call, one poll
+# settings_cli.Box (#412): box reads are one 0x3C block (write + read); one poll per call (the firmware answers within a message)
+BLK_MSGS = 2
+BOX_GET_MSGS = 2 * DBG_WR_MSGS + BLK_MSGS                 # code + cmd, one poll (get / row page)
+BOX_SET_MSGS = 4 * DBG_WR_MSGS + BLK_MSGS                 # code + value lo / hi + cmd, one poll
+BOX_PRE_MSGS = BLK_MSGS                                   # first call of a run: magic + seq
+CHG_MSGS, CHG_ACK_MSGS = BLK_MSGS, 4 * DBG_WR_MSGS        # _set_chg read; ack lo / hi + ack_req + host token
+BOX_PASS_S = 0.003                       # per mailbox call: the main loop serves the box once per pass (~3 ms, settings_cli POLLS)
 DDR_BURST_MSGS = 4 + 5 * DBG_WR_MSGS + 4 + 3   # dram_log.ddr_reader: CMD idle, 5 port writes, READ_FLAG, one 16 B block (write + read)
 SYNC_XDATA_MSGS = 60                     # ring header + 32-line tail (344 B = 15 blocks x 3) + host time, boot base, episode start, note
 SYNC_TAIL = 32                           # sync_log.V4_TAIL: the newest lines come from XDATA, not the DDR
@@ -113,10 +119,7 @@ def job_msgs(cmd: list[str], nbuses: int) -> tuple[int, float, str]:
     live = scan + 1 + EDID_MSGS                               # + 0x37 ACK + the script's own require_unit
     pos = _positional(args)
     if name == "settings":
-        import settings_table as T
-        sub = pos[0] if pos else "list"
-        calls = {"list": 2 * sum(r["type"] != "action" for r in T.ROWS), "get": 2 * len(pos[1:]), "set": 3}.get(sub, 1)
-        return live + LINK_MSGS + BOX_CALL_MSGS * (1 + calls), LINK_WAIT_S, f"settings {sub}: schema + {calls} mailbox calls"
+        return settings_msgs(pos, _take(list(args), "--unit"), live)
     if name == "synclog":
         n, why = synclog_entries(args)
         ddr = n if "--dram" in args else max(0, n - SYNC_TAIL)
@@ -140,6 +143,38 @@ def job_msgs(cmd: list[str], nbuses: int) -> tuple[int, float, str]:
     if name == "host_time":
         return scan + 1 + 3, HOST_TIME_WAIT_S, "bus scan + table write + VCP get"
     return live + LINK_MSGS, LINK_WAIT_S + DDCUTIL_S, f"{name}: not modelled (bus scan + link + one ddcutil call)"
+
+
+def paged_image(unit) -> bool:
+    """the unit's flashed image has the #412 row pages + change map (map symbol _set_chg); unknown unit / image = False"""
+    if unit in (None, True):
+        return False
+    try:
+        import flash_registry
+        u = json.loads((ROOT / "scripts/devices.json").read_text())["units"][str(unit)]
+        cur = flash_registry.current(u["serial"])
+        return bool(cur) and " _set_chg" in Path(cur["map"]).read_text(errors="replace")
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def settings_msgs(pos: list[str], unit, live: int) -> tuple[int, float, str]:
+    """(messages, waits, what) of one `dev.py settings SUB` job (settings_cli.py); list / changes: worst case = every row"""
+    import settings_table as T
+    sub = pos[0] if pos else "list"
+    rows = sum(r["type"] != "action" for r in T.ROWS)
+    base = live + LINK_MSGS + BOX_PRE_MSGS + BOX_GET_MSGS                     # + schema
+    if sub in ("list", "changes") and paged_image(unit):
+        import settings_cli
+        pages = -(-len(T.ROWS) // settings_cli.PAGE_ROWS)
+        m = CHG_MSGS + pages * BOX_GET_MSGS + (CHG_MSGS + CHG_ACK_MSGS if sub == "changes" else 0)
+        return base + m, LINK_WAIT_S + (1 + pages) * BOX_PASS_S, f"settings {sub}: schema + {pages} row pages (worst case: every row)"
+    per = {"list": rows, "changes": rows, "get": len(pos[1:])}.get(sub)
+    if per is not None:
+        return (base + per * (BOX_SET_MSGS + BOX_GET_MSGS), LINK_WAIT_S + (1 + 2 * per) * BOX_PASS_S,
+                f"settings {sub}: schema + {per} rows x (select + get)")
+    calls = 3 if sub == "set" else 1                                          # select, set, confirm / one VCP 0xE3 command
+    return base + calls * BOX_SET_MSGS, LINK_WAIT_S + (1 + calls) * BOX_PASS_S, f"settings {sub}: schema + {calls} mailbox calls"
 
 
 def job_limit(cmd: list[str], cost_s: float, nbuses: int) -> tuple[float, str]:

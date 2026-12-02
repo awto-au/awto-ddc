@@ -136,7 +136,7 @@ def strip_and_hotkeys(app):
     pg.select_unit("2")
     settle(pg)
     got = [" ".join(c[2:]) for c in fb.calls]
-    assert got == ["ddc get 0x62 0x8D 0x10 0x60 0xEB --unit 2", "settings list --unit 2"], got
+    assert got == ["ddc get 0x62 0x8D 0x10 0x60 0xEB --unit 2", "settings changes -1 --unit 2"], got
     assert pg.states["2"].last_read > time.monotonic() - 5
     fb.calls.clear()
     pg.select_unit("3")

@@ -115,9 +115,9 @@ class FakeBackend:
                     "0x60": "VCP 60 SNC x11", "0xEB": "VCP EB CNC x00 x07 x00 x00"}
             codes = a[a.index("get") + 1:a.index("--unit") if "--unit" in a else None]
             return 0, "".join(f"HDMI-A-2         bus=11  {vals[c]}\n" for c in codes)
-        if "settings" in a and "list" in a:
+        if "settings" in a and ("list" in a or "changes" in a):
             return 0, "\n".join(f"{r['name']} = x (raw {51 if r['name'] == 'brightness' else r['default']})"
-                                for r in MON.T.ROWS if r["type"] != "action") + "\n"
+                                for r in MON.T.ROWS if r["type"] != "action") + "\nchanges seq 7: all rows read\n"
         if "synclog" in a:
             return 0, sync_fixture.ring_text()                    # the current decoder's own output (scripts/sync_log.py)
         if "health" in a:
@@ -193,11 +193,12 @@ def quick_test(app, pg, fb):
     pg.get_all()
     settle(app, pg)
     assert sr.w.value() == 51
-    # timer tick refreshes only when idle; limits come from the job and the unit's bus (gui_client.job_limit)
+    # timer tick refreshes only when idle, only the rows changed since the last counter (#412); limits from the job and the bus
     n = len(fb.calls)
     pg.refresh_tick()
     settle(app, pg)
-    assert len(fb.calls) == n + 1 and fb.limits[-1] == MON.gui_client.job_limit(["settings", "list"], *pg.bus_cost(pg.cur))[0]
+    assert len(fb.calls) == n + 1 and fb.calls[-1][2:5] == ["settings", "changes", "7"], fb.calls[-1]
+    assert fb.limits[-1] == MON.gui_client.job_limit(["settings", "changes", "7", "--unit", pg.cur], *pg.bus_cost(pg.cur))[0]
     # unit does not answer / call timed out: banner, never a hang, one log line each
     fb.fail = (1, "AWT26110003: no bus with that EDID serial (unit off, wedged, or cabled elsewhere)\n")
     pg.health()

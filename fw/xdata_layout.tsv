@@ -7,6 +7,7 @@ ScalerCec	0xd700	489	83
 awto_osd_ui	0xd700	591	125
 ScalerCommonDPRx1	0xd700	716	24
 RL6449_Series_DPRx1_INT	0xd700	740	6
+awto_settings_vcp	0xd700	746	52
 RTD2014NVRamOsd	0xd700	811	89
 video_flash	0xd700	900	194
 RL6449_Series_TMDSRx2	0xd700	1156	82
@@ -22,7 +23,6 @@ awto_arith_arith	0xd700	1892	50
 ScalerSync	0xd700	1942	48
 ScalerDPRx1_INT_SeptPhy	0xd700	2037	40
 qc_osd	0xd700	2077	39
-awto_settings_vcp	0xd700	2116	38
 ScalerDPRx1_SeptPhy	0xd700	2154	37
 awto_osd_font	0xd700	2191	36
 monitor	0xd700	2227	35
@@ -130,8 +130,8 @@ ScalerMDomain	0xe780	962	135
 UserCommonInterface	0xe780	1109	30
 SysSource	0xe780	1139	29
 ddcci	0xe780	1168	91
-ScalerCommonDebug	0xe780	1285	363
-awto_settings_settings	0xe780	1648	335
+awto_settings_settings	0xe780	1259	350
+ScalerCommonDebug	0xe780	1609	363
 hostnote	0xe780	1983	197
 UserCommonNVRamSystem	0xe780	2180	85
 swlog	0xe780	2305	278

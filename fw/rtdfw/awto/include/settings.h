@@ -70,7 +70,20 @@ void    set_aux_unpack(uint8_t len);     /* rows from it; wrong layout check = d
 void    set_apply_all(void);             /* push every row with an apply to the firmware (first main-loop pass) */
 void    set_defaults(void);              /* every row to def, apply all; stored through the gate (never written here) */
 void    set_group_defaults(uint8_t group);   /* rows of one page (SET_PAGE_*) to def, applied */
-void    set_service(void);               /* main loop: risky auto-revert */
+void    set_service(void);               /* main loop: risky auto-revert, host change-ack (set_chg) */
+
+/* Host change tracking (awto-ddc#412), map symbol _set_chg, read in one debug-slave block (<= 24 B). Every value change
+ * (st_store, set_track, aux unpack) bumps seq and marks its row index. Host: read seq + map, read the marked rows, write
+ * ack = the seq it read, then ack_req = 1; set_service clears map only if seq did not move since (else the next poll re-reads). */
+#define SET_CHG_BYTES ((SET_COUNT + 7u) / 8u)
+struct set_chg {
+    uint8_t seq[2];              /* lo, hi: +1 per value change */
+    uint8_t ack[2];              /* host: the seq it has seen */
+    uint8_t ack_req;             /* host 1 = compare and clear; set_service 0 = done */
+    uint8_t host;                /* boot 0; the host sets it after a full read (0 again = rebooted: read all) */
+    uint8_t map[SET_CHG_BYTES];  /* bit (i & 7) of map[i >> 3] = row index i changed since the last clear */
+};
+extern struct set_chg __xdata set_chg;
 uint8_t set_load_result(void);           /* 0 = defaults (no record), 1 = record loaded, 2 = recovery defaults */
 
 /* Factory-defaults recovery: a bad setting must never brick the unit.

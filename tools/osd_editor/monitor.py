@@ -32,7 +32,7 @@ PYTHON = "python3"
 LOG = ROOT / "tmp" / "logs" / "osd_editor.log"
 # Job limits: gui_client.job_limit from the job's command and the unit's bus (messages x msg cost x 1.25, #404 / #406).
 # Expiry: TERM of the job's process group (dev.py's finally switches the debug link off), KILL after TERM_GRACE_S, log line + banner.
-REFRESH_S = 15                                           # live refresh and status probe pace: one "list" takes ~6.4 s on Intel
+REFRESH_S = 15                                           # live refresh and status probe pace; a refresh reads only changed rows (#412)
 STALE_S = 60                                             # a unit view older than this is re-read when selected (Dan 2026-11-20)
 NO_ANSWER_RE = re.compile(r"no bus with (?:that )?EDID serial|DDC communication failed|no monitors detected")
 TREE = f"{ROOT} @{gui_client.git_head(ROOT)}"              # the tree this app runs: in every job log line (awto-ddc#358)
@@ -51,6 +51,7 @@ QUICK_ROWS = ("volume", "mute", "brightness")            # registry rows reused 
 VCP_ROW = {"volume": VCP_VOLUME, "mute": VCP_MUTE}       # quick rows written through DDC/CI, the rest through the mailbox
 QUICK_VCP = ("volume", "mute", "brightness", "input", "screensaver_now")   # registry rows read by DDC/CI VCP code
 VALUE_RE = re.compile(r"(?:^|\s)(\w+) = .* \(raw (-?\d+)\)\s*$")
+CHG_RE = re.compile(r"changes seq (\d+):")                # settings_cli list / changes: the unit's change counter (#412)
 VCP_GET_RE = re.compile(r"VCP\s+([0-9A-Fa-f]{2})\s+(C|SNC|CNC)\s+((?:x?[0-9A-Fa-f]+\s*){1,4})")   # dev.py ddc get (ddcutil --brief)
 # sync_log row (scripts/sync_log.py with_delta / row_lines; docs/sync-log-design.md "Console time columns"): [abs index] [real time] delta:text.
 # Real: " HH:MM:SS.mmm" host clock, "uHH:MM:SS.mmm" / "u-0:00:00.ddd" / "uhhhh:mm:ss.t" uptime. Delta: fmt_delta, 7 cells, blank = none.
@@ -200,6 +201,7 @@ class UnitState:
     values: dict = field(default_factory=dict)           # registry row name -> raw value last read or set
     dirty: dict = field(default_factory=dict)            # touched widget values not yet set (kept across a unit switch)
     last_read: float | None = None                       # monotonic time of the last full "settings list"
+    chg_seq: int | None = None                           # unit's settings change counter at our last read; None = read all (#412)
     last_read_iso: str = ""                              # wall time of the last successful read of any kind (strip tooltip)
     probe_fails: int = 0                                 # consecutive failed probes: one miss is an EDID read glitch (#76), two = down
     unknown: bool = False                                # monitor seen by EDID, not in devices.json: shown, never touched
@@ -1118,7 +1120,7 @@ class MonitorPage(QWidget):
         stale = st.last_read is None or time.monotonic() - st.last_read > STALE_S
         if stale and st.writable and st.detected is not False and not st.pending:
             self.quick_get(n)                            # DDC/CI reads first: they work on every image, Get all needs the mailbox
-            self.get_all(n)
+            self.get_changes(n)
 
     # --- tree, search
     def _select_node(self, node: str):
@@ -1477,13 +1479,22 @@ class MonitorPage(QWidget):
 
     def refresh_tick(self):
         if not self.busy():                              # never queue behind a running call
-            self.get_all()
+            self.get_changes()
 
     # --- actions
     def get_all(self, unit: str | None = None, after=None):
         n = unit or self.cur
         return self.run("settings get all", self.dev("settings", "list", unit=n), lambda rc, out: self._got(n, rc, out, full=True), "list",
                         unit=n, after=after)
+
+    def get_changes(self, unit: str | None = None, after=None):
+        """rows changed on the unit since our last read (settings_cli changes, #412): one block read when nothing moved;
+        no counter yet or an image before #412 = every row"""
+        n = unit or self.cur
+        seq = self.states[n].chg_seq
+        return self.run(f"settings changes since {seq if seq is not None else 'start'}",
+                        self.dev("settings", "changes", str(-1 if seq is None else seq), unit=n),
+                        lambda rc, out: self._got(n, rc, out, full=seq is None), "list", unit=n, after=after)
 
     def _put(self, n: str, name: str, v: int):
         self.states[n].values[name] = v
@@ -1499,9 +1510,12 @@ class MonitorPage(QWidget):
             if m and m.group(1) in {r["name"] for r in T.ROWS}:
                 self._put(n, m.group(1), int(m.group(2)))
                 k += 1
+        m = CHG_RE.search(out)
+        if rc == 0 and m:                                # a failed read keeps the old counter: the unit's map was not acked
+            self.states[n].chg_seq = int(m.group(1))
         if rc == 0:
             self.states[n].last_read_iso = isostamp.now()
-            if full:
+            if full or m:
                 self.states[n].last_read = time.monotonic()
         return f", {k} rows"
 

@@ -142,17 +142,40 @@ uint8_t vcp_set(uint8_t code, uint16_t v)
 }
 
 /* Host mailbox (debug link, map symbol _vcp_box): the host writes code + value, then cmd; the main loop answers.
- * cmd 1 = get, 2 = set (then get), 3 = menu command (code = op, value = arg, menu.h menu_cmd); done: cmd = 0,
- * result 1 = ok, 0 = unsupported code / refused. Bytes, so no endian issue. State: _menu_diag (menu.h). */
+ * cmd 1 = get, 2 = set (then get), 3 = menu command (code = op, value = arg, menu.h menu_cmd),
+ * 4 = values of row indexes code .. code + VCP_BOX_ROWS - 1 into rows[] (lo, hi; action / past the table: 0; awto-ddc#412);
+ * done: cmd = 0, result 1 = ok, 0 = unsupported code / refused. Bytes, so no endian issue. State: _menu_diag (menu.h).
+ * Whole box = one 24 B debug-slave block read. */
+#define VCP_BOX_ROWS 6
 struct vcp_box {
     uint8_t magic;               /* 'V' once the firmware has run vcp_box_service */
     uint8_t cmd, code, result;
     uint8_t val_lo, val_hi;      /* set: value in */
     uint8_t cur_lo, cur_hi, max_lo, max_hi, type, seq;
+    uint8_t rows[2 * VCP_BOX_ROWS];
 };
 struct vcp_box __xdata vcp_box;
 static uint16_t __xdata bcur, bmax;
 static uint8_t __xdata btype;
+
+static uint8_t vcp_rows(uint8_t first)
+{
+    uint8_t k, i;
+    int16_t v;
+
+    for (k = 0; k < VCP_BOX_ROWS; k++) {
+        i = first + k;
+        v = 0;
+        if (i < SET_COUNT) {
+            set_row(i, &row);
+            if (row.type != STY_ACTION)
+                v = set_get(row.id);
+        }
+        vcp_box.rows[2 * k] = (uint8_t)v;
+        vcp_box.rows[2 * k + 1] = (uint8_t)((uint16_t)v >> 8);
+    }
+    return first < SET_COUNT;
+}
 
 void vcp_box_service(void)
 {
@@ -161,14 +184,15 @@ void vcp_box_service(void)
     vcp_box.magic = 'V';
     if (vcp_box.cmd == 0)
         return;
-    if (vcp_box.cmd == 3) {
-        ok = menu_cmd(vcp_box.code, (uint16_t)vcp_box.val_hi << 8 | vcp_box.val_lo);
+    if (vcp_box.cmd >= 3) {
+        ok = vcp_box.cmd == 3 ? menu_cmd(vcp_box.code, (uint16_t)vcp_box.val_hi << 8 | vcp_box.val_lo) :
+             vcp_box.cmd == 4 ? vcp_rows(vcp_box.code) : 0;
         bcur = bmax = 0;
         btype = 0;
     } else if (vcp_box.cmd == 2) {
         ok = vcp_set(vcp_box.code, (uint16_t)vcp_box.val_hi << 8 | vcp_box.val_lo);
     }
-    if (ok && vcp_box.cmd != 3)
+    if (ok && vcp_box.cmd < 3)
         ok = vcp_get(vcp_box.code, &bcur, &bmax, &btype);
     vcp_box.cur_lo = (uint8_t)bcur;
     vcp_box.cur_hi = (uint8_t)(bcur >> 8);

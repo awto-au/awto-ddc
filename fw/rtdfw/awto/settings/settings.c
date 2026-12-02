@@ -15,6 +15,14 @@ static uint8_t __xdata booting, load_res;
 static uint8_t __xdata pend_id;
 static int16_t __xdata pend_old;
 static uint16_t __xdata pend_t;
+struct set_chg __xdata set_chg;
+
+static void st_mark(uint8_t i)                     /* row index i changed: host change tracking (settings.h set_chg) */
+{
+    set_chg.map[i >> 3] |= (uint8_t)(1u << (i & 7u));
+    if (++set_chg.seq[0] == 0)
+        set_chg.seq[1]++;
+}
 
 static uint8_t st_load(uint8_t id)
 {
@@ -59,6 +67,7 @@ static int16_t st_cur(uint8_t i)                   /* row (loaded) value */
 
 static void st_store(uint8_t i, int16_t v)         /* row loaded; marks the stored copy dirty */
 {
+    st_mark(i);
     if (row.flags & SF_SDK) {
         set_sdk_put(row.id, v);
         return;
@@ -127,8 +136,12 @@ void set_track(uint8_t id, int16_t v)
 {
     uint8_t i = st_load(id);
 
-    if (i != 0xFF && !(row.flags & SF_SDK))
-        val[i] = st_clampv(v);
+    if (i == 0xFF || (row.flags & SF_SDK))
+        return;
+    v = st_clampv(v);
+    if (val[i] != v)
+        st_mark(i);
+    val[i] = v;
 }
 
 void set_confirm(void)
@@ -187,8 +200,14 @@ static void st_all_defaults(uint8_t sdk)
 
 void set_load(void)
 {
+    uint8_t k;
+
     st_all_defaults(0);
     load_res = 0;
+    set_chg.host = 0;                            /* a host polling changes reads everything again */
+    set_chg.ack_req = 0;
+    for (k = 0; k < SET_CHG_BYTES; k++)
+        set_chg.map[k] = 0xFF;
 }
 
 uint8_t set_load_legacy(void)
@@ -283,8 +302,10 @@ void set_aux_unpack(uint8_t len)
             v = row.min + v * row.step;
         else if (row.type == STY_INT && !st_byte())
             v |= (int16_t)((uint16_t)rec[n++] << 8);
-        if (v >= row.min && v <= row.max)
+        if (v >= row.min && v <= row.max && val[i] != v) {
+            st_mark(i);
             val[i] = v;
+        }
     }
     load_res = 1;
 }
@@ -343,9 +364,16 @@ void set_ap_defaults(uint8_t id, int16_t v)
 void set_service(void)
 {
     uint16_t now = set_now_ms();
+    uint8_t k;
 
     if (pend_id != 0 && (uint16_t)(now - pend_t) >= SET_CONFIRM_MS)
         set_revert();
+    if (set_chg.ack_req) {
+        if (set_chg.ack[0] == set_chg.seq[0] && set_chg.ack[1] == set_chg.seq[1])
+            for (k = 0; k < SET_CHG_BYTES; k++)
+                set_chg.map[k] = 0;
+        set_chg.ack_req = 0;
+    }
 }
 
 void set_boot(void)

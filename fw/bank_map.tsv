@@ -2623,7 +2623,7 @@ fn	_set_get	5	0x3760	94
 fn	_set_group_defaults	14	0x9cd7	132
 fn	_set_idx	14	0x9a39	24
 fn	_set_in_boot	C	0x19c6	10
-fn	_set_load	14	0x9d5b	20
+fn	_set_load	14	0x0859	51
 fn	_set_load_legacy	14	0x9d6f	362
 fn	_set_load_result	5	0x37be	14
 fn	_set_now_ms	C	0x1e4d	7
@@ -2643,10 +2643,10 @@ fn	_set_revert	5	0x3a52	51
 fn	_set_row	14	0x9a51	405
 fn	_set_sdk_get	3	0x9b3a	1071
 fn	_set_sdk_put	14	0xa23d	1275
-fn	_set_service	5	0x3a85	49
+fn	_set_service	5	0x781f	116
 fn	_set_status	7	0xa0be	249
 fn	_set_text	11	0x8406	192
-fn	_set_track	14	0x9ed9	84
+fn	_set_track	6	0x8d88	138
 fn	_set_vcp_opt	11	0x84c6	119
 fn	_set_vcp_row	5	0x36da	57
 fn	_set_veto	5	0x65ae	200
@@ -2659,6 +2659,7 @@ fn	_st_clampv	14	0x9fe8	68
 fn	_st_cur	14	0xa02c	74
 fn	_st_inputs_ok	5	0x3ab6	114
 fn	_st_load	14	0xa076	35
+fn	_st_mark	14	0x9ed9	84
 fn	_st_step	13	0x62c9	150
 fn	_st_store	14	0xa099	71
 fn	_strip_port	11	0x75eb	352
@@ -2679,6 +2680,7 @@ fn	_ui_timing	11	0x9633	209
 fn	_ui_title	11	0x7e18	95
 fn	_vcp_box_service	5	0x3b28	251
 fn	_vcp_get	5	0x3c23	780
+fn	_vcp_rows	5	0x7893	164
 fn	_vcp_set	5	0x3f2f	325
 fn	_vf_burst	14	0xbd2e	292
 fn	_vf_ladder	14	0xbe52	221
@@ -3203,6 +3205,7 @@ stub	13__set_ap_rotate	13	0x7b57	8
 stub	13__set_ap_user_rgb	13	0x7b5f	8
 stub	13__set_ap_volume	13	0x7b67	8
 stub	13__set_row	13	0x7aa7	8
+stub	13__st_mark	13	0x6ad2	8
 stub	14__AmpSet	14	0xb027	8
 stub	14__AudioHdmiSetDpBitAO	14	0xaed7	8
 stub	14__AwtoAudioAmp	14	0xb02f	8
@@ -3635,6 +3638,9 @@ stub	6__ScalerOsdSetColorPalette	6	0x9e24	8
 stub	6__osd_tc_close	6	0x9e9c	8
 stub	6__osd_tc_show	6	0x9ea4	8
 stub	6__osd_tc_win_draw	6	0x9eac	8
+stub	6__st_clampv	6	0x9e14	8
+stub	6__st_load	6	0x9e1c	8
+stub	6__st_mark	6	0x9e8c	8
 stub	7__AwtoCardOpenW	7	0xa7c8	8
 stub	7__AwtoCardShow	7	0xa7d0	8
 stub	7__AwtoConStepRun	7	0xa7d8	8
