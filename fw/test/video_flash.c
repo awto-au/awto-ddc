@@ -150,7 +150,7 @@ u8 vf_record(u32 b, const u8 CD *sync, u16 XD *tag, u8 XD *pg)
 enum { VF_S_IDLE, VF_S_ORIENT, VF_S_HDR, VF_S_ENTRY, VF_S_PAGE, VF_S_DONE, VF_S_ERASE, VF_S_PROG, VF_S_VERIFY, VF_S_ENGINE };
 enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL, VF_W_ORIENT,
-       VF_W_GUARD, VF_W_WR_LOST, VF_W_ERASE, VF_W_VERIFY, VF_W_NSEC, VF_W_PROTECT, VF_W_TIME, VF_W_WDT, VF_W_CHIP, VF_W_PP_ENGINE };
+       VF_W_GUARD, VF_W_WR_LOST, VF_W_ERASE, VF_W_VERIFY, VF_W_NSEC, VF_W_PROTECT, VF_W_TIME, VF_W_WDT, VF_W_CHIP };
 #define VF_EV_HEADER            1                       // sync lines: arg
 #define VF_EV_PAGES_OK          2
 #define VF_EV_ALT               3
@@ -176,7 +176,6 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
 #define VF_EV_LED_BACK          0x19
 #define VF_EV_WDT               0x1A
 #define VF_EV_FM_PORT           0x1B
-#define VF_EV_PP_BYTES          0x1C
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
 /* Flash mode run limit: datasheet worst case of one scratch-sector run on the SDK path (MX25L8006E Table: tW 40 ms, tSE 200 ms, tBP 50 us):
@@ -199,17 +198,11 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
 #define VF_SR_PROT_MASK         0x9C                    // SRWD | BP2..0
 #define VF_SR_OPEN              0x00                    // block protect off (Dan 2026-12-02): the address guards are the protection
 #define VF_WRSR_LIMIT_MS        50                      // tW max 40 ms (MX25L8006E) x 1.25: WIP poll after a WRSR
-#define VF_PP_LIMIT_MS          5                       // tPP max 3 ms x 1.25 = 3.75 ms, + 1 TF2 tick of granularity: page engine idle / WIP clear
-#define VF_PROG_BUSY            0x20                    // FF6F prog_en: write 1 = start the page program, 0 = finished (regdb PROGRAM_INSTRUCTION)
-#define VF_PROG_BUF_RDY         0x10                    // FF6F prog_buf_wr_en: the program SRAM (FF70) takes data
-enum { VF_PP_TRY, VF_PP_PAGE, VF_PP_BYTES };
-            // s_ucVfPp: page engine untried / proven this run / failed (byte path)
 #define VF_WIP_LIMIT_MS         250                     // tSE max 200 ms (MX25L8006E datasheet) x 1.25: WIP poll after the erase halt; expiry logged, write stopped
 #define VF_WR_F_ERASED          0x01                    // ucWrFlags (0x02 was the post-erase blank check: dropped, the read-back CRC32 catches a bad erase)
 #define VF_WR_F_VERIFIED        0x04
 #define VF_WR_F_SR_OPEN         0x08                    // SR read back after the run: BP / SRWD clear, WIP clear
 #define VF_WR_F_WRSR            0x20                    // the run found BP set and wrote SR = 0 (once)
-#define VF_WR_F_BYTES           0x10                    // the page engine failed its first page: the run used the FF7B byte path
 #define VF_NO_SECTOR            0xFFFF
 /* Bank-14 flash engine (test cmds 0x14 image, 0x15 scratch): the SDK's register sequence for MX25L8006E (ScalerFlashWREN / ErasePage / Write /
  * WRDis / SetWRSR, ScalerCommonNVRamWren_gen.inc rows), re-coded here so the write phase runs with EA = 0 and calls nothing outside bank 14 and
@@ -297,8 +290,6 @@ static u16 XD s_usVfCol;
 extern BYTE ScalerFlashReadSR(BYTE ucOpCode);           // SDK ScalerCommonNVRam.c: RDSR common instruction
 static u8 VfGuard(u32 ulA, u16 usLen);
 static void VfuLed(u8 ucOn);
-static u8 XD s_ucVfPp;                                  // VF_PP_*: how the engine programs a page this run
-static u16 XD s_usVfPg0;                                // pages written before the current sector (page-engine fallback redoes it)
 
 #pragma place bank(14)
 static void VfReg(void)                                 // before every command: LEN, late flag (ddr_note path of hostnote.c, port B)
@@ -1024,47 +1015,16 @@ static u8 VfuErase(u32 ulA)                             // sector erase of an un
 }
 
 #pragma place bank(14)
-static u8 VfuProgram(u32 ulA, const u8 XD *pucBuf)     // one 256 B page; 1 = programmed (engine idle, WIP clear in time)
-{
+static void VfuProgram(u32 ulA, const u8 XD *pucBuf)   // one 256 B page through the FF7B port (one byte program per write, the SDK path);
+{                                                       // the page engine (FF70 / FF6F prog_en) from the MCU hung unit 3 (#403, 2026-12-02 16:37)
     u16 XD i;
-    u16 XD t;
 
-    if(s_ucVfPp == VF_PP_BYTES)                         // FF7B port: one byte program per write (the SDK path)
-    {
-        VfFlashAt(ulA);
-        for(i = 0; i < VF_PAGE_B; i++)
-        {
-            AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT) = pucBuf[i];
-        }
-        VfFlashOff();
-        return 1;
-    }
-    t = VfMs();                                         // page engine: 256 B into the program SRAM, one page program (regdb PROGRAM_INSTRUCTION)
-    while((MCU_FF6F_PROGRAM_INSTRUCTION & (VF_PROG_BUSY | VF_PROG_BUF_RDY)) != VF_PROG_BUF_RDY)
-    {
-        if((u16)(VfMs() - t) >= VF_PP_LIMIT_MS)
-        {
-            return 0;
-        }
-    }
-    MCU_FF64_FLASH_PROG_ISP0 = (u8)(ulA >> VF_BANK_SHIFT);
-    MCU_FF65_FLASH_PROG_ISP1 = (u8)(ulA >> VF_PAGE_SHIFT);
-    MCU_FF66_FLASH_PROG_ISP2 = 0;
-    MCU_FF71_PROGRAM_LENGTH = (u8)(VF_PAGE_B - 1);
+    VfFlashAt(ulA);
     for(i = 0; i < VF_PAGE_B; i++)
     {
-        MCU_FF70_PROGRAM_DATA_PORT = pucBuf[i];
+        AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT) = pucBuf[i];
     }
-    MCU_FF6F_PROGRAM_INSTRUCTION = VF_PROG_BUSY;        // normal mode, page program (bit3 = 0), start
-    t = VfMs();
-    while((MCU_FF6F_PROGRAM_INSTRUCTION & VF_PROG_BUSY) != 0)
-    {
-        if((u16)(VfMs() - t) >= VF_PP_LIMIT_MS)
-        {
-            return 0;
-        }
-    }
-    return VfuWip(VF_PP_LIMIT_MS);
+    VfFlashOff();
 }
 
 #pragma place bank(14)
@@ -1129,7 +1089,6 @@ static u8 VfuSame(u32 ulP)                              // 1 = the page at ulP r
 static u8 VfuPage(u32 ulA, u8 p)                        // one non-blank page: record (8 reads / 8 tries / next copy) -> guard -> program -> read-back compare
 {
     u32 XD ulP = ulA + ((u32)p << VF_PAGE_SHIFT);
-    u16 XD i;
 
     if(VfCopyRecord(s_usVfRec, tcVfSyncP, (u16)s_aucVfEnt[0] * VF_PAGES_PER_4K + p) == 0)
     {
@@ -1141,23 +1100,12 @@ static u8 VfuPage(u32 ulA, u8 p)                        // one non-blank page: r
         return VF_W_GUARD;
     }
     AWTO_WDT_FEED(AWTO_WDT_S_VFENGINE);
-    i = VfuProgram(ulP, g_aucAwtoVfPage);
+    VfuProgram(ulP, g_aucAwtoVfPage);
     g_stAwtoVf.usWrPages++;
     VfuLed(g_stAwtoVf.usWrPages & 1);                   // LED toggles per page written
-    if(i != 0)
+    if(VfuSame(ulP) != 0)
     {
-        if(VfuSame(ulP) != 0)
-        {
-            if(s_ucVfPp == VF_PP_TRY)
-            {
-                s_ucVfPp = VF_PP_PAGE;                  // first page through the page engine read back equal: proven for the run
-            }
-            return VF_W_OK;
-        }
-    }
-    if(s_ucVfPp == VF_PP_TRY)
-    {
-        return VF_W_PP_ENGINE;                          // page engine unproven and failed: VfuSector re-erases, byte path
+        return VF_W_OK;
     }
     g_stAwtoVf.usWrBad++;
     return VF_W_VERIFY;
@@ -1190,7 +1138,7 @@ static u8 VfuSectorPages(u32 ulA)                       // erase (WIP poll) + th
 }
 
 #pragma place bank(14)
-static u8 VfuSector(void)                               // one sector: guard, unprotect (row change only), erase + pages, read-back CRC32; VF_W_* result
+static u8 VfuSector(void)                               // one sector: guard, erase + pages, read-back CRC32; VF_W_* result
 {
     u32 XD ulA = (u32)s_aucVfEnt[0] << VF_4K_SHIFT;
     u8 XD p;
@@ -1206,15 +1154,7 @@ static u8 VfuSector(void)                               // one sector: guard, un
         g_stAwtoVf.usWrBefore = VfSectorScan(ulA);      // scratch: what the erase must clear (image mode skips it)
     }
     s_usVfRecBase = s_usVfRec;
-    s_usVfPg0 = g_stAwtoVf.usWrPages;
     w = VfuSectorPages(ulA);
-    if(w == VF_W_PP_ENGINE)
-    {
-        s_ucVfPp = VF_PP_BYTES;                         // the SDK's FF7B byte path for the rest of the run
-        g_stAwtoVf.usWrPages = s_usVfPg0;
-        g_stAwtoVf.ucWrFlags |= VF_WR_F_BYTES;
-        w = VfuSectorPages(ulA);
-    }
     if(w != VF_W_OK)
     {
         return w;
@@ -1267,10 +1207,6 @@ static void VfStepEngine(void)                          // the whole write phase
     s_ucVfEa0 = 0;
     EA = ea;
     AwtoFlashWrEnd();
-    if((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) != 0)
-    {
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_PP_BYTES, g_stAwtoVf.usWrSector);
-    }
     if(w == VF_W_OK)
     {
         g_stAwtoVf.ucWrFlags |= VF_WR_F_VERIFIED;
@@ -1309,7 +1245,6 @@ void AwtoVfWriteStart(BYTE ucMode)                      // test cmds AWTO_TC_VFW
         s_aucVfPort[n] = g_pucAwtoPortSt[n];
     }
     s_ucVfLed = 0;
-    s_ucVfPp = VF_PP_TRY;
     VfuLed(1);
     AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_FM_ON, 0);
     AwtoVfStart();

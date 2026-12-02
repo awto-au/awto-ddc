@@ -367,7 +367,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 
 ### Two write paths
 - SDK path (0x13): `UserCommonFlashErasePage` / `UserCommonFlashWrite` / `ScalerFlashReadSR`; on MX25L8006E `AwtoFlashWren` / `AwtoFlashWrDis` (ScalerCommonNVRam.c) only gate FF6D, no WRSR (block protect off; SE / PP get WREN from the engine); boot `AwtoFlashOpenBoot` writes SR = 0 once if BP is set, slow SPI clock (`AwtoFlashWrBegin`). `ScalerFlashWrite` runs WREN / WRDis twice per 256 B page (an empty second page iteration).
-- Bank-14 engine (0x14 / 0x15): re-coded in bank 14 (`Vfu*`): SE + WIP poll, page program through the program SRAM (FF70 / FF71 / FF6F prog_en, one PP per page, WIP poll; first page unequal -> re-erase, FF7B byte path, flag 0x10), EA = 0 for the whole write phase; calls only bank 14 + the common area (bank 14's own common copy is never written). No sync push / SDK call / AwtoMs inside; time from TF2 polls (Timer2 1 ms). Checked from the listing: callees = `Vf*` (bank 14), `AwtoMs` / `AwtoWdtPoke` / runtime library (common).
+- Bank-14 engine (0x14 / 0x15): re-coded in bank 14 (`Vfu*`): SE + WIP poll, FF7B byte programs (the page engine FF70 / FF6F prog_en started from the MCU hung unit 3, #403 2026-12-02), EA = 0 for the whole write phase; calls only bank 14 + the common area (bank 14's own common copy is never written). No sync push / SDK call / AwtoMs inside; time from TF2 polls (Timer2 1 ms). Checked from the listing: callees = `Vf*` (bank 14), `AwtoMs` / `AwtoWdtPoke` / runtime library (common).
 - Image write failed after an erase -> `VfuHalt`: WDT poked, LED slow blink, EA = 0 for ISP rescue (`dev.py flash --unit 3 --full`); no reset onto a mixed image.
 
 ### Flash mode (Dan 2026-12-02)

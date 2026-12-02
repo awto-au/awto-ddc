@@ -500,13 +500,11 @@ PAGE_B = 256
 SE_TYP_S, SE_MAX_S = 0.040, 0.200        # MX25L8006E Table (datasheet v1.6): tSE, tW, tBP typ / max
 TW_TYP_S, TW_MAX_S = 0.005, 0.040
 TBP_TYP_S, TBP_MAX_S = 9e-6, 50e-6
-TPP_TYP_S = 0.0006                       # page program typ (MX25L8006E tPP): the engine's page path
 
 VF_TC_WRITE = 0x13                       # AWTO_TC_VFWRITE
 WR_WORST_S = 3.2                         # one scratch-sector run at MX25L8006E maxima (tW 40 ms, tSE 200 ms, tBP 50 us): video_flash.c VF_RUN_LIMIT_MS
 WR_FLAGS_ALL = 0x0D                      # video_flash.c VF_WR_F_ERASED | VERIFIED | SR_OPEN (0x02 blank check dropped)
 WR_F_WRSR = 0x20                         # VF_WR_F_WRSR: the run found block protect set and wrote SR = 0
-WR_F_BYTES = 0x10                        # VF_WR_F_BYTES: the page engine failed its first page, the run used the FF7B byte path
 SR_PROT = 0x9C                           # SRWD | BP2..0 (MX25L8006E): kept 0 since Dan 2026-12-02 (block protect off)
 POLL_ERR_MAX = 40                        # struct polls that NAK in a row (flash halts make the MCU deaf <= 200 ms; ~30 ms per poll) before the host gives up
 VF_BYTES = 20                            # StAwtoVf (fw/test/video_flash.c): 4 bytes, then 8 big-endian words
@@ -585,8 +583,7 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float) -> dict:
             FT.pattern_cmd("quit")
             say(f"run not finished: capture left frozen, host window closed after {time.monotonic() - t_on:.2f} s")
         d.io.close()
-    say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')}); page program: "
-        f"{'FF7B byte path (page engine failed)' if res.get('wr_flags', 0) & WR_F_BYTES else 'page engine'}")
+    say(f"firmware result: {res} ({VF_WHY.get(res.get('why', -1), '?')})")
     return res
 
 
@@ -655,7 +652,7 @@ def image(a) -> int:
     plan = E.plan(img, secs, None, SESSION, F.COPIES)
     pages = plan.header.pages
     pre = FW_REC_S * (len(plan.records) + len(secs))
-    typ = len(secs) * (SE_TYP_S + FW_REC_S) + pages * (FW_REC_S + TPP_TYP_S)             # block protect off: no WRSR (one if found set)
+    typ = len(secs) * (SE_TYP_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_TYP_S)    # FF7B byte programs; no WRSR
     worst = len(secs) * (SE_MAX_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_MAX_S) + TW_MAX_S   # byte-path fallback
     hold = round(PRE_READ_S + FW_FIXED_S + FW_MARGIN * (pre + worst), 1)
     say(f"stage 7 starting: {len(secs)} sectors ({pages} pages, {len(plan.records)} records), projected {pre + typ:.0f} s "

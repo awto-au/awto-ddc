@@ -45,7 +45,6 @@ SCRATCH = E.SCRATCH_ADDR >> 12                      # fw/test/video_flash.c VF_W
 SR_PROT, SR_OPEN = 0x9C, 0x00
 P3, D2_PIN, D3_PIN = 0xB0, 0xFE32, 0xFE2C           # P3.5 LED, P3.6 held low; D2 / D3 cable status cells (wake_sim.py, 1 = no cable)
 WR_FLAGS_ALL = 0x0D                                 # video_flash.c VF_WR_F_ERASED | VERIFIED | PROTECTED
-WR_F_BYTES = 0x10                                   # video_flash.c VF_WR_F_BYTES: page engine failed, FF7B byte path
 WR_F_WRSR = 0x20                                    # VF_WR_F_WRSR: the run found block protect set, wrote SR = 0
 TBP_TYP_MS = 0.009                                  # MX25L8006E tBP typ (byte program)
 TC_KEY_SOURCE = 0x05                                # test cmd: SOURCE key injected through AwtoKeyRoute (fw/test/testcmd.c #33)
@@ -100,8 +99,7 @@ class Flash(FS.FlashDev, FS.FlashHalt):
     and byte programs (FF7C access_flash_en, FF6D = 02); MX25L8006E block protect from the top (BP2..0, datasheet Table 2). Logs every erase /
     program address; WDT halt time as FlashHalt."""
     reads = (FS.FlashPort.PORT,)
-    writes = (FS.FlashPort.ADDR + 2, FS.FlashPort.PORT, 0xFF60, 0xFF6F, 0xFF70)
-    PROG_IDLE = 0x12                                    # FF6F reset value (regdb): buffer ready, CRC done
+    writes = (FS.FlashPort.ADDR + 2, FS.FlashPort.PORT, 0xFF60)
 
     def __init__(self, img: bytes):
         FS.FlashDev.__init__(self, img)
@@ -116,12 +114,6 @@ class Flash(FS.FlashDev, FS.FlashHalt):
         self.ea: set = set()                            # EA levels seen at erases / programs
         self.on_erase = self.on_page = None             # w-events hooks: (m) at the erase, (m, n) after program byte n
         self.tl: list[tuple] = []                       # (sim wall ms, 'E' erase / 'P' page start) for the engine's CPU time per page
-        self.pbuf = bytearray()                         # FF70 program SRAM
-        self.pp_broken = False                          # i-ppfail: the page engine never finishes (FF6F bit5 stays set)
-        self.pages_pp = 0                               # pages through the page engine
-
-    def init(self, m):
-        m.wr(0xFF6F, bytes([self.PROG_IDLE]))
 
     JEDEC = bytes((0xC2, 0x20, 0x14))                   # MX25L8006E RDID (all dumped units)
     REMS = bytes((0xC2, 0x13))
@@ -131,30 +123,6 @@ class Flash(FS.FlashDev, FS.FlashHalt):
         return bp >= 5 or (bp > 0 and a >> 16 >= 16 - (1 << (bp - 1)))
 
     def on_write(self, m, a):
-        if a == 0xFF70:
-            self.pbuf.append(m.rd(a)[0])
-            return
-        if a == 0xFF6F:
-            v = m.rd(a)[0]
-            if v & 0x20 and not self.pp_broken:             # page program: FF64..66 address, FF71 + 1 bytes from the SRAM, WREN by the engine
-                h, mid, lo = m.rd(0xFF64, 3)
-                ad, n = h << 16 | mid << 8 | lo, m.rd(0xFF71)[0] + 1
-                if self.protected(ad):
-                    self.refused += 1
-                else:
-                    self.tl.append((m.wall_ms, "P"))
-                    for i in range(min(n, len(self.pbuf))):
-                        self.mem[(ad & ~0xFF) | ((ad + i) & 0xFF)] &= self.pbuf[i]
-                        self.programs.append((ad & ~0xFF) | ((ad + i) & 0xFF))
-                    self.pages_pp += 1
-                    self.ea.add(m.rd(IE, 1, "sfr")[0] >> 7)
-                    if self.on_page:
-                        self.on_page(m, len(self.programs))
-                self.pbuf.clear()
-                m.wr(0xFF6F, bytes([self.PROG_IDLE]))
-            elif not v & 0x20:
-                m.wr(0xFF6F, bytes([self.PROG_IDLE]))
-            return
         if a == FS.FlashPort.PORT:
             v = m.rd(a)[0]
             if m.rd(0xFF7C)[0] & 1 and m.rd(0xFF6D)[0] == 0x02:
@@ -431,7 +399,6 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         fl.sr = SR_PROT if case == "i-clean" else SR_OPEN        # i-clean: a flash left protected (I2C flasher / old image)
         n_halt = len(fl.halts)
         fl.on_erase = fl.on_page = None
-        fl.pp_broken, fl.pages_pp = case == "i-ppfail", 0
         if case == "e-clean":
             img, secs, tc = E.test_image(SCRATCH), [SCRATCH], TC_VFENGINE
             fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] = bytes(range(256)) * 16
@@ -457,27 +424,22 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             f"programs {len(fl.programs)} B, EA at erase/program {sorted(fl.ea)}, WRSR {len(fl.wrsr)}, sim wall {ms:.0f} ms")
         for ln in lines:
             say(f"      {ln}")
-        if fl.tl and case in ("i-clean", "i-ppfail"):
+        if fl.tl and case == "i-clean":
             npg = sum(1 for _, k in fl.tl if k == "P")
             cpu = fl.tl[-1][0] - fl.tl[0][0]
             chip: dict = {}
             for op, d, _c in fl.halts[n_halt:]:
                 chip[op] = chip.get(op, 0.0) + d
-            pp = fl.pages_pp * FS.FlashHalt.TYP[0x02] + (npg - fl.pages_pp) * F.PAGE * TBP_TYP_MS    # page engine tPP / FF7B bytes tBP (typ)
+            pp = npg * F.PAGE * TBP_TYP_MS                                                         # FF7B byte programs, tBP typ
             say(f"      TIMING {case}: {len(fl.erases)} sectors, {npg} pages; engine CPU (sim wall, first erase -> last page start) {cpu:.1f} ms "
                 f"= {cpu / max(npg, 1):.2f} ms per page; chip typ (FF60 halts) {', '.join(f'op {op:#04x} {v:.0f} ms' for op, v in sorted(chip.items()))}"
-                f" + page programs {pp:.0f} ms ({fl.pages_pp} through the page engine); WRSR count {len(fl.wrsr)}")
+                f" + byte programs {pp:.0f} ms; WRSR count {len(fl.wrsr)}")
         r.check(not fl.refused and fl.sr == SR_OPEN, f"{case}: nothing refused by protection, SR 0 at the end", f"refused {fl.refused} SR {fl.sr:#04x}")
         listed = {x for x in secs}
         r.check(all(before[i] == fl.mem[i] for i in range(len(before)) if (i >> 12) not in listed and not NV_LO <= i < NV_HI),
                 f"{case}: no byte outside the listed sectors changed")
-        if case == "i-ppfail":
-            r.check(v["state"] == ST_OK and v["wr_flags"] == WR_FLAGS_ALL | WR_F_BYTES and fl.pages_pp == 0 and v["wr_pages"] == plan.header.pages
-                    and all(fl.mem[x * F.SECTOR:(x + 1) * F.SECTOR] == img[x * F.SECTOR:(x + 1) * F.SECTOR] for x in secs)
-                    and any("byte path used" in ln for ln in lines), "i-ppfail: page engine never finishes -> re-erase, FF7B byte path, image written", str(v))
         if case in ("e-clean", "i-clean"):
-            r.check(fl.pages_pp == v["wr_pages"] and v["wr_flags"] == WR_FLAGS_ALL | (WR_F_WRSR if case == "i-clean" else 0),
-                    f"{case}: every page through the page engine (flags {v['wr_flags']:#x})", f"{fl.pages_pp}")
+            r.check(v["wr_flags"] == WR_FLAGS_ALL | (WR_F_WRSR if case == "i-clean" else 0), f"{case}: flags {v['wr_flags']:#x}")
             r.check(fl.wrsr == ([SR_OPEN] if case == "i-clean" else []), f"{case}: WRSR only on a protected flash (one), none on an open one", str(fl.wrsr))
             want = secs if case == "e-clean" else E.sector_order(secs)
             r.check(case != "e-clean" or v["wr_before"] == F.SECTOR - F.PAGES_PER_SECTOR, "e-clean: the engine counted the old content before its erase (4096 - 16 bytes 0xFF)", str(v["wr_before"]))
@@ -501,7 +463,7 @@ def main() -> int:
     a = ap.parse_args()
     cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts",
                        "w-clean", "w-retry", "w-all-bad", "w-guard", "w-two", "w-live",
-                       "e-clean", "i-clean", "i-ppfail", "i-guard", "i-lost", "w-events"]
+                       "e-clean", "i-clean", "i-guard", "i-lost", "w-events"]
     wcases = [c for c in cases if c.startswith("w-")]
     ecases = [c for c in cases if c[:2] in ("e-", "i-")]
     cases = [c for c in cases if c[:2] not in ("w-", "e-", "i-")]
