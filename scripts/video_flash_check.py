@@ -54,6 +54,9 @@ HOLD_MARGIN_COPY_S = 10.0                # whole copy 0: room for port B timeout
 HOLD_MARGIN_S = 1.0                      # slack after the last planned read (room for 2 port A bursts)
 HEAD_BURSTS = 7                          # 112 symbols = sync + tag + first payload bytes of header record 0
 FILLER_SEED = 1
+PANEL_WIN = (0, 0, 3840, 200)            # --regs: DCR window, top 200 panel rows (differs between the frame and its 180-degree turn)
+PANEL_TH1, PANEL_TH2 = 512, 768          # DCR thresholds (10 bit): mid grey, 3/4
+DCR_READY_S = 1.0                        # DCR ready poll: 2 frames (33 ms) but one register read is ~65 ms over NVIDIA (3 messages x 20 ms pause, #406); ~15 polls
 
 
 def host_lines() -> list[str]:
@@ -403,8 +406,68 @@ def send(a) -> int:
         g = rdr[port].read(2 * ddr_b)
         return {"port": port, "addr": 2 * ddr_b, "hex": g.hex() if g else None, "t": round(time.monotonic() - t_on, 3)}
 
+    regs: list[dict] = []
+
+    def regsnap(tag: str, n_status: int = 0) -> None:
+        """--regs (#418): FRC buffer / freeze / rotation registers + n back-to-back block-select reads."""
+        if not a.regs:
+            return
+        import frc_buf_regs as R
+        from p037_test import rd as prd
+        s = R.snapshot(lambda x: prd(d.io, x))
+        say(f"regs {tag}: {R.fmt(s)}")
+        run = R.status_run(lambda x: prd(d.io, x), n_status) if n_status else []
+        if run:
+            say(f"regs {tag} status: {R.fmt_status(run)}")
+        regs.append({"tag": tag, "t": None if t_on is None else round(time.monotonic() - t_on, 3), "snap": s, "status": run})
+
+    def orient_samples(tag: str, rounds: int) -> None:
+        """--regs (#418): copy-0 ladder at DDR line 0 vs 1079, `rounds` times per port, each spot read twice (a read can return the previous
+        burst; the second counts). Live capture: both lines seen = the CW180 write order changes frame to frame; frozen: one line only."""
+        if not a.regs:
+            return
+        for port in ("b", "a"):
+            if port not in rdr:
+                rdr[port] = C.Reader(d, port)
+            seq = []
+            for _ in range(rounds):
+                hit = []
+                for fl in (False, True):
+                    rdr[port].read(2 * (flip_burst(0) if fl else 0))
+                    g = rdr[port].read(2 * (flip_burst(0) if fl else 0))
+                    hit.append(ladder_like(g.hex() if g else None))
+                seq.append("P" if hit == [True, False] else "F" if hit == [False, True] else "B" if all(hit) else "-")
+            say(f"orientation {tag} port {port.upper()}: {''.join(seq)} (P = ladder at line 0 only, F = at line 1079 only, B both, - neither)")
+            regs.append({"tag": f"orient {tag}", "port": port, "seq": "".join(seq)})
+
+    def panel_samples(tag: str, n: int) -> None:
+        """--regs (#418): DCR count in a window over the top PANEL_WIN rows, n frames (D domain = what the panel shows).
+        One value = the panel holds still; two values = it alternates between two pictures."""
+        if not a.regs:
+            return
+        hlw = {k: d.hlw_rd(k) for k in T.HLW_IDX}
+        vals = []
+        try:
+            for _ in range(n):
+                r = T.dcr_measure(d, PANEL_TH1, PANEL_TH2, 0, PANEL_WIN, timeout_s=DCR_READY_S)
+                vals.append(r.get("th1_num"))
+        finally:
+            for k, v in hlw.items():
+                d.hlw_wr(k, v)
+        say(f"panel {tag}: DCR above-th1 count in window {PANEL_WIN}, {n} frames: {vals} -> {len(set(vals))} distinct")
+        regs.append({"tag": f"panel {tag}", "vals": vals})
+
+    def rot_cw180(on: bool) -> None:
+        import frc_buf_regs as R
+        for pg, nm in (("05", "CAP_M1_ROTATION"), ("45", "CAP_M2_ROTATION")):
+            ad, m = R.field(pg, nm, "rotation_cw180_en")
+            v = d.rd(ad)
+            d.wr(ad, (v | m) if on else (v & ~m & 0xFF))
+        say(f"rotation_cw180_en M1+M2 -> {int(on)}")
+
     try:
         FT.frame_mode(d.io)
+        regsnap("frame mode, before window", 3)
         snap = C.snapshot(d)
         rdr["b"] = C.Reader(d, "b")
         n_log = len(host_lines())
@@ -419,12 +482,26 @@ def send(a) -> int:
         while time.monotonic() - t < LAND_S:
             pass
         say(f"host window drawn at {marks['draw_logged_s']} s (limit {DRAW_WAIT_S} s); capture settle {LAND_S} s with no bus traffic")
+        regsnap("window up, before freeze", 3)
+        orient_samples("live (not frozen)", 4)
+        panel_samples("live (not frozen)", 8)
         FT.freeze(d.io, True)
         t_frz = time.monotonic() - t_on
         say(f"freeze on at {t_frz:.2f} s after window start")
+        regsnap("just after freeze", 3)
+        orient_samples("frozen", 4)
+        panel_samples("frozen", 8)
+        if a.rot_hold:                                   # #418 trial: rotation double switch held off while frozen
+            rot_cw180(False)
+            panel_samples("frozen, cw180 off", 8)
+            orient_samples("frozen, cw180 off", 2)
+            regsnap("frozen, cw180 off", 3)
+            rot_cw180(True)
+            panel_samples("frozen, cw180 back on", 8)
         rdr["a"] = C.Reader(d, "a")
         flips = detect_flips(lambda p, b: rdr[p].read(2 * b), a.flip)
         say(f"orientation detected (ladder of copy 0 at DDR line 0 = plain, at line 1079 = flip): {flips}")
+        regsnap("hold, after orientation reads", 3)
         if None in flips.values():
             raise RuntimeError(f"orientation of a port not found: {flips}")
         stop = False
@@ -470,14 +547,20 @@ def send(a) -> int:
                     reads.append(rd("a", b))
         read_s = round(time.monotonic() - t_on - t_frz, 2)
         say(f"reads: {len(reads)} bursts in {read_s} s after the freeze ({1000 * read_s / max(len(reads), 1):.1f} ms each)")
+        regsnap("hold, after the read plan", 3)
     finally:
+        if a.rot_hold:
+            rot_cw180(True)                              # idempotent: never leave the double switch off
         if proc is not None:
             FT.finish(d, proc, t_on, clear=False)
             screen_s = round(time.monotonic() - t_on, 2)
         else:
             FT.freeze(d.io, False)
             FT.cmd(d.io, FT.TC_SDK)
+        regsnap("restored")
         d.io.close()
+        if a.regs:
+            (ROOT / "tmp/logs/video_flash_regs.json").write_text(json.dumps(regs))
         READS.write_text(json.dumps({"image": str(img_path), "sectors": sectors, "session": SESSION, "seed": FILLER_SEED, "copies": F.COPIES, "flip": flips, "copy0": a.copy0, "record": a.record, "cap_s": a.cap_s,
                                      "unit": a.unit, "markers": marks, "read_s": read_s, "screen_s": screen_s, "regs": snap, "reads": reads}))
         say(f"reads saved: {READS}")
@@ -870,6 +953,8 @@ def main() -> int:
     ap.add_argument("--copy0", action="store_true", help="read all of copy 0 (ladder + every record) on port B, hold computed (Dan lifted the cap 2026-12-02)")
     ap.add_argument("--both", action="store_true", help="after the plan: ladder + header record 0 of copy 0 and 1 on port A and of copy 1 on port B (#405: every copy/port combination readable?)")
     ap.add_argument("--repeat", type=int, default=1, help="probe: repeat the line plan N times (does a line change during one hold?)")
+    ap.add_argument("--rot-hold", action="store_true", help="send --regs: trial, rotation_cw180_en off while frozen, panel DCR samples, then back on (#418)")
+    ap.add_argument("--regs", action="store_true", help="send: FRC buffer / freeze / rotation register snapshots around the freeze and in the hold (#418), tmp/logs/video_flash_regs.json")
     ap.add_argument("--record", type=int, help="read one whole record of copy 0 (k = 0 header, 1.. pages) instead of the sample: needs a ~15 s hold")
     a = ap.parse_args()
     if a.what == "check":
