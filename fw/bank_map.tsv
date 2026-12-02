@@ -403,7 +403,7 @@ const	_tSD_V_COEF_64_TAPS	10	0x0098	80
 const	_tSysLed	2	0x0066	22
 const	_tSysMode	2	0x007c	22
 const	_tSysPower	2	0x0092	22
-const	_tab	14	0x2801	2722
+const	_tab	14	0x2801	2375
 const	_tcVfSyncF	14	0x98e5	12
 const	_tcVfSyncP	14	0x4501	12
 const	_tsCOLORIMETRY_SEAMLESS	3	0x0d82	31
@@ -2476,6 +2476,7 @@ fn	_VfuErase	14	0xd76b	131
 fn	_VfuGo	14	0xc97c	36
 fn	_VfuHalt	14	0xbb98	41
 fn	_VfuLed	14	0xbbc1	31
+fn	_VfuPage	14	0x3148	306
 fn	_VfuProgram	14	0xd0d1	63
 fn	_VfuProtect	14	0xcf2e	29
 fn	_VfuRdsr	14	0xd7ee	18
