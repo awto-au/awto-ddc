@@ -130,13 +130,14 @@ def wait_marker(d, addr: int, want: bytes) -> bool:
     return False
 
 
-def finish(d, proc, t_on: float) -> None:
+def finish(d, proc, t_on: float, clear: bool = True) -> None:
     pattern_cmd("quit")
     freeze(d.io, False)
     T.log(f"pattern on screen {time.monotonic() - t_on:.2f} s")
     proc.wait(timeout=3)
     cmd(d.io, TC_SDK)
-    cmd(d.io, TC_CLEAR)
+    if clear:                                    # flash-in-video keeps the diag console and its log (Dan 2026-12-02)
+        cmd(d.io, TC_CLEAR)
     T.log(f"hold byte (diag+0x2F) {prd(d.io, 0xF6FF):02x} P5_AC {prd(d.io, P5_AC):02x}")
 
 
