@@ -198,3 +198,27 @@ def test_fixed_stub_takes_room_from_slack_in_dev_layout(tmp_path):
     assert placed[("fn", "A")][2] == 90 and placed[("stub", "0_B")][1] == 90
     with pytest.raises(SystemExit, match="no room"):
         L.assign([a, stub], L.Layout(), 0, 0, 1, 95, log=lambda *_: None, sticky=True)
+
+
+def test_writer_zones_and_edid_sector():
+    """#403 dual writer: copy A from offset 0 of bank 14 (descriptor, entry, rest), nothing else in bank 14; copy B in bank 13's first
+    0x1800 B, other bank-13 chunks after it; the three EDID tables back to back inside one 4 KB flash sector."""
+    a = [L.Item("fn", "_VfReg_A", 40, 14, "vf_writer_a"), L.Item("fn", "_AwtoVfw_A", 30, 14, "vf_writer_a"),
+         L.Item("const", "_tcVfwDesc_A", 16, 14, "vf_writer_a")]
+    b = [L.Item("const", "_tcVfwDesc_B", 16, 13, "vf_writer_b"), L.Item("fn", "_AwtoVfw_B", 30, 13, "vf_writer_b")]
+    other = L.Item("fn", "_Main13", 100, 13, "m13")
+    new14 = L.Item("fn", "_New", 100, 14, "m")                          # wants bank 14: re-homed
+    ed = [L.Item("const", f"_tEDID_TABLE_D{i}", 256, 6, "edid") for i in (1, 2, 3)]
+    for it in [*a, *b, *ed, other]:
+        it.fixed = True
+    placed, _moved = L.assign([*a, *b, other, new14, *ed], L.Layout(), 0, 0x2800, 15, 0xD800, log=lambda *_: None)
+    assert [placed[("const", "_tcVfwDesc_A")][1], placed[("fn", "_AwtoVfw_A")][1], placed[("fn", "_VfReg_A")][1]] == [0, 16, 46]
+    assert placed[("const", "_tcVfwDesc_B")][1:] == (0, 16) and placed[("fn", "_AwtoVfw_B")][1] == 16
+    assert placed[("fn", "_Main13")][:2] == (13, 0x1800) and placed[("fn", "_New")][0] not in (13, 14)
+    offs = sorted(placed[it.key][1] for it in ed)
+    assert offs[1] - offs[0] == 256 and offs[2] - offs[1] == 256 and (0x2800 + offs[0]) // 0x1000 == (0x2800 + offs[2] + 255) // 0x1000
+    big = [L.Item("fn", f"_F{i}_A", 0x700, 14, "vf_writer_a") for i in range(4)]
+    for it in big:
+        it.fixed = True
+    with pytest.raises(SystemExit, match="zone"):
+        L.assign(big, L.Layout(), 0, 0x2800, 15, 0xD800, log=lambda *_: None)

@@ -137,9 +137,77 @@ class Region:
         return best[0]
 
 
-# The bank-14 video-flash engine (#403): internal fns repacked every build (a sticky bank fragments into slot-sized holes);
-# only its #pragma place fns; stub targets (fns other banks call) and consts keep their offsets: old banks still reach bank 14.
+# Flash-in-video main part (#403): internal fns repacked every build (a sticky bank fragments into slot-sized holes);
+# only its #pragma place fns; stub targets (fns other banks call) and consts keep their offsets.
 REPACK_MODULES = ("video_flash",)
+# Dual writer (#403): module -> (bank, zone bytes from the bank's first banked address 0x2800, bank holds nothing else).
+# Order inside the zone: descriptor const, entry fn, the rest by name; repacked every build. scripts/vf_writer.py checks the image.
+ZONES = {"vf_writer_a": (14, 0x1800, True), "vf_writer_b": (13, 0x1800, False)}
+ZONE_FIRST = ("_tcVfwDesc", "_AwtoVfw")         # name prefixes, in zone order
+# Chunks that must share one 4 KB flash sector (per-unit EDID sector: build_fw_edid_sector.py, dev.py deploy)
+SECTOR_GROUPS = (("_tEDID_TABLE_D1", "_tEDID_TABLE_D2", "_tEDID_TABLE_D3"),)
+SECTOR = 0x1000
+
+
+def zone_banks() -> set:
+    """Banks no other module may use (new chunks, re-homing)."""
+    return {b for b, _n, excl in ZONES.values() if excl}
+
+
+def _zone_order(it):
+    pre = next((i for i, p in enumerate(ZONE_FIRST) if it.key[1].startswith(p)), len(ZONE_FIRST))
+    return (pre, it.key[0] != "const", it.key[1])
+
+
+def _place_zones(regs, items, cap):
+    """Each ZONES module back to back from offset 0 of its bank; the rest of the zone (or of the whole bank) is blocked."""
+    for mod, (b, size, excl) in ZONES.items():
+        its = sorted((it for it in items if it.module == mod and it.key[0] != "stub"), key=_zone_order)    # stubs: caller's bank
+        if not its:
+            continue
+        off = 0
+        for it in its:
+            if it.region != b:
+                raise SystemExit(f"layout: {it.key[1]} of {mod} is in region {it.region}, its zone is bank {b}")
+            regs[b].placed[it.key] = (off, it.size)
+            off += it.size
+        if off > size:
+            raise SystemExit(f"layout: {mod} is {off} B, its zone in bank {b} holds {size} B (0x2800-0x{0x2800 + size - 1:X}, #403)")
+        regs[b].placed[("zone", mod)] = (off, (cap if excl else size) - off)
+
+
+def _place_sector_groups(regs, items, layout, sticky, base):
+    """SECTOR_GROUPS: consecutive in one region, inside one 4 KB sector (flash offset = base + region offset)."""
+    by_key = {it.key: it for it in items}
+    for names in SECTOR_GROUPS:
+        its = [by_key[("const", n)] for n in names if ("const", n) in by_key]
+        if not its:
+            continue
+        rid = its[0].region
+        if any(it.region != rid for it in its) or rid == "C":
+            raise SystemExit(f"layout: {names} must share one bank; regions {[it.region for it in its]}")
+        tot = sum(it.size for it in its)
+        rows = [layout.rows.get(it.key) for it in its]
+        start = None
+        if sticky and all(r and r[0] == rid for r in rows):
+            o = rows[0][1]
+            same = (base + o) // SECTOR == (base + o + tot - 1) // SECTOR
+            seq = all(r[1] == o + sum(x.size for x in its[:i]) for i, r in enumerate(rows))
+            if same and seq and any(h <= o and o + tot <= h + n for h, n in regs[rid].holes()):
+                start = o
+        if start is None:
+            for h, n in sorted(regs[rid].holes(), key=lambda hn: hn[1]):
+                o = h
+                if (base + o) // SECTOR != (base + o + tot - 1) // SECTOR:
+                    o = ((base + o) // SECTOR + 1) * SECTOR - base
+                if o + tot <= h + n:
+                    start = o
+                    break
+        if start is None:
+            raise SystemExit(f"layout: no room for {names} ({tot} B) inside one 4 KB sector of bank {rid}")
+        for it in its:
+            regs[rid].placed[it.key] = (start, it.size)
+            start += it.size
 
 
 def slack_slot(rid, size):
@@ -179,9 +247,13 @@ def assign(items, layout, common_lo, common_hi, nbanks, bank_cap, log=print, res
         regs[b] = Region(b, 0, bank_cap - (reserve or {}).get(b, 0))
     by_key = {it.key: it for it in items}
     moved = {}
+    _place_zones(regs, items, bank_cap)
+    _place_sector_groups(regs, items, layout, sticky, common_hi)
     entries = {"_" + k[1].split("__", 1)[1] for k in by_key if k[0] == "stub" and "__" in k[1]}       # fns called through a bank stub
     if sticky:                                              # dev layout: a chunk keeps (region, offset, slot) while it still fits its slot
         for it in items:
+            if any(it.key in r.placed for r in regs.values()):
+                continue
             if it.module in REPACK_MODULES and it.fixed and not it.is_const and it.key[1] not in entries:
                 continue                                    # repacked every build: its internals move, its entry points stay
             row = layout.rows.get(it.key)
@@ -197,6 +269,7 @@ def assign(items, layout, common_lo, common_hi, nbanks, bank_cap, log=print, res
             cands = home + sorted((b for b in regs if b != "C" and b not in home), key=lambda b: -regs[b].free())
         else:
             cands = [it.region] + sorted((b for b in regs if b not in ("C", it.region)), key=lambda b: -regs[b].free())
+        cands = [b for b in cands if b == it.region or b not in zone_banks()]
         if any(it.key in r.placed for r in regs.values()):
             continue                                        # kept at its previous offset
         done = next((rid for rid in cands if _put(regs[rid], rid, it, sticky)), None)
@@ -209,7 +282,7 @@ def assign(items, layout, common_lo, common_hi, nbanks, bank_cap, log=print, res
                              f"free per region { {k: v.free() for k, v in regs.items()} }")
         if done != it.region:
             moved[it.key] = done
-    placed = {k: (rid, o, s) for rid, r in regs.items() for k, (o, s) in r.placed.items()}
+    placed = {k: (rid, o, s) for rid, r in regs.items() for k, (o, s) in r.placed.items() if k[0] != "zone"}
     log(f"layout: {len(items)} chunks packed, {len(moved)} moved to another region")
     return placed, moved
 

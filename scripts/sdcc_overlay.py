@@ -54,6 +54,7 @@ class Module:
         self.refs = set()        # symbols used outside call position (address-taken candidates)
         self.alloc = {}          # storage label -> (fn asm label, C var name), from SDCC allocation comments
         self.src = None          # C source path (from SDCC line comments)
+        self.srcs = []           # every source file of the line comments (.c and included .inc: the writer copies, #403)
         self.parse()
 
     def parse(self):
@@ -71,9 +72,10 @@ class Module:
             if am and alloc_fn:
                 self.alloc[am.group(2)] = (alloc_fn, am.group(1))
                 continue
-            if self.src is None:
-                sm = re.match(r"^;\s+(/\S+\.c):\d+:", line)
-                if sm:
+            sm = re.match(r"^;\s+(/\S+\.(?:c|inc)):\d+:", line)
+            if sm and sm.group(1) not in self.srcs:
+                self.srcs.append(sm.group(1))
+                if self.src is None and sm.group(1).endswith(".c"):
                     self.src = sm.group(1)
             m = FUNC_HDR.match(line)
             if m:
@@ -141,7 +143,7 @@ class Module:
         if self._bodies is None:
             self._bodies = {}
             try:
-                self._csrc = Path(self.src).read_text(errors="replace") if self.src else None
+                self._csrc = "\n".join(Path(s).read_text(errors="replace") for s in self.srcs) if self.srcs else None
             except OSError:
                 self._csrc = None
         if self._csrc is None:

@@ -518,8 +518,11 @@ def main() -> int:
     minfo = MT.parse(blk)
     (out / "msgtable.bin").write_bytes(blk)
     log(f"msgtable: {minfo['count']} ids, {len(blk)} B of {MT.MSG_SIZE} at 0x{MT.MSG_ADDR:x}, hash {minfo['hash']}")
+    import vf_writer  # #403 dual writer: descriptors + main's expected copy CRCs (after every other byte)
+    vfw = vf_writer.patch(img, (out / "fw.map").read_text(errors="replace"), bank_dir)
+    log(f"writer copies: A {vfw['a']['len']} B (free {vfw['a']['free']}), B {vfw['b']['len']} B (free {vfw['b']['free']}) of 0x{vf_writer.ZONE:x}")
     (out / "fw.bin").write_bytes(img)
-    rep = {"serial": a.serial, "layout_mode": a.layout_mode, "common_end": common_end, "common_max": a.common, "banks": used,
+    rep = {"vf_writer": vfw, "serial": a.serial, "layout_mode": a.layout_mode, "common_end": common_end, "common_max": a.common, "banks": used,
            "bin_bytes": len(img),
            "msgtable": {"addr": MT.MSG_ADDR, "bytes": len(blk), "ids": minfo["count"], "hash": minfo["hash"]}, "xdata_free": XDATA_STAT.get("free"), "xdata_pool": XDATA_STAT.get("pool"), "xdata_holes": [(hex(x), hex(y)) for x, y in hs], "iram": iram,
            "sdcccall": int(T.SDCCCALL), "compiler": T.stamp()}

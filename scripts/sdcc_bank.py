@@ -396,6 +396,9 @@ def load_place(funcs, consts):
                 sys.exit(f"#pragma place bank({c.pin}) ({c.module.name}): not a code bank (0..{L.CM.CODE_BANKS - 1}, fw/rl6449_memory.toml)")
             pins.append((c, c.pin))
             labels[key] = f"#pragma place bank({c.pin}) ({c.module.name})"
+        elif c.module.name in L.ZONES:                     # dual writer copy (#403): its whole module in its zone
+            pins.append((c, L.ZONES[c.module.name][0]))
+            labels[key] = f"writer zone {c.module.name} (sdcc_layout.ZONES)"
     log(f"#pragma place: {len(groups)} groups ({', '.join(f'{g}:{len(v)}' for g, v in groups.items())}), {len(pins)} pins")
     return {"groups": dict(groups), "pins": pins, "labels": labels}
 
@@ -643,7 +646,8 @@ def main() -> int:
                     c.bank = row[0]
                 else:                                        # new chunk: bank where its module already lives
                     mb = by_mod[m.name]
-                    c.bank = max(mb, key=lambda b: (mb[b], -b)) if mb else min(range(a.banks), key=lambda b: slot_fill[b])
+                    c.bank = max(mb, key=lambda b: (mb[b], -b)) if mb else min((b for b in range(a.banks) if b not in L.zone_banks()),
+                                                                               key=lambda b: slot_fill[b])
                     slot_fill[c.bank] += c.size
                     newc.append(c.name)
         log(f"sticky layout {a.layout}: {len(lay.rows)} rows, {len(newc)} new chunks: {', '.join(sorted(newc)[:20])}")

@@ -77,7 +77,7 @@
 #define AWTO_LED_BREATHE                                        2
 #define AWTO_LED_FLASH                                          3       // flash: ISR breathing off; video flash drives the pin (#403), prepare 0x71 = off, held through ISP (#404)
 extern void SysMachineLedNow(void);             // the current state's LED again (flash mode exit)
-#define AWTO_LED_PIN(on)                                        { isr_g_ucAwtoLedMode = AWTO_LED_FLASH; bLED_ON = ((on) != 0); }   // flash mode only: video_flash.c (bank 14 code, no call into a bank that may be mid-rewrite)
+#define AWTO_LED_PIN(on)                                        { isr_g_ucAwtoLedMode = AWTO_LED_FLASH; bLED_ON = ((on) != 0); }   // flash mode only: video_flash.c / vf_engine.inc (writer copy: no call into a bank that may be mid-rewrite)
 #define AWTO_SW_EV_LED                                          0x1C    // LED change: arg AWTO_LED_*, ring value = system state (AWTO_SYS_*)
 extern volatile __xdata unsigned char isr_g_ucAwtoLedMode;
 extern volatile __xdata unsigned char isr_g_ucAwtoLedPhase;
@@ -458,7 +458,7 @@ extern void AwtoWdtPoke(unsigned char ucSite);
 #define AWTO_WDT_S_FWRITE                                       10      // ScalerFlashWrite sector part
 #define AWTO_WDT_S_OSDSTR                                       11      // OsdPropPutString character
 #define AWTO_WDT_S_APP                                          12      // extra app work loop (fw/apps, AwtoAppFeed; docs/extra-apps.md)
-#define AWTO_WDT_S_VFENGINE                                     13      // video-flash engine (fw/test/video_flash.c, EA = 0): per burst / page / erase, and its halt after a failed image write
+#define AWTO_WDT_S_VFENGINE                                     13      // video-flash writer copy (fw/test/vf_engine.inc, EA = 0): per burst / page / erase, and its halt after a failed image write
 #define AWTO_WDT_S_CONLINE                                      14      // AwtoConLogSync console log line (#165)
 #define AWTO_WDT_S_STACK                                        15      // halted after a stack canary hit (AwtoStackCheck)
 // Stack canary (#203): free stack (SP at main entry .. 0xFF) painted at boot; the main loop advances a high-water mark over
@@ -1251,6 +1251,9 @@ typedef struct
 #define AWTO_SYNC_ADDR                                          0xF3C9
 #endif
 typedef char tAwtoSyncEnd[(AWTO_SYNC_ADDR + sizeof(StAwtoSync) == 0xF697) ? 1 : -1];     // ends where the backlight knob starts
+// Flash-in-video run result (#403 dual writer, StAwtoVfRes in fw/test/video_flash.h): 12 B no-init right below the sync ring (pool end =
+// AWTO_VFRES_ADDR, fw/rl6449_memory.toml): the writer copy fills it before its self-reset, the next boot reports it.
+#define AWTO_VFRES_ADDR                                         (AWTO_SYNC_ADDR - 12)
 extern __xdata __at(AWTO_SYNC_ADDR) StAwtoSync g_stAwtoSync;
 extern __xdata StAwtoSyncEv g_stAwtoSyncPin;  // #150: this boot's reason line, kept out of the ring
 // Entry access (8 B ring entry view): AWTO_SYNC_ENT(n) = the entry n lines back (tail / ring, n <= 16 in the DRAM log), AwtoSyncAt(seq) = any
@@ -1495,9 +1498,11 @@ extern unsigned char AwtoDdrNoteRead(unsigned int usSeq, unsigned char ucBurst);
 extern __xdata unsigned int g_usAwtoT2Base;         // 0xFFFF until Timer2 runs (ring stamps are WDT time then: AwtoSyncT2Start re-bases them)
 #define AWTO_TC_VFLASH                                          0x12    // test cmd: flash-in-video pre-validate of the frozen frame (fw/test/video_flash.c, #403): read-only, result g_stAwtoVf + sync lines
 #define AWTO_TC_VFWRITE                                        0x13    // test cmd: pre-validate + write the ONE scratch sector of the frozen frame (fw/test/video_flash.c, #403 stage 4); address-guarded
-#define AWTO_TC_VFIMAGE                                         0x14    // test cmd: pre-validate + write every listed image sector (banks 0-13) with the bank-14 engine, EA = 0 (#403 stage 7)
-#define AWTO_TC_VFENGINE                                        0x15    // test cmd: the scratch sector with the bank-14 engine (EA = 0), the stage 7 code on a harmless sector
-extern void AwtoVfWriteStart(unsigned char ucMode);     // 1 scratch SDK path, 2 image engine, 3 scratch engine (test cmd - AWTO_TC_VFWRITE + 1)
+#define AWTO_TC_VFIMAGE                                         0x14    // test cmd: writer copy A (bank 14, EA = 0) writes every listed image sector (banks 0-13), then resets (#403 dual writer)
+#define AWTO_TC_VFENGINE                                        0x15    // test cmd: the scratch sector with copy A (EA = 0), the engine on a harmless sector
+#define AWTO_TC_VFIMAGE_B                                       0x16    // test cmd: writer copy B (bank 13) writes every listed image sector (banks 0-12, 14), then resets
+#define AWTO_TC_VFENGINE_B                                      0x18    // test cmd: the scratch sector with copy B (0x17 = OSD event 7, used by key_sim_test / card_shot)
+extern void AwtoVfWriteStart(unsigned char ucMode);     // 1 scratch SDK path, 2 image A, 3 scratch A, 4 image B, 5 scratch B
 #define AWTO_SYNC_EV_VFLASH                                     0xBA
 // Flash mode (#403 stage 4, Dan 2026-12-02): set for a self-write run (fw/test/video_flash.c), cleared on every exit. While set: system
 // machine / source / DP / TMDS handlers held (SysMain.c), power + mode requests dropped (SysMachineRequest), keys dropped (AwtoKeyRoute).

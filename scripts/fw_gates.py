@@ -8,7 +8,10 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
   htime: host_time_sim (#157: DDC/CI host time, console title row, ring lines).
   conmode: console_mode_sim (#218: console Off / Until signal closes 3 s after ACTIVE or on a key / Always).
   vflash: video_flash_sim (#403 stage 3: test cmd 0x12 reads the frozen flash frame from DDR port B, per-record CRC32, sector CRC32 vs the header table, copy fallback, refusals;
-    stage 4: test cmd 0x13 writes the scratch sector of a flash model: address guard, no erase before a clean pre-pass, flash mode ignores events, power LED).
+    stage 4: test cmd 0x13 writes the scratch sector of a flash model: address guard, no erase before a clean pre-pass, flash mode ignores events, power LED;
+    dual writer: own-bank refusal per copy, stale copy refused, power cut in either copy's run, self-reset + boot report).
+  vflash_full (extensive): video_flash_sim d-a-full / d-b-full (#403: copy A, then copy B, rewrites the whole image except its own bank).
+  vfdual: vf_writer check (#403: copy zones, bank 14 = copy A only, no call out of a copy but into common, descriptors + main's CRCs, EDID sector).
   conkeep: con_keep_sim (awto-ddc log-keep: console close / reopen / new episode / flood keep the ring lines on screen; a watchdog reset keeps the previous boot's lines).
   conwrap: con_wrap_sim (#162: console lines whole, a wide line on two rows; widest lines + map end, no watchdog bite).
   condelta (extensive): con_delta_sim (console real time + delta from 32-bit ms, red episode starts, joined rows; a 131 s gap after a host sync).
@@ -89,6 +92,7 @@ EXTENSIVE = {
     "crash_full": "workload / stall / hw / probe (normal: stall)",
     "conwrap_full": "real power off / on / saving / wake phases 1-5 (normal: injected lines)",
     "canary": "stack canary, long boot + fatal path",
+    "vflash_full": "~65 s CPU: copy A and copy B each rewrite the whole image (banks 0-14 except their own) and self-reset (#403 dual writer)",
     "delays_sim": "panel scenario at the image's clock: class A waits, Timer2 / wall, DELAY loops, loop counts (~10 s CPU)",
     "delays_full": "both clocks (350 + the sibling -clk87 image); clock matrix: scripts/gate_matrix.py",
     "bootsim_always": "second boot_sim variant (console at power-on)",
@@ -105,6 +109,7 @@ EXTENSIVE = {
     "sysm": "~10 s CPU (power / mode machine chain)",
     "sync": "~11 s CPU (sync-log sim boots)",
     "vflash": "~15 s CPU (flash-in-video pre-validate, test cmd 0x12: 8 cases against a simulated DDR on MCU_DC port B)",
+    "vfdual": "<1 s (dual writer: zones, bank 14 = copy A only, no call out of a copy, descriptors / CRCs, EDID in one sector)",
     "dramlog": "~40 s CPU (DRAM log image: boot, two 34000-line fills = wrap + stamps above 65 s, watchdog reset keeps the history)",
     "osdfitsim": "~21 s CPU (24 OSD shots x 2 timings, fit guard watched; the static half osdfit is normal)",
     "edgesweep_full": "every registry row at min / min+1 / mid / max-1 / max + out of range (#214) (normal: brightness + backlight card, --quick)",
@@ -114,7 +119,7 @@ EXTENSIVE = {
 }
 SIM_CPU = os.environ.get("AWTO_SIM_CPU", "dw8051")   # fast-core CPU model of the sims (#162 step 1); results are comparable only at the same model
 CPU_OF = {}      # per-gate CPU model override; wdt runs on dw8051 since the Timer0 cases use wall ms (the 8052 model has no clock: the 350.8 MHz boot never reaches stage 8 in wdt_test)
-NO_SIM = {"link", "xlayout", "pokes", "speed", "magic", "regs", "regmap", "rules", "edid", "conhost", "osdfit", "osdman"}   # every other gate runs a sim on the in-process DW8051 core (fw_sim default; ucsim is a cross-check only)
+NO_SIM = {"vfdual", "link", "xlayout", "pokes", "speed", "magic", "regs", "regmap", "rules", "edid", "conhost", "osdfit", "osdman"}   # every other gate runs a sim on the in-process DW8051 core (fw_sim default; ucsim is a cross-check only)
 SKIP_IF_MISSING = {      # gate -> map symbols the image must define, else SKIP (the script would FAIL on an older image)
     "keys": ("_AwtoSourceOpen",),
     "crash": ("_AwtoWdtHang",),
@@ -140,6 +145,8 @@ SKIP_IF_MISSING = {      # gate -> map symbols the image must define, else SKIP 
     "nvlog": ("_g_stAwtoNv", "_AwtoNvLog"),
     "dramlog": ("_AwtoDlFlush",),
     "vflash": ("_g_stAwtoVf",),
+    "vflash_full": ("_AwtoVfw_A",),
+    "vfdual": ("_AwtoVfw_A",),
     "osdfitsim": ("_g_ucAwtoCardUp",),
     "osdgold": ("_g_ucAwtoCardUp",),
     "infocard": ("_g_ucAwtoCardUp", "_g_ucAwtoSelWhy"),
@@ -286,6 +293,8 @@ def gates(b: Path, m: Path, ref, tree):
         g["canary"] = [*PY, f"{s}/stack_canary_sim.py", b, m]
     g["dramlog"] = [*PY, f"{s}/dram_log_sim.py", b, m]         # DRAM log: DDR ring format, wrap, warm reset keeps the history
     g["vflash"] = [*PY, f"{s}/video_flash_sim.py", b, m]       # #403 stage 3: flash-in-video pre-validate (port B reads, ladder, CRC32, copy fallback, refusals)
+    g["vflash_full"] = [*g["vflash"], "--case", "d-a-full", "--case", "d-b-full"]      # #403 dual writer: each copy writes a whole image
+    g["vfdual"] = [*PY, f"{s}/vf_writer.py", "check", "--bin", b, "--map", m, "--asm-dir", Path(tree or ROOT) / "tmp/sdcc-port/asm_bank"]
     g["conkeep"] = [*PY, f"{s}/con_keep_sim.py", b, "--map", m]       # log keeping: the console is a view of the ring, a warm reset keeps it
     if tree:
         g["conhost"] = [*PY, f"{s}/con_wrap_host.py"]                                 # NORMAL: the real wrap decision (fw/osd/conwrap.c) compiled on the host, ~0.1 s

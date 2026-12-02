@@ -16,6 +16,8 @@ usage: AWTO_SIM_CORE=fast video_flash_sim.py BIN MAP [--image IMG] [--sectors 1]
   for 2 s, then the system state's LED; P3.6 stays low. w-events (last: leaves the sim unplugged): at the erase the D2 cable is pulled and the source goes away (host DPMS off), D3 is
   plugged, DDC/CI VCP D6 = 4 and test cmd 0x3E (POWER key path) arrive, mid-write a SOURCE key (key router): all ignored + logged, the write
   completes, power / mode state unchanged, capture freeze never written. (P3.0 POWER is not driven: the paced key reader needs >= 5 passes.)
+- Dual writer (#403, dual_cases): d-a-own / d-b-own / d-a-stale / d-cut1 / d-cut2 by default; d-a-full / d-b-full (each copy rewrites the
+  whole image, ~65 s) only by --case (gate vflash_full). Image runs end in a self-reset: the result comes from the next boot (ChipReset model).
 Log: tmp/logs/video_flash_sim.log ; exit 1 on a failed check.
 """
 from __future__ import annotations
@@ -30,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fw_sim as FS
 import osd_render as R
 import sync_log as S
+import vf_writer as VW
 import video_flash_encode as E
 import video_flash_fmt as F
 from _log import log_line as _log_line
@@ -58,6 +61,13 @@ CHUNK = 2_000_000                                   # instructions per poll of t
 BUDGET = 600_000_000                                # instructions for one command: 17 records ~ 4 M instr each in the sim, x 8 margin
 ST_RUN, ST_OK, ST_FAIL = 1, 2, 3
 WHY = {0: "ok", 1: "not frozen", 2: "header", 3: "lost", 4: "sector", 5: "stall", 6: "rotation"}
+VF_BYTES = 38                                       # StAwtoVf (fw/test/video_flash.h) incl. ucWrCopy / ucAOk / ucBOk
+TC_VFIMAGE_B, TC_VFENGINE_B = 0x16, 0x18            # AWTO_TC_VFIMAGE_B / VFENGINE_B (copy B, bank 13)
+W_GUARD, W_COPY = 7, 16                             # video_flash.h VF_W_GUARD / VF_W_COPY
+BOOT_BUDGET = 400_000_000                           # instructions from a chip reset to the first main-loop poll (sim boot ~25 M), x16
+BOOT_MIN = 30_000_000                               # run at least the sim boot (~25 M to ACTIVE) before reading the diag stage again
+REC_INSTR = 10_000_000                              # per record, pre-pass + write: ~4 M each in the sim (BUDGET line), x1.25
+OWN = {"a": 14, "b": 13}                            # vf_writer.COPIES: the bank each copy never writes
 
 
 def say(s: str) -> None:
@@ -133,7 +143,8 @@ class Flash(FS.FlashDev, FS.FlashHalt):
                     if self.fp.ptr % F.PAGE == 0:
                         self.tl.append((m.wall_ms, "P"))
                     self.programs.append(self.fp.ptr)
-                    self.ea.add(m.rd(IE, 1, "sfr")[0] >> 7)
+                    if not NV_LO <= self.fp.ptr < NV_HI:                        # the settings store (SDK path, EA = 1) is not a run write
+                        self.ea.add(m.rd(IE, 1, "sfr")[0] >> 7)
                     if self.on_page:
                         self.on_page(m, len(self.programs))
             self.fp.ptr += 1
@@ -210,7 +221,8 @@ class Run:
     def __init__(self, a):
         self.a = a
         self.pb = PortB()
-        self.fl = Flash(Path(a.bin).read_bytes())
+        self.img0 = Path(a.bin).read_bytes()
+        self.fl = Flash(self.img0)
         self.w = Watch()
         self.eng = DdcEngine()
         self.s = R.Session(a.bin, a.map, "1080p60", devs=[self.pb, self.fl, self.w, self.eng])
@@ -220,6 +232,8 @@ class Run:
         self.ring = S.sym(a.map, "g_stAwtoSync")
         self.fails = 0
         self.s.boot(sync_console=False)
+        self.chip = next(d for d in self.m.devs if isinstance(d, FS.ChipReset))
+        self.reset_seen = 0
         self.fm = self.m.addr("g_ucAwtoFlashMode")
         self.w.fm = self.fm
 
@@ -228,33 +242,53 @@ class Run:
         self.fails += 0 if ok else 1
 
     def vf(self) -> dict:
-        b = bytes(self.m.rd(self.sym, 35))
+        b = bytes(self.m.rd(self.sym, VF_BYTES))
         w = lambda o: int.from_bytes(b[o:o + 2], "big")
         return {"go": b[0], "seq": b[1], "state": b[2], "why": b[3], "sectors": w(4), "pages": w(6), "alt": w(8), "lost": w(10),
                 "sec_ok": w(12), "sec_bad": w(14), "retry": w(16), "ms": w(18), **{k: w(20 + 2 * i) for i, k in enumerate(WR_FIELDS)},
-                "wr_flags": b[30], "wr_sr": b[31], "wr_ign": b[32], "wr_done": int.from_bytes(b[33:35], "big")}
+                "wr_flags": b[30], "wr_sr": b[31], "wr_ign": b[32], "wr_done": int.from_bytes(b[33:35], "big"),
+                "copy": b[35], "a_ok": b[36], "b_ok": b[37]}
 
-    def lines(self) -> list[str]:
-        rows = S.load_rows(S.tsv_for(self.a.map))
-        _, lines = S.decode(S.read_ring(self.m.rd, self.ring), rows, whole=True)
-        return [ln for ln in lines if "flash frame" in ln]
+    def resets(self) -> int:
+        return self.chip.resets
 
-    def run_cmd(self, frozen: bool = True, tc: int = TC_VFLASH) -> tuple[dict, float, list[str]]:
+    def wait_boot(self, r0: int) -> None:
+        """After a chip reset (self-reset at a run end, or a cut): run until the main loop polls again (diag stage 8 + one
+        poll: VfBoot reported), then the debug link on as Session.boot does (#79)."""
+        used = 0
+        while used < BOOT_BUDGET and (self.resets() == r0 or used < BOOT_MIN or self.s.bus.diag()["stage"] < 8):
+            self.m.run(CHUNK)
+            used += CHUNK
+        self.m.run(CHUNK)
+        self.s.bus.dbg_link_on()
+
+    def run_cmd(self, frozen: bool = True, tc: int = TC_VFLASH, budget: int = 0, until_reset: bool = False) -> tuple[dict, float, list[str]]:
+        """Test cmd tc; done = seq + 1 with a final state (a run that ends in a reset reports it from the next boot, same seq).
+        until_reset: stop at the first chip reset (a cut from a flash hook); the caller then waits for the boot."""
         self.m.wr(R_CAP_M1_FREEZE, bytes([FREEZE_BIT if frozen else 0]))
         self.m.wr(R_CAP_M2_FREEZE, bytes([FREEZE_BIT if frozen else 0]))
         seq0 = self.vf()["seq"]
+        r0 = self.resets()
         n0 = set(self.lines())
         w0 = self.m.wall_ms
         b = self.s.bus
         b.write(0x6A, 0x01, bytes([self.diag >> 8])) and b.write(0x6A, 0x03, bytes([tc])) and b.write(0x6A, 0x3B, bytes([self.diag & 0xFF]))
         used = 0
-        while used < BUDGET:
+        while used < (budget or BUDGET):
             self.m.run(CHUNK)
             used += CHUNK
             v = self.vf()
-            if v["seq"] != seq0:
+            if (until_reset and self.resets() != r0) or (v["seq"] == (seq0 + 1) & 0xFF and v["state"] in (ST_OK, ST_FAIL)):
                 break
+        self.reset_seen = self.resets() - r0
+        if self.reset_seen and not until_reset:
+            self.s.bus.dbg_link_on()
         return self.vf(), self.m.wall_ms - w0, [ln for ln in self.lines() if ln not in n0]
+
+    def lines(self) -> list[str]:
+        rows = S.load_rows(S.tsv_for(self.a.map))
+        _, lines = S.decode(S.read_ring(self.m.rd, self.ring), rows, whole=True)
+        return [ln for ln in lines if "flash frame" in ln]
 
     def sys_lines(self, before: set | None = None) -> list[str]:
         """Decoded ring lines; with `before`: only lines not in it (the ring wraps, so no index; lines carry their ms stamp)."""
@@ -448,9 +482,92 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             r.check(order == want and (case == "e-clean" or set(order[-2:]) == {0, 1}), f"{case}: erase order = header order (boot_last: bank 0 common sectors last)", str(order))
             r.check(all(fl.mem[x * F.SECTOR:(x + 1) * F.SECTOR] == img[x * F.SECTOR:(x + 1) * F.SECTOR] for x in secs), f"{case}: flash == the image in every listed sector")
             r.check(r.m.rd(r.fm)[0] == 0 and r.m.rd(IE, 1, "sfr")[0] >> 7 == 1, f"{case}: flash mode off, EA back on")
+            r.check(r.reset_seen == (1 if case == "i-clean" else 0), f"{case}: {'image run ends in a self-reset' if case == 'i-clean' else 'scratch run returns, no reset'}")
         elif case in ("i-guard", "i-lost"):
             why = {"i-guard": 7, "i-lost": 3}[case]
             r.check(v["state"] == ST_FAIL and v["why"] == why and n_er == 0 and not fl.programs, f"{case}: refused (why {why}) before any erase", str(v))
+
+
+def nonblank(img: bytes, banks) -> list[int]:
+    return [i for i in range(VW.BANK * 15 // F.SECTOR) if i * F.SECTOR // VW.BANK in banks and img[i * F.SECTOR:(i + 1) * F.SECTOR] != bytes([F.BLANK]) * F.SECTOR]
+
+
+def dual_cases(r: Run, cases: list[str]) -> None:
+    """Dual writer (#403): d-a-full / d-b-full = copy A (0x14) / B (0x16) rewrites every non-blank sector of banks 0-14 except its own from a
+    pre-corrupted flash, ends in a self-reset, the next boot reports it; d-a-own / d-b-own = a sector of the copy's own bank listed -> refused
+    before any erase; d-a-stale = one byte of A differs from this build -> 0x14 refused (16), 0x12 check runs on B; d-cut1 = power cut while A
+    rewrites bank 13 (B's zone erased), d-cut2 = cut while B rewrites bank 14: after the reboot the other copy is ok, a rerun completes."""
+    img = r.img0
+    want = VW.expected(img, Path(r.a.map).read_text(errors="replace"))
+    for case in cases:
+        fl = r.fl
+        fl.erases, fl.programs, fl.wrsr, fl.refused, fl.ea, fl.tl, fl.sr = [], [], [], 0, set(), [], SR_OPEN
+        fl.on_erase = fl.on_page = None
+        key = "a" if case.startswith("d-a") or case == "d-cut1" else "b"
+        tc = TC_VFIMAGE if key == "a" else TC_VFIMAGE_B
+        own = OWN[key]
+        secs = {"d-a-full": nonblank(img, set(range(15)) - {14}), "d-b-full": nonblank(img, set(range(15)) - {13}),
+                "d-a-own": [0x25, 0xE3], "d-b-own": [0x25, 0xD3], "d-a-stale": [0x25],
+                "d-cut1": nonblank(img, {13}) + [0x25], "d-cut2": nonblank(img, {14})}[case]
+        bad = [] if case in ("d-a-own", "d-b-own", "d-a-stale") else secs
+        for s in bad:                                   # stale device content: the run must restore the image
+            fl.mem[s * F.SECTOR:(s + 1) * F.SECTOR] = bytes(x ^ 0x0F for x in img[s * F.SECTOR:(s + 1) * F.SECTOR])
+        poke = None
+        if case == "d-a-stale":                         # an A from another build: its last byte differs
+            poke = VW.zone_of("a")[0] + int.from_bytes(img[VW.zone_of("a")[0] + VW.D_LEN:VW.zone_of("a")[0] + VW.D_LEN + 2], "big") - 1
+            fl.mem[poke] ^= 0xFF
+        plan = E.plan(img, secs, None, 0x403)
+        r.pb.mem, r.pb.n_reads, r.pb.drop = ddr_bursts(plan, "180"), 0, {}
+        before = bytes(fl.mem)
+        budget = BUDGET + REC_INSTR * len(plan.records)
+        cut = {"d-cut1": 0xD3, "d-cut2": 0xE3}.get(case)
+        if cut is not None:
+            def at_erase(m, cut=cut, fl=fl):            # power cut right after the erase of the copy's zone sector
+                if fl.erases[-1] >> 12 == cut:
+                    fl.on_erase = None
+                    r.chip.reset(m)
+            fl.on_erase = at_erase
+            r0 = r.resets()
+            v, ms, _lines = r.run_cmd(tc=tc, budget=budget, until_reset=True)
+            r.wait_boot(r0)
+            v = r.vf()
+            mid = bytes(fl.mem)
+            other = "b" if key == "a" else "a"
+            say(f"[{case}] cut after erase of {cut:#x} ({len(fl.erases)} erases, {len(fl.programs)} B programmed); after the reboot: A ok {v['a_ok']} "
+                f"B ok {v['b_ok']}; flash: A {VW.copy_ok(mid, 'a', want['a'])} B {VW.copy_ok(mid, 'b', want['b'])}")
+            r.check(r.resets() == r0 + 1 and v[f"{key}_ok"] == 1 and v[f"{other}_ok"] == 0 and VW.copy_ok(mid, key, want[key])
+                    and not VW.copy_ok(mid, other, want[other]) and mid[own * VW.BANK:(own + 1) * VW.BANK] == img[own * VW.BANK:(own + 1) * VW.BANK],
+                    f"{case}: after the cut {key.upper()}'s bank {own} is untouched and {key.upper()} checks out; {other.upper()} (zone erased) is "
+                    "refused, so the rerun can only use the intact copy", str({k: v[k] for k in ('a_ok', 'b_ok', 'state')}))
+            fl.erases, fl.programs = [], []
+        r0 = r.resets()
+        v, ms, lines = r.run_cmd(tc=tc, budget=budget)
+        say(f"[{case}] {'rerun: ' if cut else ''}state {v['state']} why {v['why']} copy {v['copy']} A ok {v['a_ok']} B ok {v['b_ok']}; sectors {len(secs)} "
+            f"done {v['wr_done']} pages {v['wr_pages']} flags {v['wr_flags']:#x}; reset {r.reset_seen}; model: {len(fl.erases)} erases, "
+            f"{len(fl.programs)} B programmed, EA {sorted(fl.ea)}; sim wall {ms:.0f} ms")
+        for ln in lines:
+            say(f"      {ln}")
+        own_lo, own_hi = own * VW.BANK, (own + 1) * VW.BANK
+        r.check(not [x for x in fl.erases if own_lo <= x < own_hi] and fl.mem[own_lo:own_hi] == before[own_lo:own_hi],
+                f"{case}: copy {key.upper()} never erased / programmed its own bank {own}")
+        if case in ("d-a-full", "d-b-full", "d-cut1", "d-cut2"):
+            r.check(v["state"] == ST_OK and v["why"] == 0 and v["copy"] == (0 if key == "a" else 1) and v["wr_done"] == len(secs)
+                    and r.reset_seen == 1 and fl.ea == {0}, f"{case}: {len(secs)} sectors written + verified by {key.upper()}, EA = 0, self-reset, "
+                    "the result reported by the next boot", str(v))
+            r.check(all(fl.mem[x * F.SECTOR:(x + 1) * F.SECTOR] == img[x * F.SECTOR:(x + 1) * F.SECTOR] for x in secs),
+                    f"{case}: flash == the image in every listed sector")
+            r.check(v["a_ok"] == 1 and v["b_ok"] == 1 and VW.copy_ok(bytes(fl.mem), "a", want["a"]) and VW.copy_ok(bytes(fl.mem), "b", want["b"]),
+                    f"{case}: both copies check out after the boot (firmware + host)")
+            r.check(any("before this reset:copy" in ln for ln in r.sys_lines()), f"{case}: boot line 'write before this reset' logged")
+        elif case in ("d-a-own", "d-b-own"):
+            r.check(v["state"] == ST_FAIL and v["why"] == W_GUARD and not fl.erases and not fl.programs and r.reset_seen == 0,
+                    f"{case}: sector of bank {own} refused by {key.upper()}'s guard before any erase", str(v))
+        elif case == "d-a-stale":
+            r.check(v["state"] == ST_FAIL and v["why"] == W_COPY and v["a_ok"] == 0 and v["b_ok"] == 1 and not fl.erases,
+                    "d-a-stale: A differs from this build -> 0x14 refused (16), nothing erased; B ok", str(v))
+            v2, _ms, _l = r.run_cmd(tc=TC_VFLASH)
+            r.check(v2["state"] == ST_OK and v2["copy"] == 1 and v2["sec_ok"] == len(secs), "d-a-stale: the 0x12 check runs on copy B", str(v2))
+            fl.mem[poke] ^= 0xFF
 
 
 def main() -> int:
@@ -463,10 +580,11 @@ def main() -> int:
     a = ap.parse_args()
     cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts",
                        "w-clean", "w-retry", "w-all-bad", "w-guard", "w-two", "w-live",
-                       "e-clean", "i-clean", "i-guard", "i-lost", "w-events"]
+                       "e-clean", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events"]
     wcases = [c for c in cases if c.startswith("w-")]
     ecases = [c for c in cases if c[:2] in ("e-", "i-")]
-    cases = [c for c in cases if c[:2] not in ("w-", "e-", "i-")]
+    dcases = [c for c in cases if c.startswith("d-")]
+    cases = [c for c in cases if c[:2] not in ("w-", "e-", "i-", "d-")]
     _img, sec, plan = load(a)
     r = Run(a)
     n_pages = plan.header.pages
@@ -526,6 +644,7 @@ def main() -> int:
             r.check(v["state"] == ST_OK and v["retry"] >= 1 and v["lost"] == 0, "a burst that times out is re-read, the record still passes", str(v))
     write_cases(r, [c for c in wcases if c != "w-events"])
     engine_cases(r, ecases)
+    dual_cases(r, dcases)
     write_cases(r, [c for c in wcases if c == "w-events"])
     say(f"{'PASS' if not r.fails else 'FAIL'}: {r.fails} failed check(s)")
     return 1 if r.fails else 0

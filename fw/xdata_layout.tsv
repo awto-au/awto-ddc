@@ -2,6 +2,7 @@
 fastsw	0xd700	0	170
 keytest	0xd700	170	154
 awto_settings_menu	0xd700	324	135
+vf_writer_b	0xd700	459	21
 conwrap	0xd700	486	3
 ScalerCec	0xd700	489	83
 awto_osd_ui	0xd700	591	125
@@ -9,7 +10,7 @@ ScalerCommonDPRx1	0xd700	716	24
 RL6449_Series_DPRx1_INT	0xd700	740	6
 awto_settings_vcp	0xd700	746	52
 RTD2014NVRamOsd	0xd700	811	89
-video_flash	0xd700	900	213
+video_flash_buf	0xd700	900	256
 RL6449_Series_TMDSRx2	0xd700	1156	82
 ScalerDisplayDPTx	0xd700	1238	77
 ScalerMeasure	0xd700	1392	66
@@ -126,6 +127,7 @@ diag	0xe780	782	55
 text_layer	0xe780	837	64
 ScalerMemory	0xe780	901	28
 SysJudge	0xe780	929	13
+OsdChange4BitColor	0xe780	942	3
 ScalerMDomain	0xe780	962	135
 UserCommonInterface	0xe780	1109	30
 SysSource	0xe780	1139	29
@@ -134,8 +136,8 @@ awto_settings_settings	0xe780	1259	350
 ScalerCommonDebug	0xe780	1609	363
 hostnote	0xe780	1983	197
 UserCommonNVRamSystem	0xe780	2180	85
+vf_writer_a	0xe780	2265	21
 swlog	0xe780	2305	278
 inputs	0xe780	2583	232
 console	0xe780	2815	346
-video_flash_buf	0xe780	3161	256
-OsdChange4BitColor	0xe780	3420	3
+video_flash	0xe780	3161	238

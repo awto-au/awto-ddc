@@ -362,7 +362,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 5. Flash mode off; result `g_stAwtoVf` (35 B, `ucWrFlags` = ERASED 0x01 | VERIFIED 0x04 | PROTECTED 0x08) + sync lines `flash frame write ...`; LED result 2 s, then the system state's LED.
 
 ### Address guard
-- `VfGuard` before every erase and every page program: scratch modes `[0xF8000, 0xF9000)`; image mode `[0, 0xE0000)` (banks 0-13). Refused -> why 7, line `flash frame write REFUSED by the address guard: sector index N`, nothing erased.
+- `VfGuard` before every erase and every page program: scratch modes `[0xF8000, 0xF9000)`; image mode banks 0-14 except the copy's own (section 15). Refused -> why 7, line `flash frame write REFUSED by the address guard: sector index N`, nothing erased.
 - Image mode also checks every listed sector in the pre-pass (a bank-14 / bank-15 sector refuses the frame before any erase). Host refuses non-scratch sectors for `write`.
 
 ### Two write paths
@@ -522,3 +522,17 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 - V4: full image over video from the recovery, main valid, sector 0 unchanged (skipped).
 - V5: broken main (manifest invalidated, one bad sector) -> recovery -> full image -> main boots; then one repacked image with a changed sector 0 (written last).
 - V6: power-cut test only with Dan's OK (Q7).
+
+## 15. Dual writer (Dan 2026-12-02, #403; offline, not on hardware)
+- Copy A = `fw/test/vf_writer_a.c`, bank 14 at 0x2800; copy B = `vf_writer_b.c`, bank 13 at 0x2800. One body: `vf_engine.inc` (decoder `video_flash_dec.inc`, record reads, EA = 0 write phase). Zone 0x2800-0x3FFF (6 KB) each.
+- Each copy writes banks 0-14 except its own (A: all but 14, B: all but 13); scratch runs 0xF8000 only. Guard = compile-time ranges in the copy (`VfOk`) + main's pre-pass check (`VfGuard`): a listed own-bank sector refuses the frame before any erase (why 7). Bank 15 never.
+- Bank 14 holds copy A only (its ~34 KB of main code moved to bank 6; the per-unit EDID tables moved with it, kept in one 4 KB sector by `sdcc_layout.SECTOR_GROUPS`). Bank 13 = copy B in its zone + main code after it.
+- Interface `fw/test/video_flash.h`: entry `AwtoVfw_<X>(op)` right after the 16 B descriptor; ops ORIENT / RECORD (main's pre-pass reads records through the copy) / RUN (write phase). Shared state `g_stAwtoVfw` (XDATA, main's module).
+- Descriptor: 'AWVW', copy, bank, length, tag (CRC32 of video_flash.h), CRC32 over the bank's common copy + descriptor + copy. `fw_build` patches it (`scripts/vf_writer.py`) and writes both CRCs into main's `tcAwtoVfCrc`. Main calls a copy only if its flash bytes give this build's CRC (`VfCopyCheck`, at the first poll and before every run: `ucAOk` / `ucBOk`, line `flash frame writer copies:N`). Stale = any byte of the copy or its bank's common differs = refused (why 16).
+- Run end (image runs that erased): the copy writes a 12 B no-init result (`AWTO_VFRES_ADDR`, below the sync ring) and soft-resets (FFEE sof_rst; WDT as backstop). The next boot (`VfBoot`) reports it in `g_stAwtoVf` with seq + 1 and lines `write before this reset ...`. A failure after an erase still halts (LED slow blink, ISP rescue): a mixed image is never booted on purpose.
+- Test cmds: 0x14 A over a sector list, 0x15 A scratch, 0x16 B over a sector list, 0x18 B scratch (0x17 = OSD event 7, used by `key_sim_test` / `card_shot`).
+- Host (`video_flash_check.install_runs`, `dev.py video-flash image --changed-from`): bank 14 untouched -> A writes everything; bank 13 untouched -> B writes everything; both touched -> run 1 = A over all but bank 14 (bank 13 main code must not stay mixed under B), self-reset into NEW, run 2 = B over bank 14. Then the ISP manifest step as before. `flash --banks 14` stays as a fallback.
+- Bank 14 differs between two images exactly when copy A is stale for the new main (its bytes or the common area changed): such installs take two runs. Today the common area changes with most builds.
+- Sizes (build f05d4de1 + this change, dev layout): A 5 624 B, B 5 624 B of 6 144; bank 6 53 250 / 55 296 B slots; bank 13 37 279; bank 14 5 624. XDATA +72 B (`g_stAwtoVfw`, copies' locals 21 B each), IRAM unchanged (the copies' DATA locals are overlaid: `sdcc_overlay` now reads `.inc` sources).
+- Sim (`scripts/video_flash_sim.py`): d-a-full / d-b-full (A 186 sectors / 2 675 pages, B 178 / 2 552 incl. bank 14, from a corrupted flash; gate `vflash_full`, extensive), d-a-own / d-b-own, d-a-stale, d-cut1 (cut after the erase of B's zone sector while A writes bank 13), d-cut2 (cut while B writes bank 14). Gate `vfdual` = `vf_writer.py check`.
+- Migration: one I2C full flash per unit (new layout); afterwards installs go over video.
