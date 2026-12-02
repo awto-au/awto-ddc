@@ -180,7 +180,7 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
  * pre-pass 17 records x 4.4 ms + erase (2 WRSR + SE) 280 ms + 16 pages x (record 4.4 ms + 4 WRSR 160 ms + 256 x tBP 12.8 ms) = ~3.2 s; x 1.25.
  * AwtoMs does not count the halts (Timer2 ISR blocked), so the limit is an upper bound; expiry stops the run (why VF_W_TIME), logged. */
 #define VF_RUN_LIMIT_MS         4000
-#define VF_REC_LIMIT_MS         6                       // image mode: + per page record, 1.25 x 4.4 ms (decode + sector CRC 3.1 ms sim + MCU_DC read 1.3 ms, section 12)
+#define VF_REC_LIMIT_MS         10                      // image mode: + per page record, 1.25 x 8.1 ms measured pre-pass rate on unit 3 (design section 13)
 #define VF_LED_HOLD_MS          2000                    // result colour shown this long after the run, then the system state's colour
 #define VF_LED_BLINK_MS         100                     // error: standby colour toggles every 100 ms (5 Hz, visibly fast)
 /* Stage 4 scratch sector: bank 15 page 8, blank in every vendor dump, no SDK / awto user (docs/video-flash-design.md 13).

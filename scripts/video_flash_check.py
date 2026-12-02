@@ -626,6 +626,12 @@ def image(a) -> int:
     IMAGE must be the running image (dev.py passes the flash record's): identical content, so a successful run changes no byte."""
     img = Path(a.image).read_bytes()
     secs, skipped = image_sectors(img)
+    if a.part:                                   # k/n: the k-th of n runs over the boot_last order (bank 0 common in the last run)
+        k, n = (int(x) for x in a.part.split("/"))
+        order = E.sector_order(secs)
+        size = -(-len(order) // n)
+        secs = order[(k - 1) * size:k * size]
+        skipped.append(f"part {k}/{n}: {len(secs)} of {len(order)} sectors")
     plan = E.plan(img, secs, None, SESSION, F.COPIES)
     pages = plan.header.pages
     pre = FW_REC_S * (len(plan.records) + len(secs))
@@ -647,7 +653,8 @@ def isp_read(a) -> int:
     """ISP read of one sector over the unit's bus (MCU halted), compare with blank / the test pattern; status register; scaler reset after."""
     import rtd_flash_sector as RS
     sector = int(a.sector, 0)
-    want = bytes([F.BLANK]) * F.SECTOR if a.expect == "blank" else E.test_pattern(sector // F.SECTOR)
+    want = (bytes([F.BLANK]) * F.SECTOR if a.expect == "blank" else Path(a.image).read_bytes()[sector:sector + F.SECTOR] if a.expect == "image"
+            else E.test_pattern(sector // F.SECTOR))
     (ROOT / "tmp/logs").mkdir(parents=True, exist_ok=True)
     with open(ROOT / "tmp/logs/video_flash_isp.log", "a") as lg:
         RS.LOG = lg
@@ -741,6 +748,7 @@ def fwrun(a) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=("send", "check", "probe", "fw", "write", "isp-read", "image"))
+    ap.add_argument("--part", help="image: k/n = the k-th of n runs (the pre-pass limit of a run, #403 stage 7)")
     ap.add_argument("--engine", action="store_true", help="write: the bank-14 engine (EA = 0, test cmd 0x15) instead of the SDK path")
     ap.add_argument("reads", nargs="?")
     ap.add_argument("--unit", type=int, default=3)
@@ -750,7 +758,7 @@ def main() -> int:
     ap.add_argument("--map", help="fw: map of the running image (g_stAwtoVf)")
     ap.add_argument("--sectors", default=",".join(map(str, SECTORS_DEFAULT)))
     ap.add_argument("--sector", default=hex(E.SCRATCH_ADDR), help="write / isp-read: flash address of the sector (write: the scratch sector only)")
-    ap.add_argument("--expect", choices=("blank", "pattern"), default="pattern", help="isp-read: compare with a blank sector or the test pattern")
+    ap.add_argument("--expect", choices=("blank", "pattern", "image"), default="pattern", help="isp-read: compare with a blank sector, the test pattern or --image")
     ap.add_argument("--flip", choices=("auto", "on", "off"), default="auto", help="memory line L holds encoded line 1079 - L: per port and per run (#405); auto = look for the ladder of copy 0")
     ap.add_argument("--cap-s", type=float, help="screen hold; default 4.5 s, or computed from the plan with --record")
     ap.add_argument("--copy0", action="store_true", help="read all of copy 0 (ladder + every record) on port B, hold computed (Dan lifted the cap 2026-12-02)")

@@ -374,7 +374,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 - Held: `SysMachineHandler`, `SysSourceHandler`, `SysMachineWork`, `SysDpRxHandler`, `SysTMDSRxHandler` (`SysMain.c`); a pending power / mode target is logged once (`held until the write ends`), it runs after.
 - Dropped + logged: every `SysMachineRequest` (power key path, DDC/CI VCP D6, power-saving timer, input select, cable resets: outcome `IGNORED:flash mode`), every key (`AwtoKeyRoute`), port status changes (cable / clock / link / DDC / AUX: `ignored port change`), settings flush (nv_gate).
 - Watchdog: FFEA[5] `sf_hlt_wdt_en` must be set (checked, else refused, why 14): the counter stops in flash halts (tSE max 200 ms vs warning 200.1 ms / reset 585.9 ms, `docs/watchdog.md` wd8). Poked per burst, per WRSR pair, in the WIP poll.
-- Run limit before the first erase: 4 s scratch (1.25 x 3.2 s datasheet worst case), image + 6 ms per record; expiry = why 13.
+- Run limit before the first erase: 4 s scratch (1.25 x 3.2 s datasheet worst case), image + 10 ms per record (1.25 x 8.1 ms measured; 744b3049 has 6 ms: a 175-sector run hit it, below); expiry = why 13, nothing erased.
 - Power LED: on colour at start, on / standby colours alternate per page written, then on colour 2 s (ok) or standby colour 5 Hz blink 2 s (error), then `SysMachineLedNow`.
 
 ### Times (datasheet MX25L8006E v1.6 Table: tW 5 / 40 ms, tSE 40 / 200 ms, tBP 9 / 50 us, tPP 0.6 / 3 ms typ / max)
@@ -389,6 +389,18 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 - Flash model: FF60 common instructions (WRSR / SE / RDSR / RDID / WRDI), FF7B byte program, MX25L8006E BP protection, every erase / program logged with EA.
 - w-clean, w-retry (bad record in copy 0 + burst timeouts in both phases), w-all-bad (lost -> no erase), w-guard (non-scratch sector -> guard, no erase), w-two, w-live, e-clean (engine, EA = 0), i-clean (5 sectors of the real image, pre-corrupted in the model, restored, boot_last order, EA = 0), i-guard (bank-14 sector listed -> refused before any erase), i-lost, w-events (cable pull + DPMS off + D3 plug + VCP D6 + POWER test cmd + SOURCE key during the write: ignored + logged, write completes, power / mode state unchanged, freeze never written). Every case: no byte outside the listed sectors changed, SR 0x9C at the end, flash mode left, LED sequence.
 - Not simulated: the halt after a failed image write; physical POWER (P3.0) during a write (the paced key reader needs >= 5 passes; the router gate is tested with an injected key).
+
+### Hardware, unit 3 (NVIDIA DP-3, Rotate 180), image 744b3049 (2026-12-02)
+- Flash of the test image: incremental ISP, 61 of 240 sectors, 1436 s incl. the settings snapshot / restore; health 13/13, disp_rotate 180, console Always, osd_font Spleen.
+- Scratch 0xF8000 read blank over ISP first (SR 0x9C). NVIDIA I2C-over-AUX returns a zeroed 64 B chunk now and then: `isp-read` re-reads until two reads agree (2-4 reads).
+- Stage 4, SDK path (0x13), 11:20: pre-pass 127 ms, write phase 202 ms Timer2 (halts not counted), host 0.75 s from command to result, flash frame 4.0 s on screen; 16 pages, 0 retries, SR 0x9C. ISP read-back: 4081 non-blank bytes, equal to the pattern, SR 0x9C.
+- Engine on the scratch sector (0x15), 11:21: OK, host 0.75 s; ISP read-back equal (same pattern as before: no blank check in 744b3049; added after, not on hardware).
+- Stage 7 (0x14), running image rewritten, banks 0-13 minus nothing (175 sectors, 2464 pages; EDID sector 0xE2 is in bank 14):
+  - one run: refused by the pre-pass limit at 18.8 s (2170 of 2464 pages checked, 8.1 ms per record incl. entries vs 6 ms budgeted); nothing erased, unit unaffected.
+  - three runs (`image --part k/3`, boot_last over the whole list, bank 0 common in run 3): 59 / 59 / 57 sectors, 840 / 783 / 841 pages, 0 retries, 0 bad pages, SR 0x9C; pre-pass 4.6 / 5.9 / 6.2 s; host 24.3 / 26.3 / 28.3 s from command to result (engine ~20 s per run, ~23 ms per page incl. erase); flash frame 28-31 s on screen per run. Health 13/13 between runs.
+  - After: ISP read of sectors 0x00 and 0x76 equal to the image (two scaler resets = two boots of the rewritten image); health 13/13, settings kept.
+- A different image (e.g. 49cfeacf) cannot be installed this way when its bank 14 differs: the engine never writes bank 14 (it runs there, Q1), and 49cfeacf differs in 0xE5 / 0xEE (engine code) and 0xE2 (build tag). Bank 14 changes stay ISP-only.
+
 ## 14. Stand-alone recovery in bank 14 + boot stub in sector 0 (Dan 2026-12-02, offline size study)
 
 Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone recovery firmware in bank 14; afterwards the unit rewrites its whole image over video by itself, also with a broken main firmware. The flash frame does not reach the panel: no eDP TX, panel timing, backlight or OSD; one fixed input mode only. Replaces the section 9 claim "boot-time video recovery not feasible / 80-100 KB" (that figure was as-built incl. panel).
