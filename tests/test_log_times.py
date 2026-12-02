@@ -27,7 +27,7 @@ def evs_of(ms: list[int]) -> list[tuple]:
 
 
 def texts(evs):
-    return [f"monitor: {SL.mon_text(e[1], e[3])}" for e in evs]
+    return [f"health: {SL.mon_text(e[1], e[3])}" for e in evs]
 
 
 def test_32bit_entries_give_true_deltas_and_wall_clock():
@@ -42,7 +42,7 @@ def test_32bit_entries_give_true_deltas_and_wall_clock():
     assert rs[0]["real"].startswith(" 14:59:")
     assert rs[-1]["real"] == SL.real_col(ms[-1], HT, True) and rs[-1]["real"].startswith(" 15:18:")
     line = SL.row_lines(rs, ts, evs)[1]
-    assert f"[fw {ms[1]} ms, ring {MS16[1]}]" in line and "+ 285 s:monitor: up 295s stk D4" in line
+    assert f"[fw {ms[1]} ms, ring {MS16[1]}]" in line and "+ 285 s:health: up 4 min 55 s, stack D4" in line
 
 
 def test_16bit_only_gap_is_a_wrap_row_not_a_number():

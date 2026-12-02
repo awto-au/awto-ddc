@@ -205,3 +205,7 @@ void AwtoLoopPace(void)
     }
 }
 #endif
+
+// #416 flash-mode pass summary (fw/log/sync.c AwtoPassFm): last XDATA of this module, in its slot's spare bytes, so no other address moves
+__xdata WORD g_usAwtoPsFmN;
+__xdata WORD g_usAwtoPsFmMax;

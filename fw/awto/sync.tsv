@@ -198,7 +198,7 @@ FA	15	vport	% DP link trained	timing
 FA	19	vport	% DP AUX seen	timing
 E8	01	n	OSD SRAM probe done:% addresses written and read back from M1 / M2 on the MCU, results in g_stAwtoOsdProbe
 E8	03	-	OSD SRAM probe refused:the OSD is on	warning
-EA	*	mon	monitor: %
+EA	*	mon	health: %
 EC	02	x	TMDS PHY probe D2:set-up us << 16 | pixel clock 0.1 MHz = %
 EC	12	x	TMDS PHY probe D2:adp_en x3 us << 16 | ckrdy us (FLD wait, FFFF = never) = %
 EC	22	x	TMDS PHY probe D2:CMU-wait ckrdy us << 16 | path << 8 | adp end << 4 | ckrdy end << 2 | skip << 1 | CDR ok = %
@@ -443,6 +443,7 @@ FC	01	pms	DP link trained:% after the loop first saw it training	timing
 9A	*	portms	HPD pulse (SDK long HPD, source re-reads EDID): high again in %	timing
 99	01	x	fast wake failed, status+reason+try %	warning
 99	02	n	fast wake hold start, tries %	timing
+96	45	msn	flash mode:test cmd stage longest pass %, % pass(es) over {AWTO_PSTG_SLOW_MS} ms (one line per run, #416)	timing
 96	*	pass	%	warning
 97	*	pass	%	timing
 98	01	x	MCU_DC port A: reserved command cleared (CMD << 8 | LEN = %), port free again	error

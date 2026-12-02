@@ -92,12 +92,6 @@ void AwtoMonSample(void)
         }
     }
     s_ucMonAdcOk = 1;
-    if((ucBeat != 0) || ((usTrim > s_usMonTrim) ? ((usTrim - s_usMonTrim) >= AWTO_MON_TRIM_STEP) : ((s_usMonTrim - usTrim) >= AWTO_MON_TRIM_STEP)))
-    {
-        s_usMonTrim = usTrim;
-        AwtoSyncPush(AWTO_SYNC_EV_MON, AWTO_MON_EV_TRIM, usTrim);
-        ucLog++;
-    }
     if((ucBeat != 0) || (g_stAwtoMon.ucMaxPoke != s_ucMonPoke) || ((usGap / AWTO_MON_GAP_STEP) >= (WORD)s_ucMonGap + 1))
     {
         s_ucMonPoke = g_stAwtoMon.ucMaxPoke;
@@ -119,6 +113,13 @@ void AwtoMonSample(void)
     {
         s_ucMonStack = g_stAwtoMon.ucStack;
         AwtoSyncPush(AWTO_SYNC_EV_MON, AWTO_MON_EV_UP, (ulUp << 8) | g_stAwtoMon.ucStack);
+        ucLog++;
+    }
+    // IOSC trim last: the heartbeat reads loop, busy, uptime, then trim (#416, gen_awto_sync.py MON_BEAT)
+    if((ucBeat != 0) || ((usTrim > s_usMonTrim) ? ((usTrim - s_usMonTrim) >= AWTO_MON_TRIM_STEP) : ((s_usMonTrim - usTrim) >= AWTO_MON_TRIM_STEP)))
+    {
+        s_usMonTrim = usTrim;
+        AwtoSyncPush(AWTO_SYNC_EV_MON, AWTO_MON_EV_TRIM, usTrim);
         ucLog++;
     }
     AWTO_MON_FLASH_CHECK(ucBeat);

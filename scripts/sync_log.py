@@ -234,19 +234,33 @@ ADC_NAMES = ("A0 key ladder", "A1 key ladder", "A2 pin 96 (unused)", "A3 DP HPD 
 
 
 def mon_text(arg: int, v: int) -> str:
-    """health monitor rows, short: a group of one sample shares a row (firmware copy: fw/osd/console.c AwtoPutMon); gap in 0.1 ms"""
+    """health monitor rows in words; a heartbeat's rows share one row, joined by MON_JOIN (firmware copy: fw/osd/console.c AwtoPutMon)"""
     if arg == 1:                                         # an ADC channel moved: channel << 16 | old << 8 | new
         ch = (v >> 16) & 0xFF
         return f"ADC {ADC_NAMES[ch] if ch < len(ADC_NAMES) else ch} {(v >> 8) & 0xFF:02X} -> {v & 0xFF:02X}"
     if arg == 2:
-        return f"IOSC {v}"
+        return f"IOSC trim {v}"
     if arg == 3:
-        return f"{v >> 16}/s gap {(v & 0xFFFF) // 10}.{(v & 0xFFFF) % 10}ms"
+        return f"loop {v >> 16}/s, longest watchdog gap {(v & 0xFFFF) // 10}.{(v & 0xFFFF) % 10} ms"
     if arg == 5:
-        return f"free {v & 0xFFF}/s busy {v >> 24}% worst {(((v >> 12) & 0xFFF) * 1000 // 16) / 1000:.3f}ms"
+        return f"CPU busy {v >> 24} %, worst pass {(((v >> 12) & 0xFFF) * 1000 // 16) / 1000:.3f} ms, headroom {v & 0xFFF}/s"
     if arg == 4:
-        return f"up {v >> 8}s stk {v & 0xFF:02X}"
+        return f"up {uptime(v >> 8)}, stack {v & 0xFF:02X}"
     return f"{arg:02X} {v:08X}"
+
+
+def uptime(s: int) -> str:
+    """"3 h 5 min 12 s": leading zero units left out (console AwtoPutMon)"""
+    return (f"{s // 3600} h " if s >= 3600 else "") + (f"{s // 60 % 60} min " if s >= 60 else "") + f"{s % 60} s"
+
+
+MON_PREFIX = "health: "                                  # sync.tsv EA row text before the %
+MON_JOIN = ", "                                          # heartbeat rows joined (console AwtoLnNext); other joined pairs: " | "
+
+
+def join_part(ev_id: int, text: str) -> str:
+    """a joined row's text after the first: heartbeat rows without their prefix, after MON_JOIN"""
+    return MON_JOIN + text.split(MON_PREFIX, 1)[-1] if ev_id == MON_EV else " | " + text
 
 
 NV_GROUPS = ("system data", "OSD data", "colour", "panel time", "awto settings")    # RL6449_Project.h AWTO_NV_LOG_G_* bits 0..4
@@ -438,7 +452,7 @@ def con_rows(evs: list, texts: list[str], ts: list, ht: dict | None = None, boot
                 d = t - tp
             else:
                 wrap = True
-        txt = texts[k] + "".join(" | " + (texts[j].split("monitor: ", 1)[-1] if evs[j][0] == MON_EV else texts[j]) for j in g[1:])
+        txt = texts[k] + "".join(join_part(evs[j][0], texts[j]) for j in g[1:])
         if evs[g[-1]][0] == HOST_EV and g[-1] + 1 < len(evs) and evs[g[-1] + 1][0] == HOSTFW_EV:
             g.append(g[-1] + 1)                          # as the console (AwtoConLogTail): the D8 fw line on the D7 host time row
             txt += " " + texts[g[-1]]
