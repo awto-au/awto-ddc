@@ -11,7 +11,9 @@ usage: host_time.py --unit N --once [--wait SEC]   one send; --wait: retry until
   in 15 min units (signed). 51 8B E7 E9 00 00 t3 t2 t1 t0 mH mL ofs chk. No reply (MCCS table write). docs/ddcci.md.
 - Read back: get VCP 0xE9 -> max = syncs since boot, cur = drift of this sync (host - fw tick, ms, int16).
 - Debug link on (0x37 silent): the same 7 bytes go over 0x35 into g_stAwtoHt.aucPend, then test cmd 0x0E applies
-  them (AwtoHtSync); a few ms older than over DDC/CI. The running image's map comes from the shared flash record (flash_registry).
+  them (AwtoHtSync). Only with the bus's 0x35 session free (dbg_link.session, #417); stamp = expected apply time, payload read
+  back and stamp age checked before the command. The running image's map comes from the shared flash record (flash_registry).
+- A missed send (debug link held, bus error) is retried every BOOT_CHECK_S, not next period.
 - Unit guard: devices.json test units only (another unit is refused); bus = the one with the unit's EDID serial that ACKs DDC/CI 0x37
   (kvm.find_bus, cached per unit), EDID serial checked before every send. Unreachable unit: one line, skipped until the next period.
 - No unit lock: a RAM write; the firmware's NVRAM flush gate sees it as DDC/CI (500 ms busy) once per period.
@@ -111,8 +113,26 @@ def dbg_bus(u: dict) -> int | None:
     return next((b for b in i2cbus.list_buses(display_only=True) if i2cbus.edid_serial(b) == u["serial"]), None)
 
 
+PAY_MSGS = 3 * 7 + 3             # 0x35 payload: 7 staged byte writes (0x01 hi, 0x03 val, 0x3B lo) + the read-back (hi, lo, read)
+STALE_X = 1.25                    # stamp-age limit = 1.25 x the payload's message cost; older = not applied (#417)
+
+
 def send_dbg(u: dict, bus: int) -> bool:
-    """Host time over the debug link: payload into aucPend, then the apply command; confirmed by the sync count."""
+    """Host time over the debug link: payload into aucPend, read back, then the apply command (test cmd 0x0E).
+    #417: only inside the bus's 0x35 session (dbg_link.session): another 0x35 user's staged writes interleave with ours and the
+    payload lands elsewhere while the command still fires (2026-12-02 17:05: the 16:55 payload re-applied, clock set back 570 s).
+    The stamp = the expected apply time (t0 + payload cost); the command is not sent when the payload reads back different or
+    the stamp is off by more than STALE_X x the payload cost."""
+    import dbg_link
+    try:
+        with dbg_link.session(bus, wait=False):
+            return _send_dbg(u, bus)
+    except BlockingIOError:
+        raise OSError(f"debug link 0x35 on bus {bus} held by another tool (dbg_link.session): not sent, "
+                      f"retried every {BOOT_CHECK_S} s") from None
+
+
+def _send_dbg(u: dict, bus: int) -> bool:
     import dbg_xdata as X
     import flash_registry
     import rtd_i2c_bridge as B
@@ -122,18 +142,32 @@ def send_dbg(u: dict, bus: int) -> bool:
         raise OSError(f"no map in the flash record of {u['serial']} (dev.py flash-record show)")
     ht = sym(Path(rec["map"]), "g_stAwtoHt")
     i2cbus.require_unit(bus, u["serial"])
+    cost = PAY_MSGS * i2cbus.msg_cost_s(bus)
     io = B.Real(bus, allow_write=True, regread=True)
     try:
         before = (X.read_bytes(io, ht, 1) or b"\0")[0]
         lt = time.localtime()
         ofs15 = lt.tm_gmtoff // 900
-        t = time.time()
+        t0 = time.time()
+        t = t0 + cost                                        # stamped for the moment the command is written
         pay = packet(t, ofs15)[5:12]                         # unix s x4, ms x2, offset: the DDC/CI table data
-        for ad, v in [(ht + HT_PEND + i, x) for i, x in enumerate(pay)] + [(DIAG_TEST_CMD, TC_HOST_TIME)]:
+        for i, v in enumerate(pay):
+            ad = ht + HT_PEND + i
             if not (io.write(DBG_DEV8, 0x01, bytes([ad >> 8])) and io.write(DBG_DEV8, 0x03, bytes([v]))
                     and io.write(DBG_DEV8, 0x3B, bytes([ad & 0xFF]))):
                 raise OSError(f"0x35 write 0x{ad:04X} failed")
-        raw("w 35", pay + bytes([TC_HOST_TIME]))
+        got = X.read_bytes(io, ht + HT_PEND, len(pay))
+        err = time.time() - t
+        raw("w 35", pay)
+        if got != pay:
+            raise OSError(f"0x35 payload read back {got.hex(' ') if got else None} != {pay.hex(' ')}: not applied")
+        if abs(err) > STALE_X * cost:
+            raise OSError(f"stamp off by {err * 1000:+.0f} ms at the apply (limit {STALE_X * cost * 1000:.0f} ms = "
+                          f"{STALE_X} x {PAY_MSGS} messages): not applied")
+        if not (io.write(DBG_DEV8, 0x01, bytes([DIAG_TEST_CMD >> 8])) and io.write(DBG_DEV8, 0x03, bytes([TC_HOST_TIME]))
+                and io.write(DBG_DEV8, 0x3B, bytes([DIAG_TEST_CMD & 0xFF]))):
+            raise OSError("0x35 test cmd write failed")
+        raw("w 35", bytes([TC_HOST_TIME]))
         time.sleep(WRITE_GAP_S)      # one main-loop pass applies the command; then read the count
         after = (X.read_bytes(io, ht, 1) or b"\0")[0]
     finally:
@@ -142,7 +176,7 @@ def send_dbg(u: dict, bus: int) -> bool:
         raise OSError(f"0x35: sync count stayed {before} (image without AWTO_TC_HOST_TIME?)")
     when = dt.datetime.fromtimestamp(t, dt.timezone(dt.timedelta(seconds=lt.tm_gmtoff))).isoformat(timespec="milliseconds")
     log(f"sent {when} (UTC offset {ofs15 * 15} min) over the debug link 0x35 -> unit {u['_n']} {u['serial']} bus {bus}: "
-        f"syncs since boot {after}")
+        f"syncs since boot {after}, stamp {err * 1000:+.0f} ms vs the payload end")
     return True
 
 
@@ -237,8 +271,10 @@ def main() -> int:
         t_next = time.time() + a.loop - (time.time() % a.loop)    # next multiple of SEC on the host clock: the send period itself
         while time.time() < t_next:
             time.sleep(min(BOOT_CHECK_S, max(0.0, t_next - time.time())))   # boot check period, bounded by the send time
-            for n, u in units.items():
-                if booted(u, buses[n]):                             # syncs since boot 0: the unit restarted (any reset path)
+            for i, (n, u) in enumerate(units.items()):
+                if not oks[i]:                                      # #417: missed send (debug link busy, bus error): retried here
+                    oks[i], buses[n] = one(n, u, buses[n])
+                elif booted(u, buses[n]):                           # syncs since boot 0: the unit restarted (any reset path)
                     log(f"unit {n} {u['serial']}: no host sync since its boot: sending now")
                     _ok, buses[n] = one(n, u, buses[n])
 

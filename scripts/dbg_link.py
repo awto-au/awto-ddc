@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -188,11 +190,48 @@ def close_console(bus: int) -> bool:
     return False
 
 
+SESSION_ENV = "AWTO_DBG35_HELD"         # bus numbers this process tree holds the 0x35 session of (children inherit it)
+
+
+def _held_here(bus: int) -> bool:
+    return str(bus) in os.environ.get(SESSION_ENV, "").split(",")
+
+
+@contextlib.contextmanager
+def session(bus: int, wait: bool = True):
+    """One 0x35 user per bus (#417): its staged writes (0x01 hi, 0x03 val, 0x3B lo) interleave with another user's and land
+    at the wrong address. flock on tmp/locks/dbg35-bus<N>; nested holders in this process tree pass through (env).
+    wait=False: BlockingIOError when another tree holds it."""
+    if _held_here(bus):
+        yield
+        return
+    import unit_lock
+    unit_lock.LOCKS.mkdir(parents=True, exist_ok=True)
+    with open(unit_lock.LOCKS / f"dbg35-bus{bus}", "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        old = os.environ.get(SESSION_ENV)
+        os.environ[SESSION_ENV] = ",".join(x for x in (old, str(bus)) if x)
+        try:
+            yield
+        finally:
+            if old is None:
+                os.environ.pop(SESSION_ENV, None)
+            else:
+                os.environ[SESSION_ENV] = old
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 @contextlib.contextmanager
 def linked(bus: int, minutes: int = DEFAULT_MIN, keep_console: bool = False):
-    """0x35 on `bus` for the block; swapped back afterwards only if this call swapped it.
+    """0x35 on `bus` for the block (one session per bus: `session`); swapped back afterwards only if this call swapped it.
     A console / pop-up this block opened (ucHold bit1 clear before, set after) is closed again unless keep_console:
     a debug session must leave the picture as it found it (visual tests run under it)."""
+    with session(bus), _linked(bus, minutes, keep_console) as how:
+        yield how
+
+
+@contextlib.contextmanager
+def _linked(bus: int, minutes: int, keep_console: bool):
     how = on(bus, minutes)
     before = hold(bus)
     failed = True
