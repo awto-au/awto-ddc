@@ -1254,6 +1254,9 @@ typedef char tAwtoSyncEnd[(AWTO_SYNC_ADDR + sizeof(StAwtoSync) == 0xF697) ? 1 : 
 // Flash-in-video run result (#403 dual writer, StAwtoVfRes in fw/test/video_flash.h): 14 B no-init right below the sync ring (pool end =
 // AWTO_VFRES_ADDR, fw/rl6449_memory.toml): the writer copy fills it before its self-reset, the next boot reports it.
 #define AWTO_VFRES_ADDR                                         (AWTO_SYNC_ADDR - 14)
+#if(_AWTO_DRAM_LOG == _ON)
+typedef char tAwtoVfResPin[(AWTO_VFRES_ADDR == 0xF531) ? 1 : -1];     // pinned: a new image reads the record an older image's copy wrote
+#endif
 extern void AwtoConVfRow(void);                     // fw/osd/console.c: latch the writer progress row (#416)
 extern __xdata __at(AWTO_SYNC_ADDR) StAwtoSync g_stAwtoSync;
 extern __xdata StAwtoSyncEv g_stAwtoSyncPin;  // #150: this boot's reason line, kept out of the ring

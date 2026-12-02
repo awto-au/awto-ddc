@@ -90,6 +90,7 @@ enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_ARM_MODE          0x22
 #define VF_EV_ARM_FRAME         0x23
 #define VF_EV_ARM_BACK          0x24
+#define VF_EV_RES_BAD           0x25                    // a run record (known version) whose check byte fails: cleared, logged
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
 /* Flash mode run limit: datasheet worst case of one scratch-sector run on the SDK path (MX25L8006E Table: tW 40 ms, tSE 200 ms, tBP 50 us):
@@ -1078,11 +1079,17 @@ static void VfBoot(void)                                // first poll: which cop
     {
         c ^= p[i];
     }
-    if((g_stAwtoVfRes.ucMagic != VFW_RES_MAGIC) || (g_stAwtoVfRes.ucCheck != c))
+    i = g_stAwtoVfRes.ucMagic;
+    if((i != VFW_RES_MAGIC) && (i != VFW_RES_MAGIC_V1))
     {
         return;                                         // cold RAM or no run before this reset
     }
-    g_stAwtoVfRes.ucMagic = 0;                          // reported once
+    g_stAwtoVfRes.ucMagic = 0;                          // reported or cleared once: never left for a later boot (#403 handoff)
+    if(g_stAwtoVfRes.ucCheck != c)
+    {
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_BAD, i);
+        return;
+    }
     g_stAwtoVf.ucWhy = g_stAwtoVfRes.ucWhy;
     g_stAwtoVf.ucState = ((g_stAwtoVfRes.ucWhy == VF_W_OK) && (g_stAwtoVfRes.ucHalt == 0)) ? VF_ST_OK : VF_ST_FAIL;
     g_stAwtoVf.ucWrFlags = g_stAwtoVfRes.ucFlags;

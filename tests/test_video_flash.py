@@ -636,3 +636,15 @@ def test_armed_run_host_messages(tmp_path, monkeypatch, verify, arm):
     assert K.arm_ok(a.map)
     res = K._run_write(a, None, K.COPY_TC["a"], 5.0, 0.0)
     assert res["done"] and res["msgs"] == {"before window": 2, "arm": 2 + arm, "end": 2 + arm + 6}
+
+
+def test_install_sends_the_edid_sector_and_reads_the_raw_record():
+    """#403 (67f7cd10 on unit 3): the EDID sector also holds bank 6's common copy, so an install must send it; the raw run record decodes."""
+    import video_flash_check as K
+    img = bytearray(b"\xff" * (16 * F.SECTOR))
+    img[0x2000:0x2800] = b"\x11" * 0x800
+    secs, skipped = K.image_sectors(bytes(img))
+    assert 2 in secs and not skipped
+    assert K.parse_res(bytes.fromhex("5600000d000200ac09ea0055223b")) == {"ver": 1, "copy": 0, "why": 0, "wr_flags": 13, "wr_sr": 0, "seq": 2,
+                                                                          "wr_done": 172, "wr_pages": 2538, "halt": 0, "wr_ms": 21794}
+    assert K.parse_res(bytes.fromhex("5600000d000200ac09ea0055223c")) is None

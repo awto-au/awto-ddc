@@ -80,6 +80,7 @@ BA	21	n	flash frame armed:run % (0 image A, 1 image B, 2 scratch A, 3 scratch B,
 BA	22	ms	flash frame armed:flash-frame mode up after %	flash
 BA	23	ms	flash frame armed:frame seen in DDR and frozen after %	flash
 BA	24	-	flash frame armed:capture back to the SDK memory mode	flash
+BA	25	n	flash frame write before this reset:run record unreadable (magic %, check byte wrong), cleared	warning
 D0	01	-	boot:cold power-up (no valid canary in RAM)	boot
 D0	02	pc	boot:watchdog bite, %	error
 D0	03	-	boot:warm reset, no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning

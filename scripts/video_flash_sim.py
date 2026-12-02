@@ -286,7 +286,15 @@ class Run:
         self.diag = self.s.diag + R.T.TESTCMD_OFF
         self.ring = S.sym(a.map, "g_stAwtoSync")
         self.fails = 0
-        self.s.boot(sync_console=False)
+        if getattr(a, "pre_boot", None):                # vf_handoff_sim: the no-init XDATA an older image left (warm reset)
+            a.pre_boot(self)
+        try:
+            self.s.boot(sync_console=False)
+        except SystemExit as e:
+            if not getattr(a, "boot_any", False):
+                raise
+            say(f"boot: {e} (the handoff checks do not need ACTIVE)")
+            self.s.bus.dbg_link_on()
         self.chip = next(d for d in self.m.devs if isinstance(d, FS.ChipReset))
         self.reset_seen = 0
         self.fm = self.m.addr("g_ucAwtoFlashMode")

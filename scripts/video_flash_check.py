@@ -920,8 +920,26 @@ def _run_write(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
     return res
 
 
+RES_ADDR = 0xF531                        # RL6449_Project.h AWTO_VFRES_ADDR (pinned, tAwtoVfResPin): StAwtoVfRes, 14 B no-init
+RES_MAGICS = {0x56: 1, 0x57: 2}          # video_flash.h VFW_RES_MAGIC_V1 / VFW_RES_MAGIC: the magic byte is the record version
+RES_SEED, RES_N = 0x5A, 13               # VFW_RES_SEED, VFW_RES_N (check = seed ^ bytes 0..12)
+
+
+def parse_res(b: bytes) -> dict | None:
+    """The copy's run record as it sits in no-init XDATA (video_flash.h StAwtoVfRes); None = no record of a known version / bad check."""
+    c = RES_SEED
+    for x in b[:RES_N]:
+        c ^= x
+    if b[0] not in RES_MAGICS or b[RES_N] != c:
+        return None
+    return {"ver": RES_MAGICS[b[0]], "copy": b[1], "why": b[2], "wr_flags": b[3], "wr_sr": b[4], "seq": b[5], "wr_done": int.from_bytes(b[6:8], "big"),
+            "wr_pages": int.from_bytes(b[8:10], "big"), "halt": b[10], "wr_ms": int.from_bytes(b[11:13], "big")}
+
+
 def _after_reset(a, addr: int, seq0: int, last: dict) -> tuple[dict, bool]:
-    """One try: debug link on (the new image parks 0x35 at boot), g_stAwtoVf at the new image's address. (result, done)."""
+    """One try: debug link on (the new image parks 0x35 at boot), g_stAwtoVf at the new image's address. (result, done).
+    The new image reports the run with seq + 1; if it has not, the raw run record at the pinned address (seq of the run) is the result
+    (#403: a booted image that did not pick the record up must not hide the run)."""
     import dbg_link
     import ddr_frame_test as T
     try:
@@ -929,12 +947,22 @@ def _after_reset(a, addr: int, seq0: int, last: dict) -> tuple[dict, bool]:
         d = T.Dbg(a.unit, a.bus)
         try:
             res = parse_vfw(vf_block(d, addr))
+            raw = d.block(RES_ADDR, RES_N + 1)
         finally:
             d.io.close()
     except (OSError, SystemExit):
         return last, False
     res["reset"] = True
-    return res, res["seq"] == (seq0 + 1) & 0xFF and res["state"] != VF_ST_RUN
+    if res["seq"] == (seq0 + 1) & 0xFF and res["state"] != VF_ST_RUN:
+        return res, True
+    rec = parse_res(raw)
+    if rec is None or rec["seq"] != seq0:
+        return res, False
+    say(f"WARN the new image has not reported the run (g_stAwtoVf seq {res['seq']}, want {(seq0 + 1) & 0xFF}); result from the raw run record "
+        f"at {RES_ADDR:#06x}: {raw.hex()} = {rec}")
+    res.update({k: v for k, v in rec.items() if k in VF_WR_FIELDS or k in ("why", "wr_flags", "wr_sr", "wr_done", "copy")})
+    res.update({"seq": (seq0 + 1) & 0xFF, "state": 2 if rec["why"] == 0 and not rec["halt"] else 3, "from_record": rec["ver"]})
+    return res, True
 
 
 def vf_block(d, addr: int) -> bytes:
@@ -967,22 +995,29 @@ def write(a) -> int:
 
 
 def image_sectors(img: bytes) -> tuple[list[int], list[str]]:
-    """Every non-blank image sector of banks 0-14, minus the per-unit EDID sector (install_runs splits them over the two copies)."""
-    from build_fw_edid_sector import edid_offsets
-    skip = {edid_offsets(img)[0] // F.SECTOR: "per-unit EDID sector (dev.py deploy)"}
+    """Every non-blank image sector of banks 0-14 (install_runs splits them over the two copies). The EDID sector is one of them: it also
+    holds its bank's copy of the common area (bank 6, 0x62000-0x627FF), so skipping it left old common code under bank 6 (#403, 67f7cd10)."""
     n = min(len(img) // F.SECTOR, IMG_END // F.SECTOR)
-    out = [i for i in range(n) if i not in skip and img[i * F.SECTOR:(i + 1) * F.SECTOR] != bytes([F.BLANK]) * F.SECTOR]
-    return out, [f"{i:#x}: {why}" for i, why in skip.items()]
+    return [i for i in range(n) if img[i * F.SECTOR:(i + 1) * F.SECTOR] != bytes([F.BLANK]) * F.SECTOR], []
+
+
+def unit_image(img: bytes, unit: int) -> bytes:
+    """The image as the unit holds it: the EDID sector with this unit's three EDIDs (build_fw_edid_sector, as dev.py deploy writes it)."""
+    import build_fw_edid_sector as B
+    import ddr_frame_test as T
+    base, _plain, patched = B.build_sectors(img, T.SERIALS[unit])
+    return img[:base] + patched + img[base + F.SECTOR:]
 
 
 def image(a) -> int:
     """The unit rewrites image sectors from the frame with one writer copy (--copy a: 0x14, bank 14; b: 0x16, bank 13), boot_last order; the run
     ends in a self-reset. --run k: the k-th run of install_runs (dev.py drives both). Without --changed-from: the running image, every sector
     the copy may write (identical content, no byte changes)."""
-    img = Path(a.image).read_bytes()
+    shared = Path(a.image).read_bytes()
+    img = unit_image(shared, a.unit)
     secs, skipped = image_sectors(img)
     if a.changed_from:                           # install a new image: only the sectors that differ from the running one
-        old = Path(a.changed_from).read_bytes()
+        old = unit_image(Path(a.changed_from).read_bytes(), a.unit)
         import vf_writer as VW
         if not (VW.copy_ok(old, "a") and VW.copy_ok(old, "b")):
             raise SystemExit(f"refused: {Path(a.changed_from).name} has no dual writer (copies A / B, #403): the layout migration is one I2C full "
@@ -1020,7 +1055,7 @@ def image(a) -> int:
         skipped.append(f"part {k}/{n}: {len(secs)} of {len(order)} sectors")
     last_run = (not a.run or a.run == len(runs)) and (not a.part or a.part.split("/")[0] == a.part.split("/")[1])
     man = last_run and arm_ok(a.map)             # the executing image writes the device manifest last; earlier runs only invalidate it
-    plan = E.plan(img, secs, None, SESSION, F.COPIES, manifest=man)
+    plan = E.plan(img, secs, None, SESSION, F.COPIES, manifest=man, man_of=shared)
     if man:
         skipped.append(f"device manifest of {Path(a.image).name} = last sector {E.MAN_SECTOR:#x} (no ISP step)")
     nsec = len(plan.header.sectors)

@@ -136,7 +136,8 @@ typedef struct                                          // no-init run result (A
     WORD usMs;                                          // EA = 0 write phase, ms (watchdog-counter sum, flash halts included)
     BYTE ucCheck;                                       // VFW_RES_SEED ^ bytes 0..12
 } StAwtoVfRes;
-#define VFW_RES_MAGIC           0x56                    // 'V'
+#define VFW_RES_MAGIC           0x57                    // 'W' = record version 2 (the magic byte is the version)
+#define VFW_RES_MAGIC_V1        0x56                    // 'V' = version 1 (images up to 67f7cd10), same 14 B layout: read and reported too
 #define VFW_RES_SEED            0x5A
 #define VFW_RES_N               13                      // bytes under ucCheck
 

@@ -2482,7 +2482,7 @@ fn	_UserInterfacePowerSwitch	3	0x36f7	111
 fn	_UserInterfaceTimerEventProc	5	0x17a0	114
 fn	_UserInterfaceUncallFunction	6	0x47ec	9
 fn	_UserOsdHandler	5	0x15b2	82
-fn	_VfBoot	6	0x0407	354
+fn	_VfBoot	6	0x0407	377
 fn	_VfCall	6	0x9622	27
 fn	_VfClockAdd	6	0x228f	92
 fn	_VfCopies	6	0x22eb	31
@@ -2491,16 +2491,16 @@ fn	_VfCopyRecord_A	14	0x0457	440
 fn	_VfCopyRecord_B	13	0x0457	440
 fn	_VfCrcPage	6	0x26c3	119
 fn	_VfCrcRead	6	0x15ea	123
-fn	_VfFail	6	0x0569	17
+fn	_VfFail	6	0x963d	17
 fn	_VfFeedEnd_A	14	0x060f	70
 fn	_VfFeedEnd_B	13	0x060f	70
 fn	_VfFeed_A	14	0x0655	36
 fn	_VfFeed_B	13	0x0655	36
 fn	_VfFinish	6	0xb307	251
-fn	_VfFlashAt	6	0x963d	33
+fn	_VfFlashAt	6	0x964e	33
 fn	_VfFlashAt_A	14	0x0679	23
 fn	_VfFlashAt_B	13	0x0679	23
-fn	_VfFlashOff	6	0x965e	17
+fn	_VfFlashOff	6	0x07f7	17
 fn	_VfFlashOff_A	14	0x0690	8
 fn	_VfFlashOff_B	13	0x0690	8
 fn	_VfGap_A	14	0x0698	58
@@ -2518,8 +2518,8 @@ fn	_VfOrient_A	14	0x08a5	95
 fn	_VfOrient_B	13	0x08a5	95
 fn	_VfPass	6	0xb53c	410
 fn	_VfPreReport	6	0xbe38	415
-fn	_VfReadSr	6	0x07f7	26
-fn	_VfRec	6	0x0811	41
+fn	_VfReadSr	6	0x0808	26
+fn	_VfRec	6	0x0822	41
 fn	_VfReg_A	14	0x0904	18
 fn	_VfReg_B	13	0x0904	18
 fn	_VfRun_A	14	0x0916	419
@@ -2532,7 +2532,7 @@ fn	_VfStepEngine	6	0xb6d6	166
 fn	_VfStepEntry	6	0xc111	510
 fn	_VfStepErase	6	0xcee4	369
 fn	_VfStepHdr	6	0xd055	690
-fn	_VfStepOrient	6	0x083a	28
+fn	_VfStepOrient	6	0x80d1	28
 fn	_VfStepPage	6	0xc30f	355
 fn	_VfStepProg	6	0xd307	492
 fn	_VfStepVerify	6	0xd4f3	172
@@ -2547,7 +2547,7 @@ fn	_VfuGo_A	14	0x0c86	25
 fn	_VfuGo_B	13	0x0c86	25
 fn	_VfuHalt_A	14	0x0c9f	41
 fn	_VfuHalt_B	13	0x0c9f	41
-fn	_VfuLed	6	0x80d1	28
+fn	_VfuLed	6	0x80ed	28
 fn	_VfuNum_A	14	0x0cc8	132
 fn	_VfuNum_B	13	0x0cc8	132
 fn	_VfuPage_A	14	0x0d4c	286

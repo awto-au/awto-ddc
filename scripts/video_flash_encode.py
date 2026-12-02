@@ -70,14 +70,15 @@ MAN_SECTOR = FM.MANIFEST_ADDR // F.SECTOR      # fw/test/video_flash.h VFW_MANIF
 
 
 def plan(image: bytes, sectors: list[int] | None = None, base: bytes | None = None, session: int = 0, copies: int = F.COPIES,
-         manifest: bool = False) -> Plan:
+         manifest: bool = False, man_of: bytes | None = None) -> Plan:
     """sectors None and base None: every sector with a non-blank page. base: sectors that differ from it. Else the given list.
-    manifest: the device manifest of `image` (flash_manifest.build, as rtd_flash_image writes it) appended as the LAST sector (#403)."""
-    iid = FM.image_id(image)
+    manifest: the device manifest (flash_manifest.build, as rtd_flash_image writes it) appended as the LAST sector (#403), of `man_of`
+    (the shared image: rtd_flash_image's manifest holds its EDID sector CRC, the unit holds its own EDIDs) or else of `image`."""
+    iid = FM.image_id(man_of if man_of is not None else image)
     if manifest:
         if len(image) > FM.MANIFEST_ADDR:
             raise ValueError(f"image of {len(image)} B reaches the manifest sector {FM.MANIFEST_ADDR:#x}")
-        man = FM.build(image)
+        man = FM.build(man_of if man_of is not None else image)
         image = bytes(image).ljust(FM.MANIFEST_ADDR, bytes([F.BLANK])) + man
     n = len(image) // F.SECTOR
     if len(image) % F.SECTOR or n > 256:
