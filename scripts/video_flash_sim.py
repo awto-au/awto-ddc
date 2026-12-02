@@ -644,8 +644,8 @@ def main() -> int:
             r.check(v["state"] == ST_OK and v["retry"] >= 1 and v["lost"] == 0, "a burst that times out is re-read, the record still passes", str(v))
     write_cases(r, [c for c in wcases if c != "w-events"])
     engine_cases(r, ecases)
-    dual_cases(r, dcases)
     write_cases(r, [c for c in wcases if c == "w-events"])
+    dual_cases(r, dcases)                               # last: chip resets (the sim's eDP retrain after a warm reset fails, w-events reads the LED owner)
     say(f"{'PASS' if not r.fails else 'FAIL'}: {r.fails} failed check(s)")
     return 1 if r.fails else 0
 
