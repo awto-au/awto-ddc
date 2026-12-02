@@ -4,6 +4,7 @@
 usage: host_dpms.py on | off --guard-s S | status | guard TOKEN DEADLINE
 - wake_for(connector): before every dev.py unit job (dev._unit, #397): PowerSaveMode != 0 -> 0, wait for the connector's
   dpms On; skipped without a session bus / under AWTO_NO_HW and while a guarded off() test runs. Layout never touched.
+- awake(why): context for a run that shows a host frame (video-flash): screensaver shield off, idle inhibit held to the end.
 - off(guard_s): PowerSaveMode 3, then starts a detached guard process (own session: survives the test's death, SIGKILL,
   agent teardown) that sets PowerSaveMode 0 at the deadline unless on() ran first. on(): PowerSaveMode 0, guard cancelled.
 - A test that hangs or dies leaves the displays off for at most guard_s, never until Dan reboots (2026-11-12 12:03).
@@ -18,6 +19,7 @@ import re
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from _log import log_line as _log_line
@@ -139,6 +141,48 @@ def idle_s() -> float | None:
 
 class UserPresent(RuntimeError):
     pass
+
+
+_SS = ["--dest", "org.gnome.ScreenSaver", "--object-path", "/org/gnome/ScreenSaver"]
+INHIBIT_IDLE = "idle"                          # gnome-session-inhibit --inhibit idle = org.gnome.SessionManager.Inhibit flag 8
+
+
+def _gdbus(args: list[str]) -> subprocess.CompletedProcess | None:
+    try:
+        return subprocess.run(["gdbus", "call", "--session", *args], capture_output=True, text=True, timeout=GDBUS_S, check=False)
+    except subprocess.TimeoutExpired:
+        log(f"gdbus {' '.join(args[-1:])}: timed out after {GDBUS_S} s")
+        return None
+
+
+@contextmanager
+def awake(why: str):
+    """Dan 2026-12-02 (#397 'tool keeps screen awake'): a host frame must be visible for the whole run. Screensaver shield up ->
+    SetActive false; idle inhibit (flag 8) held by a gnome-session-inhibit child until exit, errors included. No gsettings."""
+    proc = None
+    if session_bus():
+        r = _gdbus([*_SS, "--method", "org.gnome.ScreenSaver.GetActive"])
+        if r is not None and r.returncode == 0 and "true" in r.stdout:
+            w = _gdbus([*_SS, "--method", "org.gnome.ScreenSaver.SetActive", "false"])
+            g = _gdbus([*_SS, "--method", "org.gnome.ScreenSaver.GetActive"])
+            log(f"{why}: screensaver was active: SetActive false rc {w.returncode if w else 'timeout'}, now active "
+                f"{'yes' if g is not None and 'true' in g.stdout else 'no'}")
+        try:
+            proc = subprocess.Popen(["gnome-session-inhibit", "--inhibit", INHIBIT_IDLE, "--inhibit-only", "--app-id", "awto-ddc",
+                                     "--reason", why], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            log(f"{why}: idle inhibit held (gnome-session-inhibit pid {proc.pid})")
+        except OSError as e:
+            log(f"{why}: idle inhibit not taken ({e!r}); the run goes on")
+    try:
+        yield
+    finally:
+        if proc is not None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=GDBUS_S)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            log(f"{why}: idle inhibit released (pid {proc.pid}, rc {proc.returncode})")
 
 
 def off(guard_s: float) -> bool:

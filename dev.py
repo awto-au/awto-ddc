@@ -1784,9 +1784,15 @@ def cmd_video_flash(extra: list[str]) -> int:
         return _py("video_flash_check.py", *extra)
     if extra[:1] in (["write"], ["isp-read"], ["image"]):
         _py("host_dpms.py", "on")                 # #397: a blanked host shows no frame (and NVIDIA may drop the link)
-    b = _live_bus(u)
     if extra[:1] == ["isp-read"]:
-        return _py("video_flash_check.py", "--unit", n, "--bus", b, *extra)
+        return _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), *extra)
+    import host_dpms
+    with host_dpms.awake(f"video-flash {extra[0] if extra else ''} unit {n}"):   # #397: screensaver off, idle inhibit for the run
+        return _video_flash_run(n, u, extra, isp_verify)
+
+
+def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int:
+    b = _live_bus(u)
     if extra[:1] == ["write"]:
         fwmap = str(_fwmap(u, _opt(extra, "--map")))
         sec = _opt(extra, "--sector")
