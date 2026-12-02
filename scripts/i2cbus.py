@@ -221,6 +221,53 @@ def adapter_name(bus: int) -> str:
         return ""
 
 
+# Nominal time of one I2C message per adapter family, pause not included (values + sources: docs/monitor-gui.md "Job limits").
+# Unknown adapter: the slowest known (NVIDIA), so a limit is never short on a new bus.
+NOMINAL_MSG_S = {"nvidia": 0.025, "i915": 0.0005}
+
+
+def adapter_family(name: str) -> str:
+    """'nvidia' | 'i915' (gmbus DDC or DP AUX) | 'unknown', from an adapter name"""
+    if name.startswith(NVIDIA_ADAPTER_PREFIX):
+        return "nvidia"
+    if name.startswith(("i915 gmbus", "AUX ")):
+        return "i915"
+    return "unknown"
+
+
+def msg_cost_s(bus: int | str) -> float:
+    """Host time of one I2C message on `bus` (number, or an adapter name): nominal message time + the pause after it (#406)"""
+    name = bus if isinstance(bus, str) else adapter_name(bus)
+    return NOMINAL_MSG_S.get(adapter_family(name), NOMINAL_MSG_S["nvidia"]) + yield_seconds(name)
+
+
+def connector_adapter(conn: str, drm: Path = Path("/sys/class/drm")) -> str:
+    """Adapter name a DRM connector's I2C runs on, from sysfs only (no bus traffic): its ddc link, else by the card's driver
+    (NVIDIA has no link; i915 DP without a link is AUX). '' = not known."""
+    if not conn:
+        return ""
+    link =(drm / conn / "ddc").resolve()
+    if link.name.startswith("i2c-"):
+        return adapter_name(int(link.name.split("-")[1]))
+    drv = (drm / conn.split("-", 1)[0] / "device" / "driver").resolve().name
+    if drv == "nvidia":
+        return NVIDIA_ADAPTER_PREFIX
+    if drv == "i915":
+        return "AUX " + conn if "-DP-" in conn else "i915 gmbus"
+    return ""
+
+
+def poll_limit_s(window_s: float, poll_msgs: int, bus: int | str) -> float:
+    """limit of a firmware window watched by polls: the window (already x1.25) + one poll's messages, so a poll still starts
+    after the window ends (an NVIDIA poll of 8 messages is ~0.36 s, longer than most windows, #404)"""
+    return window_s + poll_msgs * msg_cost_s(bus)
+
+
+def unit_msg_cost_s(u: dict) -> float:
+    """msg_cost_s of a devices.json unit before its bus is known (job limits are set before the job finds the bus)"""
+    return msg_cost_s(connector_adapter(str(u.get("_conn") or u.get("connector") or "")))
+
+
 BUS_KINDS = ("ddc", "dp-aux")
 
 

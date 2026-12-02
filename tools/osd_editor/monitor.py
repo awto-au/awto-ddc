@@ -30,11 +30,9 @@ from live_writer import LiveWriter  # noqa: E402
 
 PYTHON = "python3"
 LOG = ROOT / "tmp" / "logs" / "osd_editor.log"
-# Per-call limits = 3x the slowest unit-3 call measured 2026-11-18 (docs/osd-editor-spec.md section 7).
-# Expiry: TERM (dev.py's finally switches the debug link off), kill after TERM_GRACE_S, log line + banner.
-# synclog is sized per request instead (gui_client.synclog_limit: entries x DDR rate x 1.25, awto-ddc#358); "note" keeps the old 4 s.
-LIMIT_S = {"list": 20, "one": 4, "health": 13, "note": 4, "host_time": 5, "kvm": 10, "ddc": 5, "ddcmany": 10, "i2c": 5}
-REFRESH_S = 15                                           # live refresh and status probe pace: one "list" takes ~6.4 s
+# Job limits: gui_client.job_limit from the job's command and the unit's bus (messages x msg cost x 1.25, #404 / #406).
+# Expiry: TERM of the job's process group (dev.py's finally switches the debug link off), KILL after TERM_GRACE_S, log line + banner.
+REFRESH_S = 15                                           # live refresh and status probe pace: one "list" takes ~6.4 s on Intel
 STALE_S = 60                                             # a unit view older than this is re-read when selected (Dan 2026-11-20)
 NO_ANSWER_RE = re.compile(r"no bus with (?:that )?EDID serial|DDC communication failed|no monitors detected")
 TREE = f"{ROOT} @{gui_client.git_head(ROOT)}"              # the tree this app runs: in every job log line (awto-ddc#358)
@@ -1215,7 +1213,8 @@ class MonitorPage(QWidget):
     def run(self, label: str, argv: list, done, limit: str | float = "one", unit: str | None = None, probe: bool = False, after=None,
             limit_why: str = "", stall_s: float | None = None):
         """queue a job on the unit's worker; returns the job id, or None when refused (reason in self.refused).
-        limit: a LIMIT_S key or seconds (limit_why = its arithmetic, logged). after(rc, out, secs) runs on the UI thread."""
+        limit: seconds (limit_why = its arithmetic, logged), or a job-kind name = sized from argv and the unit's bus
+        (gui_client.job_limit). after(rc, out, secs) runs on the UI thread."""
         n = unit or self.cur
         st = self.states[n]
         self.refused = ""
@@ -1226,7 +1225,10 @@ class MonitorPage(QWidget):
         if self.refused:
             self.say(f"unit {n} {label}: refused, {self.refused}")
             return None
-        lim = LIMIT_S[limit] if isinstance(limit, str) else float(limit)
+        if isinstance(limit, str):
+            lim, limit_why = gui_client.job_limit(gui_client.job_cmd(argv), *self.bus_cost(n))
+        else:
+            lim = float(limit)
         jid = self.queues.submit(n, argv, lim, stall_s)
         self.jobs[jid] = (label, done, n, lim, probe, after)
         if not probe:
@@ -1262,6 +1264,11 @@ class MonitorPage(QWidget):
         self.live_writer.begin(n, "brightness", sr.base)
         self.live_writer.change(n, "brightness", v, sr.base)
         self.live_writer.release(n, "brightness", v)
+
+    def bus_cost(self, n: str) -> tuple[float, int]:
+        """(message cost s, display buses) of unit n's bus, from sysfs (gui_client.unit_bus): the job limits scale with it"""
+        st = self.states.get(n)
+        return gui_client.unit_bus(st.info if st is not None and st.info else n)
 
     def live_call(self, label: str, fn, after, unit: str | None = None):
         """run fn() -> (rc, out) in-process on the unit's worker thread (persistent DDC/CI fd); after(rc, out, secs) on the UI thread.
@@ -1644,9 +1651,10 @@ class MonitorPage(QWidget):
         return self.synclog_job("sync log", args, None if as_json else self._synced, unit=unit, after=after)
 
     def synclog_job(self, label: str, args: list[str], done, unit: str | None = None, after=None):
-        """a dev.py synclog job with its limit sized from the request (gui_client.synclog_limit)"""
-        lim, why = gui_client.synclog_limit(args)
-        stall = gui_client.synclog_stall_s(args)
+        """a dev.py synclog job with its limit sized from the request and the unit's bus (gui_client.synclog_limit)"""
+        cost, nb = self.bus_cost(unit or self.cur)
+        lim, why = gui_client.synclog_limit(args, cost, nb)
+        stall = gui_client.synclog_stall_s(args, cost)
         if stall:
             why += f"; stall guard {stall} s"
         return self.run(label, self.dev("synclog", *args, unit=unit), done, lim, unit=unit, after=after, limit_why=why, stall_s=stall)

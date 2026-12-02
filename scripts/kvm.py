@@ -36,10 +36,18 @@ NAMES = {0x0F: "D1 DP", 0x11: "D2 HDMI1", 0x12: "D3 HDMI2"}
 CYCLE = [0x0F, 0x11, 0x12]
 REPLY_WAIT_S = 0.040        # MCCS/DDC-CI: host waits >= 40 ms between a request and its reply read
 READ_TRIES = 3              # null message (6E 80 BE) = firmware not ready (main loop blocked by an OSD draw): re-read
-# raw: write ~1 ms + up to 3 x (40 ms wait + 11-byte read ~1 ms) = ~130 ms worst for a get; x1.25 -> per-unit limit below
-RAW_LIMIT_S = 0.17
 # ddcutil: setvcp 0.1-0.2 s, worst 1.37 s (getvcp after a power change, docs/ddc-control.md 2026-11-04); x1.25
 DDCUTIL_LIMIT_S = 1.7
+LOOKUP_S = 2.0              # worker start (forkserver) + bus scan on Intel (~0.67 s, _cache_target): the old fixed allowance
+
+
+def worker_limit_s(us: list[dict], ops: int, use_ddcutil: bool) -> float:
+    """per-unit worker limit: bus lookup (cache check EDID + ACK, else a scan of every display bus) + `ops` VCP ops, each a raw
+    write + up to READ_TRIES x (reply wait + read), or one ddcutil call. x1.25 on the bus's message cost (#404). Expiry: FAIL logged."""
+    cost = max((i2cbus.unit_msg_cost_s(u) for u in us), default=i2cbus.msg_cost_s(""))
+    scan = LOOKUP_S + 1.25 * (3 + 2 * len(i2cbus.list_buses(display_only=True)) + 1) * cost
+    op = DDCUTIL_LIMIT_S if use_ddcutil else 1.25 * (READ_TRIES * REPLY_WAIT_S + (1 + READ_TRIES) * cost)
+    return scan + ops * op
 
 
 def log(line: str) -> None:
@@ -214,7 +222,7 @@ def main() -> int:
     else:
         value = None if a.target == "here" else PORTS[a.target]
     jobs = [(n, all_u[n], value, a.ddcutil, a.verify) for n in sel]
-    limit = (DDCUTIL_LIMIT_S if a.ddcutil else RAW_LIMIT_S) * (1 + a.verify + (value is None)) + 2.0     # + bus scan (EDID reads)
+    limit = worker_limit_s([all_u[n] for n in sel], 1 + a.verify + (value is None), a.ddcutil)
     rc = 0
     with ProcessPoolExecutor(max_workers=len(jobs)) as ex:
         futs = [ex.submit(switch_one, j) for j in jobs]
@@ -222,7 +230,7 @@ def main() -> int:
             try:
                 n, bus, v, ms, bus_ms, err, got = f.result(timeout=limit)
             except (TimeoutError, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:      # TimeoutError: a hung bus; the pool shuts down with the others' results kept
-                log(f"FAIL worker: {e!r} (limit {limit:.2f} s)")
+                log(f"FAIL worker: {e!r} (limit {limit:.2f} s, {time.monotonic() - t0:.2f} s elapsed)")
                 rc = 1
                 continue
             s = all_u[n]["serial"]

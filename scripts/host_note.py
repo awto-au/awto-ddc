@@ -36,6 +36,7 @@ TC_CONSOLE = 0x20                # debug pop-up = the diagnostic console (testcm
 MARK = ">"                       # last char of a truncated note
 NOTE_WAIT_S = 0.32               # main pass that takes the cmd: worst 255 ms (docs/monitoring.md) x 1.25; expiry = "not logged"
 NOTE_POLL_S = 0.02               # counter re-read period (an I2C read of 2 bytes takes a few ms)
+NOTE_POLL_MSGS = 7               # one counter poll: stage hi + 2 x (lo + index + read)
 
 
 def say(s: str) -> None:
@@ -87,14 +88,19 @@ def note_io(io, map_path: Path, text: str, open_console: bool = False, serial: s
     for off, v in slot_bytes(seq, body, d):
         _wr(io, slot + off, v)
     _wr(io, cmd, TC_HOST_NOTE)
+    lim = NOTE_WAIT_S
+    if hasattr(getattr(io, "bus", None), "bus"):                 # rtd_i2c_bridge.Real: + one counter poll on this bus (#404)
+        import i2cbus
+        lim = i2cbus.poll_limit_s(NOTE_WAIT_S, NOTE_POLL_MSGS, io.bus.bus)
     t0 = time.monotonic()
     while True:
         r = X.read_bytes(io, cnt, 2)
         if r is not None and int.from_bytes(bytes(r), "big") == seq:
             break
-        if time.monotonic() - t0 > NOTE_WAIT_S:
-            raise OSError(f"note: counter stayed {None if r is None else int.from_bytes(bytes(r), 'big')} for {NOTE_WAIT_S} s "
-                          f"(limit = worst main pass 255 ms x 1.25): firmware without test cmd 0x{TC_HOST_NOTE:02X}? not logged")
+        if time.monotonic() - t0 > lim:
+            raise OSError(f"note: counter stayed {None if r is None else int.from_bytes(bytes(r), 'big')} for "
+                          f"{time.monotonic() - t0:.2f} s (limit {lim:.2f} s = worst main pass 255 ms x 1.25 + one poll): "
+                          f"firmware without test cmd 0x{TC_HOST_NOTE:02X}? not logged")
         time.sleep(NOTE_POLL_S)
     say(f"note {seq}: {body.decode()!r}{' (truncated)' if cut else ''}")
     if serial:

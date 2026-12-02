@@ -193,25 +193,26 @@ def quick_test(app, pg, fb):
     pg.get_all()
     settle(app, pg)
     assert sr.w.value() == 51
-    # timer tick refreshes only when idle; limits come from LIMIT_S
+    # timer tick refreshes only when idle; limits come from the job and the unit's bus (gui_client.job_limit)
     n = len(fb.calls)
     pg.refresh_tick()
     settle(app, pg)
-    assert len(fb.calls) == n + 1 and fb.limits[-1] == MON.LIMIT_S["list"]
+    assert len(fb.calls) == n + 1 and fb.limits[-1] == MON.gui_client.job_limit(["settings", "list"], *pg.bus_cost(pg.cur))[0]
     # unit does not answer / call timed out: banner, never a hang, one log line each
     fb.fail = (1, "AWT26110003: no bus with that EDID serial (unit off, wedged, or cabled elsewhere)\n")
     pg.health()
     settle(app, pg)
     assert not pg.banner.isHidden() and "does not answer" in pg.banner.text(), pg.banner.text()
-    fb.fail = (124, "limit 13 s expired, process stopped\n")
+    hl = MON.gui_client.job_limit(["health"], *pg.bus_cost(pg.cur))[0]
+    fb.fail = (124, f"limit {hl} s expired, process stopped\n")
     pg.health()
     settle(app, pg)
-    assert "did not finish in 13 s" in pg.banner.text(), pg.banner.text()
+    assert f"did not finish in {hl} s" in pg.banner.text(), pg.banner.text()
     pg.health()
     settle(app, pg)
     assert pg.banner.isHidden()
     log = pg.log_path.read_text()
-    assert "NO ANSWER rc 1" in log and "TIMEOUT limit 13 s" in log
+    assert "NO ANSWER rc 1" in log and f"TIMEOUT limit {hl} s" in log
     print("ok quick controls, read-only rows, enum labels, refresh vs drag, limits, error banner")
 
 

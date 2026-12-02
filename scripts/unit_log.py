@@ -40,7 +40,7 @@ def _shared_root() -> Path:
 LOGDIR = _shared_root() / "tmp/logs/units"
 LOG = ROOT / "tmp/logs/unit_log.log"
 INTERVAL_S = 30
-READ_LIMIT_S = 60                          # dev.py synclog through the port: server limit 45 s + 15 s
+CLIENT_START_S = 2.2                       # the dev.py thin client's own start (gui_client.HOST_S); + its port wait = read_limit_s
 NOTE_EV = 0xEE
 DRAM_FIRST = 64                            # first poll of a unit with the DRAM log: the newest entries (the history is read on demand: dev.py synclog --dram --all)
 
@@ -187,11 +187,42 @@ def flash_running(unit: str) -> bool:
 DIRECT = False                              # --direct: dev.py talks to the bus itself (no GUI app running / an app from another tree)
 
 
+def read_limit_s(unit: str, args: list[str]) -> float:
+    """dev.py synclog run: the client's start + the port request limit (job limit from the unit's bus + queueing, #404) + the
+    client's reply margin. Expiry: subprocess TimeoutExpired, logged by the follow loop."""
+    import gui_client as G
+    return CLIENT_START_S + G.request_limit_s("passthrough", {"unit": unit, "name": "synclog", "args": args}) + G.CLIENT_LIMIT_S - G.SERVER_LIMIT_S
+
+
+def _run_stoppable(cmd: list[str], limit_s: float, unit: str) -> subprocess.CompletedProcess:
+    """subprocess.run with a TERM first: on expiry the group gets SIGTERM (a --direct dev.py turns the debug link off), SIGKILL
+    after gui_client.term_grace_s; then TimeoutExpired as subprocess.run"""
+    import contextlib
+    import os
+    import signal
+
+    import gui_client as G
+    p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=limit_s)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(p.pid, signal.SIGTERM)
+        try:
+            p.communicate(timeout=G.term_grace_s(G.unit_bus(unit)[0]))
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(p.pid, signal.SIGKILL)
+            p.communicate()
+        raise
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def read_snapshot(unit: str) -> dict:
     """a DRAM log image answers `--dram` (only the entries after the saved index); any other image: the ring"""
     for args in (["--dram", "--json", *_dram_range(unit)], ["--whole", "--json"]):
-        r = subprocess.run([sys.executable, str(ROOT / "dev.py"), "synclog", "--unit", unit, *args, *(["--direct"] if DIRECT else [])], cwd=ROOT, capture_output=True,
-                           text=True, check=False, timeout=READ_LIMIT_S)
+        r = _run_stoppable([sys.executable, str(ROOT / "dev.py"), "synclog", "--unit", unit, *args, *(["--direct"] if DIRECT else [])],
+                           read_limit_s(unit, args), unit)
         snap = parse_output(r.stdout + r.stderr)
         if snap is not None:
             break

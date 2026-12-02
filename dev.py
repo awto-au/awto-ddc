@@ -750,6 +750,31 @@ def _tail_until_exit(p, spool: Path):
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")      # class colours of the sync log: never into a log file
 
 
+# Child stop after dev.py is told to stop: the default SIGTERM action ends it after its current ioctl (one NVIDIA message 25 ms + the
+# #406 pause 20 ms) and the exit, x1.25 ~ 0.1 s. Expiry: KILL, logged.
+CHILD_STOP_S = 0.1
+
+
+def _stop_child(p, script: str) -> None:
+    t0 = time.monotonic()
+    p.terminate()
+    try:
+        p.wait(CHILD_STOP_S)
+        log(f"{script}: stopped (SIGTERM) after {time.monotonic() - t0:.2f} s; dev.py's cleanup (debug link off) runs next", "WARN")
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+        log(f"{script}: no exit {CHILD_STOP_S} s after SIGTERM (limit), {time.monotonic() - t0:.2f} s elapsed: killed", "WARN")
+
+
+def _on_sigterm(signum, _frame):
+    """SIGTERM (a job limit in the GUI worker, #404) -> SystemExit: every finally runs (dbg_link.linked turns the link off).
+    One time only: a second TERM during the cleanup is ignored; the worker's KILL after its grace is the backstop."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    log("SIGTERM: stopping; cleanup (child, debug link off) runs now", "WARN")
+    raise SystemExit(128 + signum)
+
+
 def _py(script: str, *args, env: dict | None = None, shield: bool = False) -> int:
     """shield: SIGINT/SIGTERM/SIGHUP are forwarded to the child once (it stops at a safe point) and dev.py keeps draining
     its output; otherwise dev.py would die first and its finally (fast_bus unload) would reload the bus mid-flash."""
@@ -805,6 +830,10 @@ def _py(script: str, *args, env: dict | None = None, shield: bool = False) -> in
                         fh = None
                         tee_fail(e)
         rc = p.wait()
+    except BaseException:                   # SIGTERM (SystemExit) / Ctrl-C mid-run: the script stops before the caller's finally (link off) runs
+        if p is not None and not shield and p.poll() is None:
+            _stop_child(p, script)
+        raise
     finally:
         for s, h in old.items():
             signal.signal(s, h)
@@ -2148,4 +2177,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _on_sigterm)
     sys.exit(main())

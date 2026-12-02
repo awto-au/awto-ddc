@@ -38,13 +38,20 @@ Launch: `python3 tools/osd_editor/run.py --monitor` (opens on the monitor tab) o
 - Backend stays `dev.py` / `scripts/` subprocesses with per-call limits (`LIMIT_S`); debug link on/off and EDID guard are inside dev.py. No I2C in the GUI.
 - A failed or timed-out call sets a per-unit red banner and the unit's dot red.
 
-## Job limits (awto-ddc#358)
-- `synclog` jobs: limit sized per request, `gui_client.synclog_limit`: 1.25 x (`SYNC_BASE_S` 2.2 s + entries / `DRAM_RATE` 77 per s). Logged in the job's started line with the arithmetic. The port request and client waits are that limit + `SERVER_LIMIT_S` (queueing, as any request).
-  - entries: `--dram --last K` = K (default 64); `--all` / `--boot` / `--since` = `AWTO_DLOG_SLOTS` (32768: 535 s); `--whole` = `AWTO_SYNC_N` (88); one episode = `AWTO_SYNC_WRAP` - 1 (175, read from the DDR).
-  - Measured 2026-11-27, unit 3, image `55cbc742`, through the app: `--dram --last 200` 202 bursts in 2.6 s, job 3.9 s; `--last 1000` (968 entries) 1002 bursts in 12.9 s, job 15.1 s: 77.7 entries/s, fixed part 1.3-2.2 s. One-episode ring read 1.8 s.
-  - Limits then: `--last 64` 3.8 s, `--last 200` 6.0 s, `--last 1000` 19.0 s, one episode 5.6 s. The old fixed 4 s killed `--last 200` (rc 124).
-  - `--dram` reads also get a stall guard (`gui_client.synclog_stall_s`): `dram log: K of N entries read` every `PROGRESS_N` 100 entries (`dram_log.py`); no output line for 1.25 x (2.2 s + 100 / 77 s) = 4.4 s = TERM, rc 124, the last line named. The overall limit stays as the backstop (`--all` 535 s).
-- `note` keeps the old 4 s.
+## Job limits (awto-ddc#358, #404, #406)
+- Every unit job: `gui_client.job_limit` = 1.25 x (`HOST_S` 2.2 s + fixed waits + messages x `i2cbus.msg_cost_s`). Logged in the job's started line with the arithmetic. The port request and client waits are the sum of the request's job limits + `SERVER_LIMIT_S` (queueing).
+- Message cost = nominal message time of the adapter + the #406 pause (`NVIDIA_YIELD_MS` 20 ms on NVIDIA, 0 elsewhere). The GUI reads the adapter from sysfs before the job runs (`i2cbus.unit_msg_cost_s`: the connector's ddc link, else the card's driver).
+  - NVIDIA 25 ms: 40.2 messages/s back to back, EDID idx128 reads, unit 3 bus 11, #406 sweep 2026-12-02; 1 B writes 21.1 ms (#406 proof run). With the pause: ~45 ms per message.
+  - Intel (gmbus DDC, DP AUX) 0.5 ms: 77.7 DDR bursts/s x 26 messages (Intel DP-1 AUX, 2026-11-27, below); `settings list` ~6.4 s for 12428 messages (gmbus, 2026-11-18).
+  - Unknown adapter: the NVIDIA value.
+- Message counts per step (one count = one I2C message; on NVIDIA every message is its own ioctl + pause): bus scan 2 per display bus (NVIDIA has no connector link) + ACK + `require_unit` EDID 2; debug link on/off 25 (`dbg_link.linked`); settings mailbox call 52 (`Box.call`, one poll), a row read = 2 calls; DDR burst 26; health 148 (66 transfers traced 2026-12-02 12:20 + fw_probe).
+- Seen 2026-12-02 12:16 on unit 3 (NVIDIA, f7fd31e0) with the old fixed limits: `settings get` of 4 rows killed at 20 s (~4.4 s per row = 104 messages x ~42 ms); `synclog` killed at 5.6 s, the ring read run directly took ~80 s (~67 DDR entries x 26 + ~60 XDATA messages). Limits now on unit 3 (5 display buses, 45 ms per message): `settings get` 4 rows 31.3 s, one-episode synclog 217.5 s, `--dram --last 64` 102 s, health 20.9 s, `settings list` (119 rows) 704 s (10.7 s on Intel).
+- `synclog` entries: `--dram --last K` = K (default 64); `--all` / `--boot` / `--since` = `AWTO_DLOG_SLOTS` (32768); `--whole` = `AWTO_SYNC_N` (88) - 32 tail lines from XDATA; one episode = `AWTO_SYNC_WRAP` - 1 (175) - 32.
+  - Measured 2026-11-27, unit 3 on Intel DP-1 AUX, image `55cbc742`, through the app: `--dram --last 200` 202 bursts in 2.6 s, job 3.9 s; `--last 1000` (968 entries) 1002 bursts in 12.9 s, job 15.1 s: 77.7 entries/s, fixed part 1.3-2.2 s.
+  - `--dram` reads also get a stall guard (`gui_client.synclog_stall_s`): `dram log: K of N entries read` every `PROGRESS_N` 100 entries (`dram_log.py`); no output line for 1.25 x (2.2 s + 100 bursts) = TERM, rc 124, the last line named. The overall limit stays as the backstop.
+- Expiry: the worker sends SIGTERM to the job's process group (`unit_jobs._signal_group`). dev.py turns SIGTERM into SystemExit, stops its script, and `dbg_link.linked`'s finally turns the debug link off. KILL after `TERM_GRACE_S` = `gui_client.term_grace_s` on the NVIDIA cost (ucHold read, console close, `dbg_link.off` worst case).
+  - Before (#404): TERM reached dev.py only; it died without its finally (link left on for `DEFAULT_MIN` 10 min) and the script went on reading the bus unsupervised next to the following jobs.
+- Script-side poll windows (`settings_cli` mailbox, `host_note` counter) add one poll's messages to the firmware window (`i2cbus.poll_limit_s`): an NVIDIA poll (~0.36 s) is longer than the 0.32-0.47 s windows.
 
 ## Log view (awto-ddc#358, Dan 2026-11-27)
 - Window page "log" (toolbar, or `run.py --log`): one unit's whole DRAM log (up to `AWTO_DLOG_SLOTS` 32768 lines), not the 88-line ring view. Code `tools/osd_editor/log_view.py`.

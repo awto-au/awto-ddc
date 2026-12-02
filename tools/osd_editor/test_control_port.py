@@ -840,12 +840,13 @@ def second_app_exits():
 
 
 def synclog_limits_sized():
-    lim64, why = GC.synclog_limit(["--dram", "--last", "64"])
-    lim200, _ = GC.synclog_limit(["--dram", "--last", "200"])
-    assert lim200 > 200 / GC.DRAM_RATE and lim200 == round(GC.LIMIT_MULT * (GC.SYNC_BASE_S + 200 / GC.DRAM_RATE), 1) and "200 entries" in GC.synclog_limit(["--dram", "--last", "200"])[1]
-    assert lim64 < lim200 and GC.synclog_limit(["--dram"])[0] == lim64
-    assert GC.synclog_limit(["--dram", "--all"])[0] > 32768 / GC.DRAM_RATE
-    assert GC.request_limit_s("passthrough", {"name": "synclog", "args": ["--dram", "--last", "200"]}) == lim200 + GC.SERVER_LIMIT_S
+    bus = GC.unit_bus("3")
+    lim64, why = GC.synclog_limit(["--dram", "--last", "64"], *bus)
+    lim200, _ = GC.synclog_limit(["--dram", "--last", "200"], *bus)
+    assert lim200 > 200 * GC.DDR_BURST_MSGS * bus[0] and "200 DDR entries" in GC.synclog_limit(["--dram", "--last", "200"], *bus)[1]
+    assert lim64 < lim200 and GC.synclog_limit(["--dram"], *bus)[0] == lim64
+    assert GC.synclog_limit(["--dram", "--all"], *bus)[0] > 32768 * GC.DDR_BURST_MSGS * bus[0]
+    assert GC.request_limit_s("passthrough", {"unit": "3", "name": "synclog", "args": ["--dram", "--last", "200"]}) == round(lim200 + GC.SERVER_LIMIT_S, 1)
     r = Rig("lim")
     seen, run0 = [], r.fb.run
     r.fb.run = lambda argv, limit_s, **kw: (seen.append(limit_s), run0(argv, limit_s))[1]
@@ -855,8 +856,8 @@ def synclog_limits_sized():
     log = (WORK / "lim" / "gui.log").read_text()
     assert f"limit {lim200:g} s: 1.25 x" in log and "tree " in log, log[-600:]
     r.close()
-    assert GC.synclog_stall_s(["--dram", "--last", "200"]) == round(1.25 * (GC.SYNC_BASE_S + GC.PROGRESS_N / GC.DRAM_RATE), 1)
-    assert GC.synclog_stall_s(["--whole"]) is None
+    assert GC.synclog_stall_s(["--dram", "--last", "200"], bus[0]) == round(1.25 * (GC.HOST_S + GC.PROGRESS_N * GC.DDR_BURST_MSGS * bus[0]), 1)
+    assert GC.synclog_stall_s(["--whole"], bus[0]) is None
     import dram_log
     assert GC.PROGRESS_N == dram_log.PROGRESS_N
     import unit_jobs                                                              # the real backend: a silent child is stopped by the stall guard
@@ -866,7 +867,7 @@ def synclog_limits_sized():
     rc, out = unit_jobs.SubprocessBackend().run([PY, "-c", "import time\nfor i in range(4): print(i, flush=True); time.sleep(0.3)"], 20, stall_s=0.6)
     assert rc == 0 and out.split() == ["0", "1", "2", "3"], (rc, out)        # output every 0.3 s keeps a 0.6 s guard quiet
     print(f"ok synclog limit from the request: --last 64 {lim64} s, --last 200 {lim200} s ({why}); --dram stall guard "
-          f"{GC.synclog_stall_s(['--dram'])} s stops a silent read, progress keeps it going")
+          f"{GC.synclog_stall_s(['--dram'], bus[0])} s stops a silent read, progress keeps it going")
 
 
 

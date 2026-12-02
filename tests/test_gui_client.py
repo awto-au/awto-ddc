@@ -143,14 +143,14 @@ def test_stale_app_reasons(tmp_path):
 
 
 def test_synclog_limit_is_sized_from_the_request():
-    base = GC.LIMIT_MULT * GC.SYNC_BASE_S
-    lim, why = GC.synclog_limit(["--dram", "--last", "200"])
-    assert lim == round(base + GC.LIMIT_MULT * 200 / GC.DRAM_RATE, 1) and "200 entries" in why and "1.25 x" in why
-    assert GC.synclog_limit(["--dram"])[0] == GC.synclog_limit(["--dram", "--last", "64"])[0]
-    assert GC.synclog_limit(["--dram", "--all"])[0] == round(base + GC.LIMIT_MULT * GC.hdr_int("AWTO_DLOG_SLOTS", 0) / GC.DRAM_RATE, 1)
-    assert GC.synclog_limit(["--whole"])[0] < GC.synclog_limit([])[0]           # ring view 88 < one episode up to 175 from the DDR
+    cost, nb = 0.0005, 2
+    lim, why = GC.synclog_limit(["--dram", "--last", "200"], cost, nb)
+    msgs = nb * GC.EDID_MSGS + 1 + GC.EDID_MSGS + GC.LINK_MSGS + GC.SYNC_XDATA_MSGS + 200 * GC.DDR_BURST_MSGS
+    assert lim == round(GC.LIMIT_MULT * (GC.HOST_S + GC.LINK_WAIT_S + msgs * cost), 1) and "200 DDR entries" in why and "1.25 x" in why
+    assert GC.synclog_limit(["--dram"], cost, nb)[0] == GC.synclog_limit(["--dram", "--last", "64"], cost, nb)[0]
+    assert GC.synclog_limit(["--whole"], cost, nb)[0] < GC.synclog_limit([], cost, nb)[0]   # ring view 88 < one episode up to 175 from the DDR
     assert GC.request_limit_s("ping", {}) == GC.SERVER_LIMIT_S
-    assert GC.request_limit_s("synclog", {"whole": False}) == GC.synclog_limit([])[0] + GC.SERVER_LIMIT_S
+    assert GC.request_limit_s("synclog", {"unit": "3", "whole": False}) == round(GC.synclog_limit([], *GC.unit_bus("3"))[0] + GC.SERVER_LIMIT_S, 1)
 
 
 def test_stale_job_record_is_closed_not_crashing(tmp_path, monkeypatch):

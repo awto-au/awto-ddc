@@ -109,7 +109,7 @@ def history_chunks_dedupe_and_follow():
     assert rows[1]["real"].startswith("u00:00:00.005") and rows[-1]["real"].endswith("~"), (rows[1], rows[-1])
     big = [r for r in rows if r["delta"].endswith(" s") and r["delta"].startswith("+") and "300" in r["delta"]]
     assert big, "a 300 s gap shows as +300 s (32-bit ms, no 16-bit wrap)"
-    assert all(fb.limits[i] <= MON.gui_client.synclog_limit(["--dram", "--last", str(LV.CHUNK)])[0] for i in range(len(fb.limits)))
+    assert all(fb.limits[i] <= MON.gui_client.synclog_limit(["--dram", "--last", str(LV.CHUNK)], *pg.bus_cost(pg.cur))[0] for i in range(len(fb.limits)))
     # follow: new lines appended, already-seen indexes not duplicated
     lv.show()
     QApplication.processEvents()

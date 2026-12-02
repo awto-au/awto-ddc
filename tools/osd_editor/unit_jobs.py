@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -13,26 +14,41 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 ROOT = Path(__file__).resolve().parents[2]
-TERM_GRACE_S = 2                                         # debug-link swap is 0.5 s
+sys.path.insert(0, str(ROOT / "scripts"))
+import gui_client  # noqa: E402
+import i2cbus  # noqa: E402
+
+# TERM -> KILL wait: dev.py's link off on the slowest bus (NVIDIA + #406 pause; gui_client.term_grace_s). Expiry: KILL of the group.
+TERM_GRACE_S = gui_client.term_grace_s(i2cbus.NOMINAL_MSG_S["nvidia"] + i2cbus.NVIDIA_YIELD_MS / 1000)
 STALL_POLL_S = 0.1                                       # stall / limit check pace of a guarded job (a stall limit is seconds)
 
 
+def _signal_group(p, sig) -> None:
+    """the job's whole process group: dev.py and the script it runs (a TERM to dev.py alone left the script on the bus, #404)"""
+    try:
+        os.killpg(p.pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 class SubprocessBackend:
-    """run(argv, limit_s) -> (rc, output); rc 124 = limit expired, process stopped.
+    """run(argv, limit_s) -> (rc, output); rc 124 = limit expired, process group TERMed (dev.py's finally turns the debug link
+    off), KILLed after TERM_GRACE_S.
     live_set / live_get = DDC/CI frames straight on the unit's bus from the unit's worker thread (persistent fd, awto-ddc#277)."""
 
     def run(self, argv: list[str], limit_s: float, stall_s: float | None = None) -> tuple[int, str]:
-        p = subprocess.Popen(argv, cwd=ROOT, env={**os.environ, "AWTO_GUI_WORKER": "1"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p = subprocess.Popen(argv, cwd=ROOT, env={**os.environ, "AWTO_GUI_WORKER": "1"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             start_new_session=True)
         if stall_s:
             return self._run_stall(p, argv, limit_s, stall_s)
         try:
             out, _ = p.communicate(timeout=limit_s)
         except subprocess.TimeoutExpired:
-            p.terminate()
+            _signal_group(p, signal.SIGTERM)
             try:
                 out, _ = p.communicate(timeout=TERM_GRACE_S)
             except subprocess.TimeoutExpired:
-                p.kill()
+                _signal_group(p, signal.SIGKILL)
                 out, _ = p.communicate()
             return 124, f"limit {limit_s} s expired, process stopped: {' '.join(map(str, argv))}\n{out or ''}"
         return p.returncode, out or ""
@@ -55,11 +71,11 @@ class SubprocessBackend:
             elif now - last[0] > stall_s:
                 why = f"no output for {stall_s} s (stall guard; last line: {lines[-1].strip() if lines else 'none'})"
             if why:
-                p.terminate()
+                _signal_group(p, signal.SIGTERM)
                 try:
                     p.wait(TERM_GRACE_S)
                 except subprocess.TimeoutExpired:
-                    p.kill()
+                    _signal_group(p, signal.SIGKILL)
                     p.wait()
                 t.join(TERM_GRACE_S)
                 return 124, f"{why} after {now - t0:.1f} s, process stopped: {' '.join(map(str, argv))}\n{''.join(lines)}"

@@ -35,10 +35,25 @@ QUIT_WAIT_S = 3                          # a quitting app closes its socket with
 FLASH_STATUS_S = 5                       # flash client: cross-check the job state when no event arrived (events may be missed)
 
 
-# synclog job limit, sized from the request (awto-ddc#358): 1.25 x (SYNC_BASE_S + entries / DRAM_RATE). See synclog_limit.
-SYNC_BASE_S = 2.2                        # fixed cost of one synclog job: dev.py + map + link on/off + header + decode (docs/monitor-gui.md "Job limits")
-DRAM_RATE = 77.0                         # DDR log entries/s over the debug link (one 16 B burst each; measured: docs/monitor-gui.md "Job limits")
+# Unit job limits from the bus (awto-ddc#404, #406; docs/monitor-gui.md "Job limits"):
+# 1.25 x (HOST_S + fixed waits + messages x i2cbus.msg_cost_s). Message counts: one count = one I2C message, from the code path.
+# Expiry: the worker TERMs the job (dev.py turns the debug link off), logs label, limit and elapsed time.
 LIMIT_MULT = 1.25
+HOST_S = 2.2                             # non-bus part of one job: python starts, map, decode (synclog fixed part, Intel, docs "Job limits")
+EDID_MSGS = 2                            # i2cbus.edid_serial: index write + 128 B read
+DBG_RD_MSGS, DBG_WR_MSGS = 4, 3          # one XDATA byte over 0x35: stage hi + lo + (index + read) / stage hi + data + commit
+LINK_MSGS = 10 + 2 * DBG_RD_MSGS + 7     # dbg_link.linked: on (NAK probe, VCP E3, 8-message 'AD' probe), ucHold before / after, off (test byte + 2 checks)
+LINK_WAIT_S = 2 * 0.050                  # MCCS waits of on + off (dbg_link.MCCS_WAIT_S)
+BOX_CALL_MSGS = 2 * DBG_RD_MSGS + 4 * DBG_WR_MSGS + 2 * DBG_RD_MSGS + DBG_RD_MSGS + 5 * DBG_RD_MSGS   # settings_cli.Box.call, one poll
+DDR_BURST_MSGS = 4 + 5 * DBG_WR_MSGS + 4 + 3   # dram_log.ddr_reader: CMD idle, 5 port writes, READ_FLAG, one 16 B block (write + read)
+SYNC_XDATA_MSGS = 60                     # ring header + 32-line tail (344 B = 15 blocks x 3) + host time, boot base, episode start, note
+SYNC_TAIL = 32                           # sync_log.V4_TAIL: the newest lines come from XDATA, not the DDR
+HEALTH_MSGS = 148                        # fw_probe + unit_health: 66 transfers traced on unit 3, 2026-12-02 12:20 (<= 2 messages each) + fw_probe
+HEALTH_WAIT_S = 3 * 1.0 + 1.2 + 0.5 + 0.1   # unit_health: RATE_REPEATS x RATE_WINDOW_S, headroom wait, CONSUME_WAIT_S, diag retry
+DDCUTIL_S, DDCUTIL_MSGS = 1.37, 4        # one ddcutil get/set: worst call (docs/ddc-control.md 2026-11-04); EDID + request + reply
+NOTE_WAIT_S = 0.32                       # host_note.NOTE_WAIT_S: the firmware takes the note in its next main pass
+HOST_TIME_WAIT_S = 0.05 + 0.04           # host_time: WRITE_GAP_S + REPLY_WAIT_S
+KVM_WAIT_S = 4 * 0.040                   # kvm: REPLY_WAIT_S before up to READ_TRIES reads + the gap after a get
 HDR = ROOT / "fw/sdk/Project/Header/RL6449_Project.h"
 
 
@@ -67,28 +82,138 @@ def synclog_entries(args: list[str]) -> tuple[int, str]:
     return hdr_int("AWTO_SYNC_WRAP", 176) - 1, "one episode: up to the seq window (AWTO_SYNC_WRAP - 1) from the DDR"
 
 
-def synclog_limit(args: list[str]) -> tuple[float, str]:
+def unit_bus(unit) -> tuple[float, int]:
+    """(i2cbus.msg_cost_s, display buses a bus scan reads) of a unit (number or devices.json dict), from sysfs only"""
+    import i2cbus
+    u = unit if isinstance(unit, dict) else None
+    if u is None:
+        try:
+            u = json.loads((ROOT / "scripts/devices.json").read_text())["units"].get(str(unit))
+        except (OSError, ValueError, KeyError):
+            u = None
+    try:
+        nb = len(i2cbus.list_buses(display_only=True))
+    except OSError:
+        nb = 0
+    return (i2cbus.unit_msg_cost_s(u) if u else i2cbus.msg_cost_s("")), nb
+
+
+def _positional(args: list[str]) -> list[str]:
+    """args without the flags dev.py / the worker add (--unit N, --map F, --direct, --dp, --no-confirm)"""
+    x = list(args)
+    for f in ("--unit", "--map"):
+        _take(x, f)
+    return [a for a in x if a not in ("--direct", "--dp", "--no-confirm")]
+
+
+def job_msgs(cmd: list[str], nbuses: int) -> tuple[int, float, str]:
+    """(I2C messages, fixed waits s, what) of one unit job; cmd = [dev.py command | 'kvm' | 'host_time', args...]"""
+    name, args = str(cmd[0]), [str(a) for a in cmd[1:]]
+    scan = nbuses * EDID_MSGS                                 # dev.py _bus / _live_bus: EDID of every display bus (NVIDIA has no link)
+    live = scan + 1 + EDID_MSGS                               # + 0x37 ACK + the script's own require_unit
+    pos = _positional(args)
+    if name == "settings":
+        import settings_table as T
+        sub = pos[0] if pos else "list"
+        calls = {"list": 2 * sum(r["type"] != "action" for r in T.ROWS), "get": 2 * len(pos[1:]), "set": 3}.get(sub, 1)
+        return live + LINK_MSGS + BOX_CALL_MSGS * (1 + calls), LINK_WAIT_S, f"settings {sub}: schema + {calls} mailbox calls"
+    if name == "synclog":
+        n, why = synclog_entries(args)
+        ddr = n if "--dram" in args else max(0, n - SYNC_TAIL)
+        return live + LINK_MSGS + SYNC_XDATA_MSGS + ddr * DDR_BURST_MSGS, LINK_WAIT_S, f"{ddr} DDR entries; {why}"
+    if name == "note":
+        text = pos[-1] if pos else ""
+        m = 7 + 3 * DBG_WR_MSGS + (3 + len(text)) * DBG_WR_MSGS + 7 * 2    # counter, console + cmd, tag/len/text, two counter polls
+        return live + LINK_MSGS + m, LINK_WAIT_S + NOTE_WAIT_S, f"note of {len(text)} chars"
+    if name == "health":
+        return live + 2 * LINK_MSGS + HEALTH_MSGS, 2 * LINK_WAIT_S + HEALTH_WAIT_S, "fw_probe + unit_health, each linked"
+    if name == "ddc":
+        n = max(1, len(pos) - 1) if pos[:1] == ["get"] else 1
+        return scan + n * DDCUTIL_MSGS, n * DDCUTIL_S, f"{n} ddcutil call(s)"
+    if name == "i2c":
+        return live + 3, 0.0, "one raw transfer"
+    if name == "kvm":
+        import kvm
+        get = 1 + 3 if (pos[:1] and pos[0] in ("next", "here")) or "--verify" in args else 0
+        return (scan + 1 + EDID_MSGS + 1 + get, kvm.LOOKUP_S + (KVM_WAIT_S if get else 0.0),
+                "worker start + bus scan + VCP 0x60 set" + (" + get" if get else ""))
+    if name == "host_time":
+        return scan + 1 + 3, HOST_TIME_WAIT_S, "bus scan + table write + VCP get"
+    return live + LINK_MSGS, LINK_WAIT_S + DDCUTIL_S, f"{name}: not modelled (bus scan + link + one ddcutil call)"
+
+
+def job_limit(cmd: list[str], cost_s: float, nbuses: int) -> tuple[float, str]:
+    """(limit s, the arithmetic) of one unit job on a bus costing cost_s per message"""
+    msgs, waits, what = job_msgs(cmd, nbuses)
+    lim = round(LIMIT_MULT * (HOST_S + waits + msgs * cost_s), 1)
+    return lim, f"{LIMIT_MULT} x ({HOST_S} s + {waits:.2f} s waits + {msgs} msgs x {cost_s * 1000:.1f} ms) = {lim} s ({what})"
+
+
+def job_cmd(argv: list) -> list[str]:
+    """worker argv (python dev.py CMD ... / python scripts/kvm.py ... / python scripts/host_time.py ...) -> [CMD, args...]"""
+    a = [str(x) for x in argv]
+    for i, x in enumerate(a):
+        stem = Path(x).name
+        if stem == "dev.py":
+            return a[i + 1:]
+        if stem in ("kvm.py", "host_time.py"):
+            return [stem[:-3], *a[i + 1:]]
+    return a
+
+
+def synclog_limit(args: list[str], cost_s: float, nbuses: int) -> tuple[float, str]:
     """(limit s, the arithmetic) of one synclog job"""
-    n, why = synclog_entries(args)
-    lim = round(LIMIT_MULT * (SYNC_BASE_S + n / DRAM_RATE), 1)
-    return lim, f"{LIMIT_MULT} x ({SYNC_BASE_S} s + {n} entries / {DRAM_RATE:g} per s) = {lim} s ({why})"
+    return job_limit(["synclog", *args], cost_s, nbuses)
 
 
 PROGRESS_N = 100                         # dram_log.PROGRESS_N: a --dram read prints "dram log: K of N entries read" every 100 entries
 
 
-def synclog_stall_s(args: list[str]) -> float | None:
-    """--dram reads print progress: no line for 1.25 x (SYNC_BASE_S + PROGRESS_N / DRAM_RATE) = stalled (TERM, rc 124). Others: None"""
-    return round(LIMIT_MULT * (SYNC_BASE_S + PROGRESS_N / DRAM_RATE), 1) if "--dram" in args else None
+def synclog_stall_s(args: list[str], cost_s: float) -> float | None:
+    """--dram reads print progress: no line for 1.25 x (HOST_S + PROGRESS_N bursts) = stalled (TERM, rc 124). Others: None"""
+    return round(LIMIT_MULT * (HOST_S + PROGRESS_N * DDR_BURST_MSGS * cost_s), 1) if "--dram" in args else None
+
+
+def term_grace_s(cost_s: float) -> float:
+    """TERM -> KILL wait of an expired job: dev.py's finally turns the debug link off (ucHold read, a console close,
+    dbg_link.off worst case: OFF_ATTEMPTS x (window + test byte, check and test-byte read messages)). Expiry: KILL, link left to
+    the firmware timer (dbg_link.DEFAULT_MIN)."""
+    import dbg_link
+    off = dbg_link.OFF_ATTEMPTS * (dbg_link.OFF_WINDOW_S + (DBG_WR_MSGS + 1 + 8 + DBG_RD_MSGS + 1) * cost_s)
+    return round(LIMIT_MULT * (2 * DBG_RD_MSGS * cost_s + 2 * dbg_link.CLOSE_LIMIT_S + off), 1)
+
+
+def request_jobs(method: str, params: dict) -> list[list[str]]:
+    """the unit jobs one port request queues (control_port m_*), as job_msgs commands"""
+    p = params
+    if method == "get":
+        return [["settings", "list"]] if p.get("all") else [["settings", "get", str(p.get("name", ""))]]
+    if method == "set":
+        return [["settings", "set", str(p.get("name", "")), str(p.get("value", ""))], ["settings", "get", str(p.get("name", ""))], ["settings", "save"]]
+    if method == "save":
+        return [["settings", "save"]]
+    if method == "vcp":
+        return [["ddc", "get", *map(str, p.get("codes", []))]] if p.get("op", "get") == "get" else [["ddc", "set", "x", "x"], ["ddc", "get", "x"]]
+    if method == "passthrough":
+        return [[str(p.get("name")), *map(str, p.get("args", []))]]
+    if method == "synclog":
+        return [["synclog", *(["--whole"] if p.get("whole", True) else [])]]
+    if method == "note":
+        return [["note", str(p.get("text", ""))]]
+    if method in ("i2c", "health", "host_time"):
+        return [[method]]
+    if method == "kvm":
+        return [["kvm", str(p.get("target", "")), "--verify"]]
+    return []
 
 
 def request_limit_s(method: str, params: dict) -> float:
-    """server wait for one request: SERVER_LIMIT_S, or for a synclog its sized job limit + SERVER_LIMIT_S (queueing as any request)"""
-    if method == "synclog":
-        return synclog_limit(["--whole"] if params.get("whole", True) else [])[0] + SERVER_LIMIT_S
-    if method == "passthrough" and params.get("name") == "synclog":
-        return synclog_limit([str(a) for a in params.get("args", [])])[0] + SERVER_LIMIT_S
-    return SERVER_LIMIT_S
+    """server wait for one request: SERVER_LIMIT_S (queueing, meta requests) + the limits of the unit jobs it queues"""
+    jobs = request_jobs(method, params)
+    if not jobs:
+        return SERVER_LIMIT_S
+    cost, nb = unit_bus(params.get("unit"))
+    return round(SERVER_LIMIT_S + sum(job_limit(c, cost, nb)[0] for c in jobs), 1)
 
 
 class GuiError(Exception):
