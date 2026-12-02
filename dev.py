@@ -1113,7 +1113,7 @@ def _host_time_now(n: str, own_flash: bool = False) -> None:
 def _flash_warn(bus: int) -> None:
     """Before the ISP session: 1 s alert tone (finished before the MCU is halted, #229), then the warning screen from the running firmware (#232).
     Old firmware: both are logged and skipped, the flash goes on."""
-    _py("alert.py", "--bus", str(bus), "--wait", "--auto")
+    _py("alert.py", "--bus", str(bus))         # Dan 2026-12-02: always plays (mute does not apply), no wait: the 1 s tone runs while the screen draws
     _py("flash_screen.py", "show", "--bus", str(bus))
 
 
