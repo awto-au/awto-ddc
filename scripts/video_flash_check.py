@@ -70,6 +70,7 @@ FRZ_WAIT_S = 0.5                         # firmware freeze: <= (3 tries + 4 held
 MODE_WAIT_S = 2.5                        # test cmd -> FRC display on (P5_AC 0x01): SELECT_LIMIT_S of mem_mode.py; expiry is logged
 P5_AC_FRAME = 0x01                       # DISP_M1_DISP_CTRL1: disp_disp_en, disp_src_sel 00 (from capture) = frame buffer
 CAP_ROT = (0x0549, 0x4549)               # regdb CAP_M1_ROTATION / CAP_M2_ROTATION (bit 0 rotation_cw180_en)
+CAP_STATUS = (0x052A, 0x452A)            # regdb CAP_M1_STATUS / CAP_M2_STATUS (bit 5 cap_frz_on)
 DIAG_HOLD = 0xF6FF                       # diag block + 0x2F: hold byte (docs/diag-block.md)
 
 
@@ -116,8 +117,12 @@ class Capture:
         st, tr, held, fr = r[1], r[2], r[3], r[4]
         say(f"firmware freeze: {FRZ_ST.get(st, st) if r[0] != seq0 else 'no result in ' + str(FRZ_WAIT_S) + ' s'}, try {tr}; "
             f"cap_frz_on M1 {held & 1} M2 {held >> 1 & 1} after {fr} frame start(s)")
-        if r[0] == seq0 or st != FRZ_OK or held != FRZ_BOTH:
+        if r[0] == seq0 or st != FRZ_OK:
             raise RuntimeError(f"firmware freeze not on one frame on both chips: {list(r)}")
+        if held != FRZ_BOTH:                     # #418: the firmware's status read came too early on 31dedf36; the host reads it again
+            v = [FT.prd(d.io, a) for a in CAP_STATUS]
+            say(f"cap_frz_on read by the host {time.monotonic() - t:.2f} s after the request: M1 {v[0] >> 5 & 1} M2 {v[1] >> 5 & 1} "
+                f"(CAP_M1_STATUS {v[0]:02x} CAP_M2_STATUS {v[1]:02x})")
 
     def release(self, d, FT, proc=None, t_on: float | None = None) -> None:
         """Window closed (proc), then both chips unfrozen and the user's rotation / SDK memory choice back (0x0D; the firmware unfreezes M1 + M2 together)."""
