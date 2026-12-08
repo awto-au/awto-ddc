@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List every NVRAM setting: (a) Realtek SDK EEPROM-emulation items, (b) our registry record (awto-ddc#151).
 
-usage: nvram_list.py [--unit N --map MAP] [--doc docs/nvram-settings.md] [--no-doc]
+usage: nvram_list.py [--unit N --map MAP] [--doc tmp/nvram-settings.md] [--no-doc]
   Offline: fields, types, bits, defaults parsed from the SDK headers / .c initialisers and settings/registry.tsv.
   --unit N --map MAP: read-only live values from the running unit (devices.json unit N, bus found by EDID serial):
     (a) RAM copies g_stSystemData / g_stOSDUserData / g_stBriConData / g_stColorProcData / g_stSixColorData /
@@ -9,7 +9,7 @@ usage: nvram_list.py [--unit N --map MAP] [--doc docs/nvram-settings.md] [--no-d
     (b) registry values through the firmware VCP mailbox: the same GET a DDC/CI host does (no set, no save).
     Flash contents are NOT read: no firmware read path over the debug slave, ISP resets the unit, and the archived
     images are code only (0x00000 up to the last code bank, fw/rl6449_memory.toml).
-  Sources: $AWTO_SDK_SRC (default awto-ddc-ui/tmp/sdcc-port/src), $AWTO_RTDFW_UI (default fw/rtdfw).
+  Sources: $AWTO_SDK_SRC (default fw/sdk), $AWTO_RTDFW_UI (default fw/rtdfw).
   Bitfield layout rule (SDCC, checked against the live bytes): LSB first, never straddling a byte, a non-bitfield
   member starts a new byte, WORD members big-endian in a --big-endian build.
 Log: ./tmp/logs/nvram_list.log
@@ -34,7 +34,7 @@ def repo_root() -> Path:
 
 
 ROOT = repo_root()
-SDK = Path(os.environ.get("AWTO_SDK_SRC") or ROOT.parent / "awto-ddc-ui/tmp/sdcc-port/src")
+SDK = Path(os.environ.get("AWTO_SDK_SRC") or ROOT / "fw/sdk")
 UI = Path(os.environ.get("AWTO_RTDFW_UI") or ROOT / "fw/rtdfw")
 LOG = ROOT / "tmp/logs/nvram_list.log"
 
@@ -529,9 +529,7 @@ def build(sdk, sizes, reg, live_s, live_r, hdr_extra: str) -> tuple[str, str]:
          ("| REG (retired) | flash 0xFD000-0xFEFFF | old registry record: read once at the first boot of the #151 layout, "
          "never written | - |"),
          "",
-         ("- Gate (fw/nvram/nv_gate.c, RL6449_Project.h AWTO_NV_*): write when ACTIVE stable 3 s, no DDC/CI for 500 ms and 2 s since "
-         "the last change (no debounce after a menu / selector close: 'Saving to memory' card), forced after 30 s dirty, at "
-         "once at power off / power-saving entry. DDC/CI handlers only mark dirty. Counters: g_stAwtoNv (scripts/nv_test.py)."),
+         "- Flush gate and write policy: `docs/nvram-settings.md` (hand-written).",
          "", "## SDK item ids (store SDK)", "", "| id | item | struct | payload | note |", "|---|---|---|---|---|"]
     for i, n, k, ln, note in ITEMS:
         m.append(f"| {i} | {n} | {k or '-'} | {ln} B | {note} |")
@@ -594,7 +592,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--unit", type=int)
     ap.add_argument("--map")
-    ap.add_argument("--doc", default=str(ROOT / "docs/nvram-settings.md"))
+    ap.add_argument("--doc", default=str(ROOT / "tmp/nvram-settings.md"))
     ap.add_argument("--no-doc", action="store_true")
     ap.add_argument("--be", action="store_true", help="--big-endian image (default: map name ends in -be.map)")
     a = ap.parse_args()
