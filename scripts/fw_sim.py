@@ -420,12 +420,14 @@ class ChipReset(Dev):
     TICK_MS = 2048 / 14318.18
     XTAL_CPM = 14318.18 / 12                     # machine cycles per ms at the reset clock (ucsim: 12 clocks per cycle)
     KEEP = 400                                   # clears kept in .clears (boot listing); max_gap covers all
+    LONG_MS = 40.0                               # gaps over this go to .long with both ends (#138: unit-3 worst gap 35.7 ms)
 
     def __init__(self):
         self.resets, self.at_t2 = 0, []
         self.hw, self.irqs = [], []              # hardware bites (clock, since, N); threshold matches (clock, since, irq raised)
         self.clock, self.since, self.max_gap, self.max_who, self.clears, self.nclears = 0.0, 0.0, 0.0, "", [], 0
         self._cyc, self.flag, self.deadline = None, False, 0
+        self.long, self._from = [], None           # (clock, gap ms, started by, ended by); (bank, pc) of the last clear
 
     def _cpm(self, m) -> float:
         lo, hi = m.rd(0xCA, 2, "sfr")
@@ -536,6 +538,10 @@ class ChipReset(Dev):
                         self.clears.append((self.clock, self.since, v, m.rd(0xFFEB)[0], who))
                     if self.since > self.max_gap:
                         self.max_gap, self.max_who = self.since, who
+                at = (m.p.bank, m.p.pc) if hasattr(m, "p") else None
+                if self.since > self.LONG_MS and len(self.long) < self.KEEP and at:
+                    self.long.append((self.clock, self.since, m.where(*self._from) if self._from else "?", m.where(*at)))
+                self._from = at
                 self.since = 0.0
                 m.wr(0xFFEA, bytes([v & 0xBF]))      # clr_wdt is a strobe: reads 0
             return

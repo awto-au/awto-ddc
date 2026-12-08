@@ -905,7 +905,7 @@ void AwtoVfWriteStart(BYTE ucMode)                      // test cmds 0x13..0x17 
     if((s_ucVfState != VF_S_IDLE) && ((AWTO_XB(AWTO_R_WATCHDOG_TIMER) & AWTO_F_WATCHDOG_TIMER_SF_HLT_WDT_EN) == 0))
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_WDT, 0);
-        VfFail(VF_W_WDT);                               // the WDT would count a 200 ms erase halt against its 200.1 ms warning (docs/watchdog.md wd8)
+        VfFail(VF_W_WDT);                               // the WDT would count a 200 ms erase halt against its warning (docs/watchdog.md wd8)
     }
 }
 

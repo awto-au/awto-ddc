@@ -2463,6 +2463,7 @@ WORD ScalerTimerCheckTimerEvent(WORD usTime)
        ((usPresentTime + usTime) < usPresentTime)) // Timer Counter Overflow
     {
         STORE_TIMER_COUNTER(0);
+        AWTO_WDT_REBASE(usPresentTime);
 
         // Reset Timer Event Counter
         for(ucTimerEventCnt = 0; ucTimerEventCnt < _TIMER_EVENT_COUNT; ucTimerEventCnt++)

@@ -387,12 +387,12 @@ extern unsigned int AwtoKeyDueMs(void);
 #ifndef AWTO_WDT_HALT_FLASH
 #define AWTO_WDT_HALT_FLASH                                     1
 #endif
-// Warning = 1.25 x the worst main-loop pass measured on unit 3 (#138 q2, Dan 2026-12-08; docs/watchdog.md), reset at N = 1
+// Warning = 1.25 x the worst poke gap measured on unit 3 (#138 q2, Dan 2026-12-08; docs/watchdog.md), reset at N = 1
 #ifndef AWTO_WDT_N
 #define AWTO_WDT_N                                              1       // reset at 585.9 ms without a poke
 #endif
 #ifndef AWTO_WDT_THR
-#define AWTO_WDT_THR                                            0xA0A   // warning at 2570 x 0.143 = 367.6 ms
+#define AWTO_WDT_THR                                            0x138   // warning at 312 x 0.143 = 44.6 ms
 #endif
 #define AWTO_WDT_CNT3_XTAL                                      2048    // crystal clocks per CNT3 count (CNT2 / 2048 = 143 us)
 #define AWTO_WDT_CNT3_WRAP                                      4096    // CNT3 is 12 bit
@@ -479,8 +479,11 @@ extern void AwtoStackCheck(void);
 extern volatile __xdata unsigned char g_ucAwtoPokeSite;
 extern volatile __xdata unsigned char g_ucAwtoPokeFrom;    // site of the poke that started that gap (#150)
 extern volatile __xdata unsigned char g_ucAwtoPokeLast;    // site of the last poke
-// d_isr_g_usTimerCounter steps back to 0 when ScalerTimerCheckTimerEvent rebases its event table: a negative gap counts 0
 #define AWTO_WDT_PASS_AT()                                      ((((unsigned int)isr_g_stAwtoWdt.ucPassHi) << 8) | isr_g_stAwtoWdt.ucPassLo)
+// ScalerTimerCheckTimerEvent rebases d_isr_g_usTimerCounter to 0 at usAt: move the pass anchor by the same step (#138: a rebase
+// from above 32.8 s read as a ~17 s pass). Wraps below 0 on purpose: usNow - anchor stays the true gap.
+#define AWTO_WDT_REBASE(usAt)                                   do { unsigned int usA_ = AWTO_WDT_PASS_AT() - (usAt); \
+                                                                     isr_g_stAwtoWdt.ucPassHi = (unsigned char)(usA_ >> 8); isr_g_stAwtoWdt.ucPassLo = (unsigned char)usA_; } while(0)
 #define AWTO_WDT_FEED(site)                                     AWTO_WDT_POKE(site) // inside a bounded loop (docs/watchdog.md table)
 #define AWTO_WDT_PASS(usNow)                                    do { unsigned int usG_ = (usNow) - AWTO_WDT_PASS_AT(); \
                                                                      usG_ = (usG_ >= 0x8000) ? 0 : (((usG_ >> 5) > 0xFF) ? 0xFF : (usG_ >> 5)); \
@@ -497,6 +500,7 @@ extern void AwtoWdtShow(void);
 #define AWTO_WDT_POKE(site)
 #define AWTO_WDT_FEED(site)
 #define AWTO_WDT_PASS(usNow)
+#define AWTO_WDT_REBASE(usAt)
 #define AWTO_WDT_SHOW()
 #define AwtoOsdWdtLines()
 #endif

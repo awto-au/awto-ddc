@@ -873,7 +873,7 @@ static u8 VfRun(void)                                   // write phase, EA = 0: 
         }
     }
     AWTO_XB(AWTO_R_WATCHDOG_TIMER) |= hlt;              // halts off the WDT again (AwtoVfWriteStart's precondition)
-    MCU_FFEB_WDT_TEST = (MCU_FFEB_WDT_TEST & (u8)~_BIT3) | _BIT7;   // a threshold match while EA = 0 (gap > 200 ms in a halt) cleared: no bite capture
+    MCU_FFEB_WDT_TEST = (MCU_FFEB_WDT_TEST & (u8)~_BIT3) | _BIT7;   // a threshold match while EA = 0 (a gap over the warning: halts counted, 50 ms pokes) cleared: no bite capture
     g_stAwtoVfw.ucEa0 = 0;
     EA = ea;
     return w;

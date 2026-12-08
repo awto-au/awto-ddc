@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1422	11	0x404b	19
-const	_AwtoPutIniFlg_tName_10000_2960	7	0x06db	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1423	11	0x0e69	15
+const	_AwtoPutIniFlg_tName_10000_2961	7	0x06db	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1400	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1401	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -293,7 +293,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1424	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1425	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -723,6 +723,7 @@ fn	_AwtoNvGroup	3	0x90e5	62
 fn	_AwtoNvLoad	3	0x9123	298
 fn	_AwtoNvLog	3	0x924d	440
 fn	_AwtoNvMark	C	0x1e19	52
+fn	_AwtoNvPendingColor	3	0x33f4	69
 fn	_AwtoNvService	3	0x9405	842
 fn	_AwtoNvSnap	6	0xa184	144
 fn	_AwtoNvTestWrite	5	0x5936	44
@@ -2203,7 +2204,7 @@ fn	_ScalerTMDSYUV420SupportCheck	7	0x26c0	26
 fn	_ScalerTimerActiveTimerEvent	0	0x3dec	188
 fn	_ScalerTimerCancelTimerEvent	C	0x0b72	76
 fn	_ScalerTimerCheckEventValid	0	0x3ea8	35
-fn	_ScalerTimerCheckTimerEvent	0	0x3ecb	237
+fn	_ScalerTimerCheckTimerEvent	0	0xa312	290
 fn	_ScalerTimerClrEventStatus	6	0x4264	31
 fn	_ScalerTimerClrEventStatusbyReg	6	0x4283	120
 fn	_ScalerTimerClrEventValid	0	0x3fb8	28
@@ -2731,6 +2732,7 @@ fn	_set_recovery_requested	6	0xa154	11
 fn	_set_revert	5	0x3a52	51
 fn	_set_row	6	0x9a51	353
 fn	_set_sdk_get	3	0x9b3a	1071
+fn	_set_sdk_prepare	3	0x3439	55
 fn	_set_sdk_put	6	0xa23d	1127
 fn	_set_service	5	0x781f	116
 fn	_set_status	7	0xa0be	249
@@ -3527,10 +3529,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x032b	8
-stub	5__AwtoVfPoll	5	0x033b	8
-stub	5__AwtoVfStart	5	0x6e4e	8
-stub	5__AwtoVfWriteStart	5	0x6e56	8
+stub	5__AwtoVfArm	5	0x033b	8
+stub	5__AwtoVfPoll	5	0x6e4e	8
+stub	5__AwtoVfStart	5	0x6e56	8
+stub	5__AwtoVfWriteStart	5	0x66e2	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__OsdFuncEnableOsd	5	0xa081	8
@@ -3585,6 +3587,7 @@ stub	5__set_nv_dirty	5	0xa2f1	8
 stub	5__set_opt_from_vcp	5	0xa1b1	8
 stub	5__set_row	5	0xa1b9	8
 stub	5__set_sdk_get	5	0xa2f9	8
+stub	5__set_sdk_prepare	5	0x032b	8
 stub	5__set_status	5	0xa349	8
 stub	5__set_text	5	0xa1c1	8
 stub	5__set_track	5	0xa1e9	8
