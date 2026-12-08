@@ -227,7 +227,10 @@ void RTDOsdEventMsgProc(void)
 
             OsdDispOsdMessage(_OSD_DISP_NOSUPPORT_MSG);
             UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(_BACKLIGHT_ON, AWTO_PNL_BY_OSD_NOSUPPORT));
-            ScalerTimerReactiveTimerEvent(SEC(3), _USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);
+            if(GET_OSD_STATE() != _MENU_HOTKEY_SOURCE)  // #141 q3: an open selector stays, on its own sleep timer (AwtoSrcSleepArm)
+            {
+                ScalerTimerReactiveTimerEvent(SEC(3), _USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);
+            }
             break;
 
         case _OSDEVENT_SHOW_FAIL_SAFE_MODE_MSG:

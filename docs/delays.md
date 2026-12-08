@@ -140,7 +140,7 @@ Abbreviations in the table:
 | RTD2014Osd.c:282 | input-info pop-up | 6 s | `RL6449_Project.h:1433` | our change; SDK value was 3 s; no reason given | 3 s | 2.00 | OSD off |
 | RTDFactoryFunction.c:3436, `RL6449_AWTO_JXC4K.h:331` | panel-used hour counter | 60 s | SDK | SDK | no spec | no spec | event fires |
 | **WATCHDOG** | | | | | | | |
-| `RL6449_Project.h:325,326,311-324` `AWTO_WDT_THR 0x577`, `AWTO_WDT_N 1` | warning IRQ | 200.1 ms (1399 x 143.0 us) | project header | measured: worst poke gap 160 ms (host_sleep, power saving), x 1.25 (`docs/watchdog.md` wd8) | 160 ms | 1.25 | capture, then soft reset |
+| `RL6449_Project.h` `AWTO_WDT_THR 0xA0A`, `AWTO_WDT_N 1` | warning IRQ | 367.6 ms (2570 x 143.0 us) | project header | measured: worst main-loop pass 294 ms on unit 3 (#138 q2, `docs/watchdog.md` unit 3 section), x 1.25 | 294 ms | 1.25 | capture, then soft reset |
 | same | hardware reset (CNT1 = N = 1) | 585.9 ms | project header | register arithmetic: 4096 x 2048 / 14.318 MHz | n/a | n/a | chip reset |
 | same | early match marker | 439.4 ms (CNT3 0xC00) | doc | register arithmetic | n/a | n/a | marker only |
 | `AWTO_WDT_N_BOOT_FIELD` | boot reset period until `ScalerTimerWDInitial` | N = 8 x 585.9 = 4687 ms | `RL6449_Project.h:~316` | SDK boot value | n/a | n/a | chip reset |
@@ -285,7 +285,7 @@ Review of 2026-11-13; rows superseded since then are deleted. `fw/rtdfw/settings
 | file:line | value in code | source value + where it comes from | margin (%) | comment / justification quoted | firmware or host |
 |---|---|---|---|---|---|
 | /mnt/2tb/git/awto-ddc/fw/sdk/Project/Header/RL6449_Project.h:188 and /mnt/2tb/git/awto-ddc/fw/diag/delaycal.c:85-98 | AWTO_DELAY_TARGET_PCT 105 (busy-loop counts recalculated so delays land at 105 % of nominal) | nominal Timer2-derived delay (10 x 5 us, 100 us) from the Timer2 tick | +5 | "shorter copy of each pair; health limit 90..125 %" / "lands at AWTO_DELAY_TARGET_PCT of nominal" | firmware |
-| /mnt/2tb/git/awto-ddc/fw/sdk/Project/Header/RL6449_Project.h:316, 321, 325 | AWTO_WDT_THR 0x577, warning at 200.1 ms | measured worst poke gap 160 ms (wd8, unit 2, /mnt/2tb/git/awto-ddc/docs/watchdog.md:215). The earlier 133 ms gives 166.25 ms (docs/watchdog.md:198), also x1.25 | +25 | "Warning = 1.25 x the measured worst poke gap" / "warning at 1399 x 0.143 = 200.1 ms" | firmware |
+| /mnt/2tb/git/awto-ddc/fw/sdk/Project/Header/RL6449_Project.h `AWTO_WDT_THR` | AWTO_WDT_THR 0xA0A, warning at 367.6 ms | measured worst main-loop pass 294 ms (unit 3, #138 q2, docs/watchdog.md unit 3 section) | +25 | "Warning = 1.25 x the worst main-loop pass measured on unit 3" | firmware |
 | RL6449_Project.h:329 | AWTO_WDT_PROBE_MS 1500 | N+1 wraps = 1172 ms (CNT1 wrap, docs/watchdog.md:56) | +28 | "probe: reset expected by 586 ms; N + 1 wraps (1172) x 1.25 -> 1.5 s" (1172 x 1.25 = 1465, rounded up to 1500) | firmware |
 | RL6449_Project.h:377 (comment at 376) | AWTO_WDT_SHOW_MS 1000 | sim max main-loop pass 800 ms (sim, <4 checks) | +25 | "sim max pass < 4 checks = 800 ms) x 1.25" | firmware |
 | RL6449_Project.h:418 (#else branch) | AWTO_KEY_REFRESH_MS 80 | 100 ms (10 Hz floor, stated) | -20 (refresh period 20 % shorter than the source) | "screen redraw period: 100 ms (10 Hz floor) / 1.25" | firmware (key test screen #39) |

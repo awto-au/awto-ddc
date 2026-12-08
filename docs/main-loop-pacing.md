@@ -60,7 +60,7 @@ Sim numbers (350.8 MHz, ACTIVE 1080p60, idle, 5 s after ACTIVE, `scripts/loop_pa
 
 | consumer | deadline | min passes/s | note |
 |---|---|---|---|
-| watchdog poke (per pass) | warn 200.1 ms, reset 585.9 ms | 5 | bound = longest pass (OSD draw ~150 ms), not the rate |
+| watchdog poke (per pass) | warn 367.6 ms, reset 585.9 ms | 5 | bound = longest pass (OSD draw ~150 ms), not the rate |
 | DDC/CI engine (`AWTO_DDCCI_POLL`) | polled per pass; host waits 40 ms+ [guess: DDC/CI spec] | 25 | EXINT1 sets the wake flag: latency = one pass, not the period |
 | key sample (`AWTO_KEY_SAMPLE_MS` 10) + debounce 2 samples, combo 80 ms | 10 ms | 100 | **binding at idle**: sample interval = ceil to the period (4 ms -> 12 ms, 8 ms -> 16 ms) |
 | source / port scan, system machine, panel tick | timer events 1 ms ticks, +-10 % on class A waits [`delay-audit.md`] | 100 for 10 ms events | lateness <= period; fix = wake at the earliest event (below) |

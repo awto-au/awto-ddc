@@ -323,7 +323,10 @@ extern volatile __xdata __at(0xF697) unsigned char g_aucAwtoBlKnob[5];
 #define AWTO_WDT_B_TEST                                         0x04    // test hang armed
 #define AWTO_WDT_B_NEW                                          0x08    // record from a bite not yet shown on the console
 #define AWTO_WDT_B_WARM                                         0x10    // this boot: warm reset without a capture
-#define AWTO_WDT_B_COLD                                         0x20    // this boot: no valid record in RAM (power-up / brown-out)
+#define AWTO_WDT_B_COLD                                         0x20    // this boot: RAM canary gone (power-up / brown-out)
+// Boot RAM canary (#138 q9): the diag block header ('A' 'D' 1|2) every boot writes and no reset clears (outside the crt clear)
+#define AWTO_BOOT_CANARY()                                      ((isr_g_stAwtoDiag.ucMagic0 == 'A') && (isr_g_stAwtoDiag.ucMagic1 == 'D') && \
+                                                                 ((isr_g_stAwtoDiag.ucVersion == 1) || (isr_g_stAwtoDiag.ucVersion == 2)))
 #define AWTO_WDT_B_AFTER                                        0x40    // this boot follows a captured bite
 #define AWTO_WDT_B_PROBE                                        0x80    // this boot follows a probe reset (test cmd 0x49 / 0x4F)
 #define AWTO_WDT_B_HWWDT                                        0x01    // this boot: warm, AWTO_WDT_P_EARLY was set (was LVR: P0_01[6] reads 0
@@ -383,12 +386,12 @@ extern unsigned int AwtoKeyDueMs(void);
 #ifndef AWTO_WDT_HALT_FLASH
 #define AWTO_WDT_HALT_FLASH                                     1
 #endif
-// Warning = 1.25 x the measured worst poke gap (wd8: power saving), reset at N = 1 (docs/watchdog.md, #150)
+// Warning = 1.25 x the worst main-loop pass measured on unit 3 (#138 q2, Dan 2026-12-08; docs/watchdog.md), reset at N = 1
 #ifndef AWTO_WDT_N
 #define AWTO_WDT_N                                              1       // reset at 585.9 ms without a poke
 #endif
 #ifndef AWTO_WDT_THR
-#define AWTO_WDT_THR                                            0x577   // warning at 1399 x 0.143 = 200.1 ms
+#define AWTO_WDT_THR                                            0xA0A   // warning at 2570 x 0.143 = 367.6 ms
 #endif
 #define AWTO_WDT_CNT3_XTAL                                      2048    // crystal clocks per CNT3 count (CNT2 / 2048 = 143 us)
 #define AWTO_WDT_CNT3_WRAP                                      4096    // CNT3 is 12 bit
@@ -1580,7 +1583,7 @@ extern __xdata StAwtoHt g_stAwtoHt;
 extern unsigned long AwtoMs(void);
 extern __xdata unsigned int g_usAwtoLoSeen;       // usT2Isr at the last AwtoMs
 extern void AwtoHtSync(unsigned char *puc);
-// #144 power-saving wake triggers (fw/log/sync.c AwtoPsWakePoll), each once per port per sleep episode
+// #144 power-saving wake triggers (fw/log/sync.c AwtoPsWakePoll), each once per port per sleep episode; cable plug-in every time (#145 q8)
 #ifndef _AWTO_PS_WAKE
 #define _AWTO_PS_WAKE                                           _ON
 #endif

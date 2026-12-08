@@ -41,7 +41,7 @@ def test_tsv_rows_carry_known_classes_and_default_is_normal():
     assert {x["cls"] for x in r} <= set(C.load())
     assert {x["cls"] for x in r} >= {"normal", "error", "warning", "timing", "boot", "flash"}
     assert next(x for x in r if (x["id"], x["arg"]) == (0xC4, 0xFF))["cls"] == "error"          # signal lost
-    assert next(x for x in r if (x["id"], x["arg"]) == (0xCF, 0x01))["cls"] == "normal"         # no column
+    assert next(x for x in r if (x["id"], x["arg"]) == (0xCF, 0x02))["cls"] == "normal"         # no column
 
 
 def test_name_rows_take_no_class(tmp_path):

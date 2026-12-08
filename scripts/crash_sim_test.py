@@ -9,7 +9,8 @@ usage: AWTO_SIM_CORE=fast crash_sim_test.py BIN MAP --header H [--mode 1080p60] 
   the console opens by itself, PNG of it.
 - hw, test cmd 0x4E (spin, EA off): no IRQ; hardware reset at N x 585.9 ms after the last poke; no capture, warm + 1.
 - probe, test cmd 0x49: the model's answer (IRQ + reset, ASSUMED behaviour; unit 2 decides).
-- Host clear (rtd_crash.clear): record invalid afterwards.
+- Host clear (rtd_crash.clear): record invalid afterwards; with hw, the next warm reset (0x4E) still reads WARM: the RAM canary
+  (diag block header), not the record, tells cold from warm (#138 q9).
 - Reset model: fw_sim ChipReset (sof_rst + hardware WDT). AWTO_WDT_N / AWTO_WDT_THR from RL6449_Project.h (--header).
 Log: tmp/logs/crash_sim_test.log; PNG + json: <out>/crash_panel.png
 """
@@ -175,6 +176,11 @@ def main() -> int:
         d = r.rec()
         r.check(dt is not None and d["probe"] == 0x08, f"probe 0x49 (model): reset {dt and round(dt, 1)} ms after the clear, probe 0x{d['probe']:02X} (want RESET only 0x08: normal mode has no threshold IRQ, unit 2)")
     r.check(C.clear(r.s.bus, r.addr) and not C.decode(C.read(r.s.bus, r.addr))["valid"], "host clear: record invalid")
+    if "hw" in tests:
+        n += 1
+        d = r.hang(0x4E, n, r.lim["reset_ms"], "hardware reset after the host clear")
+        r.check(d["valid"] and (d["boot"] & 0x30) == 0x10 and d["warm"] == 1,
+                f"after a host clear: fresh record, this boot WARM not COLD (boot 0x{d['boot']:02X}, warm {d['warm']}; RAM canary, #138 q9)")
     r.check(r.cr.resets == n, f"chip resets {r.cr.resets} ({n} test bites only)")
     say(f"{'PASS' if r.fails == 0 else 'FAIL'} crash_sim_test {a.bin.name}: {r.fails} failed checks")
     r.s.bus.close()

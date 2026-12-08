@@ -254,7 +254,7 @@ def port_sigs(path: Path = PS_TSV):
         if not ln.strip() or ln.startswith("#"):
             continue
         p, lab, src, a, b, _desc = ln.split("\t")
-        assert len(lab) <= 4 and p in ("D1", "D2", "D3"), ln
+        assert len(lab) <= 5 and p in ("D1", "D2", "D3"), ln
         pi = int(p[1]) - 1
         if src in ("in", "cnt"):
             ia = names.index(a)

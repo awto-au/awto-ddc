@@ -150,8 +150,9 @@ Never write bare "vendor": say which one.
 - #111: font loader bank pin.
 
 ## Source selector: take of a port with no cable (Dan 2026-11-19, replaces the #84 refusal for the selector)
-- SOURCE opens the selector (rows Auto, D1 = DP, D2, D3); SOURCE / UP step, DOWN back, AUTO takes, MENU cancels, 2 s idle after a step takes.
+- SOURCE opens the selector (rows Auto, HDMI-1 = D2, HDMI-2 = D3, DP-1 = D1: the old SDK order, #137 q1); SOURCE / UP step, DOWN back, AUTO takes, MENU cancels, 2 s idle after a step takes.
 - The rows show the live cable / clock / AUX detects; the selector does not scan on open.
+- No signal / no cable / no support while it is open: the SDK card does not replace it (sync line `pop-up suppressed: the input selector is open and keeps the screen (message N)`); it stays on its own 60 s sleep timer (no support: #141 q3, Dan 2026-12-08).
 - Take of a port with no cable: switched anyway, sync line `input selector:% taken, no cable: no-signal card, dead-port auto search held off`, switch log 0xB8 arg 4. The SDK no-cable / no-signal card for that port shows.
 - `AwtoDeadPortPoll` (fixed port, no cable, no signal, another port cabled -> auto search) is held off `AWTO_SRC_NOCABLE_HOLD_MS` (30 s) for that port: waits for the user to cable it; human-time value, Dan to tune.
 - Expiry: the poll's auto search back to a cabled port (`no cable on %, no signal, another port cabled:auto search`). Cabling the port in time = normal signal path, hold unused. Any other selection clears the hold.

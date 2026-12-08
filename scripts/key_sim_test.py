@@ -157,6 +157,7 @@ SRC_COLS = 46               # fw/osd/console.c AWTO_SRC_COLS (#139: per-port sta
 OSD_TIMEOUT_S = 30          # an SDK OSD timeout > 10 s (RTD2014Key: <= 10 = never); registry osd_timeout default is 30
 OSD_TIMEOUT_OFF = 4         # StructOSDUserDataType.ucOsdTimeout (RTD2014NVRamOsd.h: usBackLight, ucOsdHPos, ucOsdVPos first)
 SDK_PSAVE_S = 3 + 2         # SDK no-signal way in: power-saving card after 3 s, power saving 2 s later (RTD2014Osd.c)
+OSDEV_NOSUPPORT = 3         # RTD2014Include.h _OSDEVENT_SHOW_NOSUPPORT_MSG (test cmd 0x13 is the video-flash write, not this event)
 
 
 def stay_open(k):
@@ -182,6 +183,12 @@ def stay_open(k):
     k.check(f"selector (no-signal way in, picture on): open after {SDK_PSAVE_S + 2} s, no power saving",
             k.osd_state() == sel and k.delta(b, "SysPowerSetTargetPowerStatus") == 0,
             f"osd state {k.osd_state()}, power requests {k.delta(b, 'SysPowerSetTargetPowerStatus')}")
+    b = k.snap()                                                # #141 q3: no support must not replace the open selector
+    k.m.wr(k.osd + k.m.rd(k.diag + 45)[0], bytes([OSDEV_NOSUPPORT]))   # diag ucOsdOfsEvent: the SDK's no-support event
+    k.wait((SDK_PSAVE_S + 2) * 1000)
+    k.check(f"selector: the no-support card does not replace it (open after {SDK_PSAVE_S + 2} s, no card, no power saving)",
+            k.osd_state() == sel and k.osd_on() and k.delta(b, "OsdDispOsdMessage") == 1 and k.delta(b, "SysPowerSetTargetPowerStatus") == 0,
+            f"osd state {k.osd_state()}, cards {k.delta(b, 'OsdDispOsdMessage')}, power requests {k.delta(b, 'SysPowerSetTargetPowerStatus')}")
     k.tap("MENU")
     k.check("selector: MENU closes it", k.osd_state() == 0)
     k.m.wr(to, bytes([old]))
@@ -201,7 +208,7 @@ def status_rows(k):
             f"port polls {k.delta(b, 'AwtoSrcPortFields')}, signal fields drawn {k.delta(b, 'AwtoPsField')}")
     old = k.m.rd(D3_CABLE)[0]
     b = k.snap()
-    k.m.wr(D3_CABLE, bytes([old ^ 1]))                          # D3 cable pin flips: its 5V field (and later cbl) change
+    k.m.wr(D3_CABLE, bytes([old ^ 1]))                          # D3 cable pin flips: its cable field (and later cbl) change
     k.wait(800)
     k.check("selector status: a D3 cable-pin change redraws its fields only", 1 <= k.delta(b, "AwtoPsField") <= 4,
             f"signal fields drawn {k.delta(b, 'AwtoPsField')}")
@@ -336,7 +343,7 @@ def selector(k):
     k.check(f"SOURCE -> selector on the text layer ({SRC_COLS}-cell rows drawn)", k.delta(b, "AwtoSourceOpen") == 1 and sel != 0 and w == SRC_COLS
             and k.delta(b, "AwtoSourceRows") == 1, f"osd state {sel}, map width {w}, rows drawn {k.delta(b, 'AwtoSourceRows')}")
     k.shot("selector_open")
-    n_items = 4                                                 # Auto + D1 DP, D2 HDMI 1, D3 HDMI 2 (fw/sdk Pcb)
+    n_items = 4                                                 # Auto + D2 HDMI 1, D3 HDMI 2, D1 DP (#137 q1)
     b = k.snap()
     rows = []
     for _ in range(n_items):
@@ -384,7 +391,7 @@ def selector(k):
 
 
 PORT = {"D1": 0x04, "D2": 0x05, "D3": 0x06}                # Global.h _D1.._D3_INPUT_PORT
-ROW = {"Auto": 0, "D1": 1, "D2": 2, "D3": 3}                  # selector rows (fw/sdk Pcb port order)
+ROW = {"Auto": 0, "D2": 1, "D3": 2, "D1": 3}                  # selector rows: Auto, HDMI 1, HDMI 2, DP (#137 q1, console.c tAwtoSrcType)
 CABLED = {0xFE33: 1, 0xFE34: 1, 0xFE35: 0, 0xFE2C: 0}        # D1 DP pins 15 / 16 high + 17 low, D3 P9.4 low = cable (deadport_sim)
 MODE_ACTIVE, MODE_NOSIGNAL = 3, 5
 SWITCH_S = 6.0              # take -> settled: DP search 3 s (no DP source in the sim) + display setting ~1 s; x1.25 + key time

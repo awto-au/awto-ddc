@@ -979,7 +979,7 @@ fn	_AwtoWakeRelease	0	0x84ff	74
 fn	_AwtoWdtBite	7	0xa4a5	373
 fn	_AwtoWdtFresh	7	0xa61a	51
 fn	_AwtoWdtHang	5	0x9f68	28
-fn	_AwtoWdtInit	7	0xa64d	199
+fn	_AwtoWdtInit	7	0x64c8	246
 fn	_AwtoWdtIrq	10	0x6ee7	90
 fn	_AwtoWdtLibPoke	12	0x9e16	63
 fn	_AwtoWdtPoke	C	0x218d	240
@@ -996,7 +996,7 @@ fn	_FsByte	6	0x9ebc	23
 fn	_FsCellId	6	0x93ba	118
 fn	_FsTitle	6	0x8d6a	15
 fn	_OsdDispDisableOsd	5	0x1604	93
-fn	_OsdDispOsdMessage	5	0x4ba1	362
+fn	_OsdDispOsdMessage	5	0x1d97	416
 fn	_OsdFuncApplyMap	3	0xa436	357
 fn	_OsdFuncBlending	6	0x4424	27
 fn	_OsdFuncCloseWindow	6	0x443f	11

@@ -154,12 +154,20 @@ void AwtoWdtInit(void)
     BYTE ucNew = 0;
 
     ScalerSetBit(AWTO_R_HOST_CTRL, ~(AWTO_F_HOST_CTRL_RESET_CHK | AWTO_F_HOST_CTRL_SOFT_RESET), AWTO_F_HOST_CTRL_RESET_CHK);   // reset_chk set again (any reset clears it; raw in the snapshot)
-    // cold = no valid record; warm = valid record (P0_01[6] reads 0 after every reset on unit 2, #131: not used)
-    if(AwtoWdtValid() == _FALSE)
+    // #138 q9: cold = the RAM canary is gone (AWTO_BOOT_CANARY: diag header of the last boot, read before AwtoDiagInit rewrites it).
+    // Not P0_01[6] (sof_rst reads as LVR, #131), not this record (a host clear or a new layout is no power-up).
+    if(AWTO_BOOT_CANARY() == 0)
     {
         AwtoWdtFresh();
         ucOld = 0;
         ucNew |= AWTO_WDT_B_COLD;
+    }
+    else if(AwtoWdtValid() == _FALSE)
+    {
+        AwtoWdtFresh();                         // warm, record cleared by the host or another layout: a warm reset without history
+        isr_g_stAwtoWdt.ucWarm = 1;
+        ucOld = 0;
+        ucNew |= AWTO_WDT_B_WARM;
     }
     else if((ucOld & AWTO_WDT_B_BITE) != 0)
     {

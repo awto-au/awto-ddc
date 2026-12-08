@@ -81,9 +81,9 @@ BA	22	ms	flash frame armed:flash-frame mode up after %	flash
 BA	23	ms	flash frame armed:frame seen in DDR and frozen after %	flash
 BA	24	-	flash frame armed:capture back to the SDK memory mode	flash
 BA	25	n	flash frame write before this reset:run record unreadable (magic %, check byte wrong), cleared	warning
-D0	01	-	boot:cold power-up (no valid canary in RAM)	boot
+D0	01	-	boot:cold power-up (RAM canary gone)	boot
 D0	02	pc	boot:watchdog bite, %	error
-D0	03	-	boot:warm reset, no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning
+D0	03	-	boot:warm reset (RAM canary kept), no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning
 D0	04	-	boot:watchdog probe reset (test cmd 0x49 / 0x4F)	warning
 D0	05	-	boot:hardware watchdog reset, no capture (an early warning IRQ came)	error
 D1	01	-	boot:main() entered	boot
@@ -356,7 +356,6 @@ E4	0E	-	picture mirrored top-bottom:not built (no _AWTO_ROTATION):stored only	wa
 E4	0F	-	picture rotated 180:not built (no _AWTO_ROTATION):stored only	warning
 E4	20	-	OSD rotated 180 with the picture
 E4	21	-	OSD upright
-CF	01	vport	wake suppressed (cable, once per sleep):%
 CF	02	vport	wake suppressed (EDID read, once per sleep):%
 CF	03	vport	wake suppressed (AUX command, once per sleep):%
 CF	04	vport	wake suppressed (DPCD 600h, once per sleep):%

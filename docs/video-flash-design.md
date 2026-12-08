@@ -387,7 +387,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 - `g_ucAwtoFlashMode`, set at the write-run start (pre-pass included: no mode set may unfreeze the frame), cleared in `VfFinish` (every exit).
 - Held: `SysMachineHandler`, `SysSourceHandler`, `SysMachineWork`, `SysDpRxHandler`, `SysTMDSRxHandler` (`SysMain.c`); a pending power / mode target is logged once (`held until the write ends`), it runs after.
 - Dropped + logged: every `SysMachineRequest` (power key path, DDC/CI VCP D6, power-saving timer, input select, cable resets: outcome `IGNORED:flash mode`), every key (`AwtoKeyRoute`), port status changes (cable / clock / link / DDC / AUX: `ignored port change`), settings flush (nv_gate).
-- Watchdog: FFEA[5] `sf_hlt_wdt_en` must be set (checked, else refused, why 14): the counter stops in flash halts (tSE max 200 ms vs warning 200.1 ms / reset 585.9 ms, `docs/watchdog.md` wd8). Poked per burst, per WRSR pair, in the WIP poll.
+- Watchdog: FFEA[5] `sf_hlt_wdt_en` must be set (checked, else refused, why 14): the counter stops in flash halts (tSE max 200 ms vs warning 367.6 ms / reset 585.9 ms, `docs/watchdog.md`). Poked per burst, per WRSR pair, in the WIP poll.
 - Run limit before the first erase: 4 s scratch (1.25 x 3.2 s datasheet worst case), image + 10 ms per record (1.25 x 8.1 ms measured; 744b3049 has 6 ms: a 175-sector run hit it, below); expiry = why 13, nothing erased.
 - Power LED: one LED on P3.5 (Dan 2026-12-02, #95; P3.6 held low, role unknown). On at start, toggles per page written, then solid on 2 s (ok) or slow blink (1 Hz) 2 s (error), then `SysMachineLedNow`. I2C flash prepare (0x71, #404): LED off through the ISP halt.
 

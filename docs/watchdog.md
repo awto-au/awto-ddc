@@ -132,9 +132,12 @@
 ## Boot reason and early log (task 5)
 
 - First power-on sync line (`AwtoBootReason`, canary only; one function to swap in a hardware flag if the snapshot finds one):
-  `boot: cold power-up` (no valid record) | `boot: watchdog bite, STALL[ TEST], PC bb:pppp fn+off` | `boot: hardware watchdog reset, no capture
-  (an early warning IRQ came)` | `boot: warm reset, no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)` |
-  `boot: watchdog probe reset`. A host-cleared record boots as cold.
+  `boot: cold power-up (RAM canary gone)` | `boot: watchdog bite, STALL[ TEST], PC bb:pppp fn+off` | `boot: hardware watchdog reset, no
+  capture (an early warning IRQ came)` | `boot: warm reset (RAM canary kept), no capture (host ISP 0xEE, or a hardware watchdog reset with
+  interrupts off)` | `boot: watchdog probe reset`.
+- Cold / warm (#138 q9, Dan 2026-12-08): RAM canary = the diag block header ('A' 'D' 1|2 at 0xF6D0, `AWTO_BOOT_CANARY`), written every
+  boot, outside the crt clear, read by `AwtoWdtInit` before `AwtoDiagInit` rewrites it. Not P0_01[6] (sof_rst reads as LVR), not this
+  record: a host-cleared record (or a new record layout) boots as warm with a fresh record, warm count 1.
 - Then stage 1..8, MCU init, Timer2 start, watchdog run-time lines. Times = ms since reset: before Timer2 the WDT counter (cleared by the
   first instruction; 143 us counts on the crystal), carried over the ScalerMcuInitial clear; at the Timer2 start those lines move to Timer2
   time and the episode's T0 becomes -(ms since reset at Timer2 0).
@@ -217,6 +220,21 @@
   A loop-profile build (`-D _AWTO_LOOP_PROF=_ON`, `scripts/loop_prof.py`) in power saving gives the per-handler pass cost.
 - wd8: warning = 1.25 x 160 = 200 ms -> threshold 0x577 = 1399 counts = 200.1 ms; N = 1 (reset 585.9 ms, margin 385.8 ms).
 - stress now holds the D3 (no cable) step into power saving (up to 29 s), so its max gap covers the power-saving passes.
+
+### Unit 3 threshold (#138 q2, Dan 2026-12-08: measure the worst pass, warning = 1.25 x)
+
+- Measured on unit 3, image 507d5c49s, 2026-12-08 (boot 14:54 = ISP reset, 5 h 33 min up incl. a power-saving wake; then an AUTO-key
+  source switch and a menu save over DDC/CI). Slow-pass lines (`AWTO_PSTG_SLOW_MS` 20 ms) and the boot pass report:
+  | case | worst main-loop pass |
+  |---|---|
+  | boot | 236 ms (DISPLAY SETTING, machine work); INITIAL 168 ms |
+  | source switch (AUTO key, auto search to D1 DP 4K60) | 264 ms (DISPLAY SETTING, machine work); 252 ms source handler (SEARCH) |
+  | menu save (brightness, NVRAM flush 3 programs) | 35 ms (set loop) |
+  | wake from power saving (same boot) | 294 ms (DISPLAY SETTING, machine work) |
+- Warning = 1.25 x 294 = 367.5 ms -> threshold 0xA0A = 2570 counts = 367.6 ms; N = 1 (reset 585.9 ms, margin 218.3 ms).
+- Poke gaps of the same boot (stall classes, `g_stAwtoStall`): main 35.6 ms (after the switch + save), wait 21.9 ms (DelayXms),
+  flash 2.5 ms, other 3.1 ms. 1.25 x 35.6 = 44.6 ms was tried: the sim does not boot (sim poke gaps 133-174 ms, crash_sim_test).
+- Record `ucMaxPass` read 255 (>= 8.16 s) on that boot: not explained by the slow-pass lines (#138).
 
 ### SDK wake vs our wake poll (#150, #144)
 

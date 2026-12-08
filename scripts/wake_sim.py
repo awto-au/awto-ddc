@@ -5,7 +5,8 @@ usage: AWTO_SIM_CORE=fast wake_sim.py BIN MAP [--mode 1080p60] [--out tmp/boot]
 - Boot to ACTIVE on D2, switch to D3 (test cmd 0x33: fixed port, no source), force power saving (isr_g_stPowerInfo target).
 - Each step forces power saving again, injects one event, and checks wake / no wake within the bound:
   D2 unplug (wake, "D2 cable unplugged:wake", #138 task 6), D2 plug (wake, "D2 cable plugged in:wake"), sleep with every
-  cable in (no wake: no edge), unplug / plug again in the same episode (suppressed, once per direction),
+  cable in (no wake: no edge), unplug again in the same episode (suppressed, once per episode), plug again (wakes: every
+  plug-in wakes, #145 q8),
   D2 EDID read latch (wake), the same latch again (no wake, "wake suppressed"), DP AUX rx latch (no wake, logged: #163),
   DPCD 600h = D0 (wake).
 - Keys (#132): injected SOURCE wakes only; front UP+DOWN wakes into the console (auto-open off for the case).
@@ -372,12 +373,11 @@ def main():
             f"console {r.m.rd(r.gpio + 3)[0]})")
         r.check(sm["en"] and sm["cols"] == CON_COLS and r.m.rd(r.gpio + 3)[0] != 0, "console on screen after the cable wake")
         r.wake_case("sleep again, cables in, no edge", lambda: None, None, 0)
-        # same episode (no picture since): each direction has woken once; a second unplug / plug is suppressed
+        # same episode (no picture since): a second unplug is suppressed; every plug-in wakes (#145 q8)
         r.wake_case("D2 unplug again (no picture since)", lambda: r.m.wr(D2_PIN, b"\x01"), None, 0)
-        r.wake_case("D2 plug again (no picture since)", lambda: r.m.wr(D2_PIN, b"\x00"), None, 0)
-        sup = [x for x in r.lines() if "suppressed (cable" in x]
-        r.check(any("cable unplug, once per sleep):D2" in x for x in sup) and any("(cable, once per sleep):D2" in x for x in sup),
-                "repeat plug / unplug: suppressed once per direction", str(sup))
+        sup = [x for x in r.lines() if "suppressed (cable" in x]          # read before the plug-in wake starts a new episode
+        r.check(any("cable unplug, once per sleep):D2" in x for x in sup), "repeat unplug: suppressed once per episode", str(sup))
+        r.wake_case("D2 plug again (no picture since)", lambda: r.m.wr(D2_PIN, b"\x00"), "D2 cable plugged in:wake", BOUND_CABLE_MS)
         r.wake_case("D2 EDID read", lambda: r.m.wr(DDC_D2, bytes([r.m.rd(DDC_D2)[0] | 1])), "D2 EDID read while asleep:wake",
                     BOUND_LATCH_MS)
         r.wake_case("D2 EDID read again (no picture since)", lambda: r.m.wr(DDC_D2, bytes([r.m.rd(DDC_D2)[0] | 1])), None, 0)
