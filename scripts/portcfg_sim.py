@@ -12,7 +12,7 @@ usage: portcfg_sim.py BIN MAP [--secs 10]
              (SysSourceScanPortInitial), DDC1 channel enable bit (DDC1_DDC_ENABLE bit 0) clear, isr_g_ucAwtoPortOff = D1 bit
     auto     AUTO key: auto search again, ACTIVE on D3, D1 still never scanned or raised
     veto     test cmd 0x08 (disable D3, on screen): refused line, mask unchanged
-    select   SOURCE, UP (row D1), AUTO: line "D1 enabled by the input selector", mask clear, DDC1 bit set
+    select   SOURCE, DOWN (Auto -> last row, D1 DP-1), AUTO: line "D1 enabled by the input selector", mask clear, DDC1 bit set
     disable  test cmd 0x06 while D1 is the fixed input without signal: disabled line, HPD written low, back to ACTIVE on D3,
              no D1 HPD high after the disable
 Log: tmp/logs/portcfg_sim.log
@@ -36,7 +36,7 @@ EV_PORT = 0xE1                          # sync.tsv E1: arg = AWTO_PORT_WHY_* (E0
 WHY = {1: "boot", 2: "off", 3: "on", 4: "selector", 5: "select", 6: "on screen", 7: "last", 8: "wake", 9: "already off",
        10: "already on", 11: "fixed->auto"}
 A0, A1, IDLE = 0xFF09, 0xFF0A, 0xF8     # key ADC cells (deadport_sim.py)
-KEY_SOURCE, KEY_UP, KEY_AUTO, KEY_MENU = (A1, 0x80), (A0, 0x38), (A0, 0x80), (A0, 0xD0)
+KEY_SOURCE, KEY_DOWN, KEY_AUTO, KEY_MENU = (A1, 0x80), (A1, 0x38), (A0, 0x80), (A0, 0xD0)
 
 
 class HpdWatch(S.Dev):
@@ -156,7 +156,7 @@ def main() -> int:
         stored_off[0] = False                   # from here the registry row is the firmware's own value
         close_console()
         tap(KEY_SOURCE)
-        tap(KEY_UP)
+        tap(KEY_DOWN)                          # opened on Auto (auto search): DOWN wraps to the last row, DP-1 (#137 q1)
         tap(KEY_AUTO)
         bus.wait(1.0)
         check("select: enabled by the selector", "selector" in whys(n) and off_mask() == 0, f"lines {whys(n)} mask 0x{off_mask():02X}")
