@@ -109,7 +109,8 @@ const u8 CD tcVfwDesc[VFW_DESC_B] = {VFW_MAGIC0, VFW_MAGIC1, VFW_MAGIC2, VFW_MAG
 #define VF_OP_WREN              0x06                    // MX25L8006E WREN
 #define VF_PP_LIMIT_MS          4                       // tPP max 3 ms (MX25L8006E) x 1.25: WIP poll after a page program; expiry = page failed
 #define VF_PROG_EN              _BIT5                   // FF6F prog_en (regdb PROGRAM_INSTRUCTION)
-#define VF_PROG_WIN             0xE000                  // the page engine's data: XDATA 0xE000.. (SDK _XDATA_MAP_ACCESS; #415)
+#define VF_PROG_WIN             0xE000                  // the page engine's data: XDATA 0xE000.. (SDK _XDATA_MAP_ACCESS; #415); no
+                                                        // writer XDATA may sit under it (vf_writer.py PROG_WIN, gate vfdual; #427)
 #define VF_PPC_CRUMB            (AWTO_BLK_ADDR + 0)     // #415 page path breadcrumbs (bl-knob no-init bytes, survive a WDT reset): step
 #define VF_PPC_PAGE             (AWTO_BLK_ADDR + 1)     // FF65 right after the page program (address middle byte)
 #define VF_PPC_FF6F             (AWTO_BLK_ADDR + 2)     // FF6F right after the start

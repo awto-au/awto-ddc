@@ -7,7 +7,9 @@ usage: vf_writer.py check --bin IMAGE.bin --map IMAGE.map [--asm-dir tmp/sdcc-po
 - Descriptor (16 B at 0x2800, fw/test/video_flash.h): 'AWVW', copy, bank, len BE, tag = CRC32 of video_flash.h, CRC32 over the bank's
   common [0, 0x2800) + descriptor [0, 12) + copy [16, len). Main's tcAwtoVfCrc = both CRCs: a copy runs only if it is this build's.
 - Checks: zone bounds, bank 14 holds copy A only, the bank-13 zone copy B only, no call out of a copy except into the common area,
-  descriptor / CRC / main's constants, the per-unit EDID tables in one 4 KB sector.
+  descriptor / CRC / main's constants, the per-unit EDID tables in one 4 KB sector, no writer XDATA under the page engine's window.
+- Window (#427): VfuProgram swaps the page into XDATA 0xE000..0xE0FF around the page program; XDATA the copy writes in that span
+  (its own locals, g_stAwtoVfw) lands in the page buffer. fw_build keeps WINDOW_FREE modules out of it (xdata_layout avoid).
 Log: ./tmp/logs/vf_writer.log
 """
 from __future__ import annotations
@@ -33,6 +35,8 @@ MAGIC = b"AWVW"
 COPIES = {"a": (0, 14, "vf_writer_a", "_A"), "b": (1, 13, "vf_writer_b", "_B")}     # key -> (copy id, bank, module, name suffix)
 EXCLUSIVE = {14}                                # sdcc_layout.ZONES: bank 14 holds copy A only
 MAIN_CRC = "_tcAwtoVfCrc"                       # video_flash.c: expected CRC32 of A, B
+PROG_WIN = (0xE000, 0xE100)                     # vf_engine.inc VF_PROG_WIN + 256: the page engine's data window
+WINDOW_FREE = ("vf_writer_a", "vf_writer_b", "video_flash", "video_flash_buf")  # XDATA the copies touch while the window is swapped in
 CALL = re.compile(r"^\s+(?:lcall|ljmp|acall|ajmp)\s+(\S+)", re.MULTILINE)
 AREA = re.compile(r"^\s*\.area\s+(CH\w+)", re.MULTILINE)
 
@@ -61,10 +65,20 @@ def module_areas(asm_dir: Path, mod: str) -> set[str]:
     return set(AREA.findall((asm_dir / f"{mod}.asm").read_text(errors="replace"))) if (asm_dir / f"{mod}.asm").exists() else set()
 
 
+def window_errors(map_text: str) -> list[str]:
+    """XDATA areas of WINDOW_FREE modules that overlap PROG_WIN (map lines 'XS_<module>  addr  len')."""
+    errs = []
+    for mod in WINDOW_FREE:
+        m = re.search(r"^XS_" + mod + r"\s+([0-9A-F]{8})\s+([0-9A-F]{8})", map_text, re.MULTILINE)
+        if m and int(m[2], 16) and int(m[1], 16) < PROG_WIN[1] and int(m[1], 16) + int(m[2], 16) > PROG_WIN[0]:
+            errs.append(f"XDATA of {mod} at {int(m[1], 16):#06x}+{int(m[2], 16)} under the page engine's window {PROG_WIN[0]:#06x}..{PROG_WIN[1]:#06x}")
+    return errs
+
+
 def layout_errors(map_text: str, asm_dir: Path) -> tuple[list[str], dict[str, int]]:
     """(errors, copy key -> length) from the link map + the banked asm of the copy modules."""
     areas, syms = map_areas(map_text), map_syms(map_text)
-    errs, lens = [], {}
+    errs, lens = window_errors(map_text), {}
     for key, (_cid, bank, mod, _suf) in COPIES.items():
         lo, hi = zone_of(key)
         mine = {a for a in module_areas(asm_dir, mod) if a in areas}

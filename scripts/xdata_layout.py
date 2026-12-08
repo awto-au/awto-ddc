@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Pinned XDATA layout: fw/xdata_layout.tsv = one fixed slot per module (module, hole, offset, slot), like fw/bank_map.tsv for code banks.
 
-usage (library): place(old, sizes, holes, reserved, compact=False) -> (rows, info)
+usage (library): place(old, sizes, holes, reserved, compact=False, avoid=None) -> (rows, info)
        xdata_layout.py check --tree T --map fw.map [--layout F]   the tracked file (or the variant image's own layout F) matches the linked map (gate xlayout)
 - Slot kept while the module's XDATA size <= slot and the slot is still free; else the module alone is re-homed (first fit in the gaps).
 - Fragmented (free bytes enough, no single gap) -> compaction (every module moves) with a loud log; none fit -> error.
 - Explicit compaction: fw_build.py --xdata-compact (full-churn build).
+- avoid {module: [(lo, hi)]}: ranges a module's slot must not overlap (kept slots too), e.g. the flash page engine's window (#427).
 Log: ./tmp/logs/xdata_layout.log
 """
 import argparse
@@ -50,8 +51,9 @@ def gaps(holes, taken):
     return out
 
 
-def place(old: dict, sizes: dict, holes, reserved, compact: bool = False, best: bool = False):
+def place(old: dict, sizes: dict, holes, reserved, compact: bool = False, best: bool = False, avoid: dict | None = None):
     """-> (rows {mod: (hole, offset, slot)}, info {moved, kept, compacted, free, largest, per_hole}); SystemExit if it does not fit."""
+    avoid = avoid or {}
     taken = list(reserved)
     rows, moved = {}, []
     hole_of = {a: b for a, b in holes}
@@ -61,12 +63,12 @@ def place(old: dict, sizes: dict, holes, reserved, compact: bool = False, best: 
                 continue
             h, o, s = old[m]
             lo, hi = h + o, h + o + s
-            if h in hole_of and s >= sizes[m] and hi <= hole_of[h] and not any(lo < t[1] and hi > t[0] for t in taken):
+            if h in hole_of and s >= sizes[m] and hi <= hole_of[h] and not any(lo < t[1] and hi > t[0] for t in taken + avoid.get(m, [])):
                 rows[m] = old[m]
                 taken.append((lo, hi))
     todo = sorted((m for m in sizes if m not in rows), key=lambda m: (-sizes[m], m))
-    def find(tk, n):
-        fit = [g for g in gaps(holes, tk) if g[1] - g[0] >= n]
+    def find(tk, n, m):
+        fit = [g for g in gaps(holes, tk + avoid.get(m, [])) if g[1] - g[0] >= n]
         return min(fit, key=lambda g: g[1] - g[0]) if (best and fit) else (fit[0] if fit else None)
 
     def put(m, g, tk):
@@ -76,16 +78,16 @@ def place(old: dict, sizes: dict, holes, reserved, compact: bool = False, best: 
         moved.append(m)
 
     for m in todo:
-        g = find(taken, sizes[m])
+        g = find(taken, sizes[m], m)
         if g is None and not compact:                        # evict one kept module (smallest first) so that both fit
             for k in sorted((k for k in rows if k not in moved), key=lambda k: (rows[k][2], k)):
                 tk = [t for t in taken if t != (addr(rows[k]), addr(rows[k]) + rows[k][2])]
-                g1 = find(tk, sizes[m])
-                if g1 and find(tk + [(g1[0], g1[0] + sizes[m])], sizes[k]):
+                g1 = find(tk, sizes[m], m)
+                if g1 and find(tk + [(g1[0], g1[0] + sizes[m])], sizes[k], k):
                     old_k = rows.pop(k)
                     taken[:] = tk
                     put(m, g1, taken)
-                    put(k, find(taken, sizes[k]), taken)
+                    put(k, find(taken, sizes[k], k), taken)
                     log(f"XDATA: {m} ({sizes[m]} B) re-homed, {k} (slot {old_k[2]} B) evicted to make room")
                     break
             else:
@@ -97,10 +99,10 @@ def place(old: dict, sizes: dict, holes, reserved, compact: bool = False, best: 
             if not compact:                                  # stuck: kept slots may hold slack the sizes do not need, so every module is re-placed
                 log(f"XDATA stuck: {m} needs {sizes[m]} B, {free} B free in gaps -> compaction (every module moves, full-churn flash)")
                 try:
-                    rows, info = place(old, sizes, holes, reserved, compact=True)
+                    rows, info = place(old, sizes, holes, reserved, compact=True, avoid=avoid)
                 except SystemExit:               # first-fit leaves unusable 1 B gaps: best-fit packs tighter (#268)
                     log("XDATA: first-fit compaction failed, retrying best-fit")
-                    rows, info = place(old, sizes, holes, reserved, compact=True, best=True)
+                    rows, info = place(old, sizes, holes, reserved, compact=True, best=True, avoid=avoid)
                 info["compacted"] = True
                 return rows, info
             sys.exit(f"XDATA does not fit holes {[(hex(a), hex(b)) for a, b in holes]}: {m} needs {sizes[m]} B, "

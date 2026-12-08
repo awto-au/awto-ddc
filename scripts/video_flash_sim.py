@@ -556,7 +556,7 @@ def write_cases(r: Run, cases: list[str]) -> None:
 
 
 def engine_cases(r: Run, cases: list[str]) -> None:
-    """Stage 7 engine (bank 14, EA = 0): e-clean = test cmd 0x15 on the scratch sector; i-clean = test cmd 0x14 rewrites IMG_SECTORS of the real
+    """Stage 7 engine (bank 14, EA = 0): e-clean = test cmd 0x15 on the scratch sector (e-clean-b: copy B, 0x18; #427 caught here); i-clean = test cmd 0x14 rewrites IMG_SECTORS of the real
     image (pre-corrupted in the model) in boot_last order; i-guard = a bank-14 sector listed -> refused before any erase; i-lost = a record bad in
     every copy -> pre-pass abort, nothing erased."""
     fwimg = bytes(r.fl.mem)                             # the firmware image as the model holds it
@@ -566,8 +566,9 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         fl.sr = SR_PROT if case == "i-clean" else SR_OPEN        # i-clean: a flash left protected (I2C flasher / old image)
         n_halt = len(fl.halts)
         fl.on_erase = fl.on_page = None
-        if case in ("e-clean", "e-seccrc", "e-progress"):
-            img, secs, tc = E.test_image(SCRATCH), [SCRATCH], TC_VFENGINE
+        ec = case in ("e-clean", "e-clean-b")
+        if ec or case in ("e-seccrc", "e-progress"):
+            img, secs, tc = E.test_image(SCRATCH), [SCRATCH], TC_VFENGINE_B if case == "e-clean-b" else TC_VFENGINE
             fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] = bytes(range(256)) * 16
         else:
             img, tc = fwimg, TC_VFIMAGE
@@ -623,7 +624,7 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         listed = {x for x in secs}
         r.check(all(before[i] == fl.mem[i] for i in range(len(before)) if (i >> 12) not in listed and not NV_LO <= i < NV_HI),
                 f"{case}: no byte outside the listed sectors changed")
-        if case in ("e-clean", "e-progress"):
+        if ec or case == "e-progress":
             r.check(v["wr_ms"] >= halt_ms * WR_MS_MIN, f"{case}: write phase {v['wr_ms']} ms incl. the EA = 0 time (flash halts {halt_ms:.0f} ms, "
                     f"sim wall {ms:.0f} ms): the ms clock no longer stops in the engine (#416)")
         if case == "e-progress":
@@ -637,16 +638,20 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             say(f"      progress row: on {on} rot {rot} addr {addr:#x}, cells {bytes(cells).hex()}")
             r.check(on == 1 and buf == want and bytes(cells) == want, "e-progress: 'flash write: sector 1 / 1' written into the console row by the copy (EA = 0)",
                     f"buf {buf.hex()} want {want.hex()}")
-        if case in ("e-clean", "i-clean"):
+        if ec or case == "i-clean":
             r.check(v["wr_flags"] == WR_FLAGS_ALL | (WR_F_WRSR if case == "i-clean" else 0), f"{case}: flags {v['wr_flags']:#x}")
             r.check(fl.wrsr == ([SR_OPEN] if case == "i-clean" else []), f"{case}: WRSR only on a protected flash (one), none on an open one", str(fl.wrsr))
-            want = secs if case == "e-clean" else E.sector_order(secs)
-            r.check(case != "e-clean" or v["wr_before"] == F.SECTOR - F.PAGES_PER_SECTOR, "e-clean: the engine counted the old content before its erase (4096 - 16 bytes 0xFF)", str(v["wr_before"]))
+            want = secs if ec else E.sector_order(secs)
+            r.check(not ec or v["wr_before"] == F.SECTOR - F.PAGES_PER_SECTOR, "e-clean: the engine counted the old content before its erase (4096 - 16 bytes 0xFF)", str(v["wr_before"]))
             r.check(v["state"] == ST_OK and v["wr_done"] == len(secs) and v["wr_flags"] & ~WR_F_WRSR == WR_FLAGS_ALL and fl.ea == {0},
                     f"{case}: every sector written + verified, EA = 0 at every erase / program", str(v))
-            r.check(order == want and (case == "e-clean" or set(order[-2:]) == {0, 1}), f"{case}: erase order = header order (boot_last: bank 0 common sectors last)", str(order))
+            r.check(order == want and (ec or set(order[-2:]) == {0, 1}), f"{case}: erase order = header order (boot_last: bank 0 common sectors last)", str(order))
             r.check(all(fl.mem[x * F.SECTOR:(x + 1) * F.SECTOR] == img[x * F.SECTOR:(x + 1) * F.SECTOR] for x in secs), f"{case}: flash == the image in every listed sector")
             r.check(r.m.rd(r.fm)[0] == 0 and r.m.rd(IE, 1, "sfr")[0] >> 7 == 1, f"{case}: flash mode off, EA back on")
+            if case == "e-clean-b":
+                r.check(v["copy"] == 1, "e-clean-b: copy B ran the write", str(v["copy"]))
+                werr = VW.window_errors(Path(r.a.map).read_text(errors="replace"))
+                r.check(not werr, "e-clean-b: no writer XDATA under the page engine's window (#427)", "; ".join(werr))
             r.check(r.reset_seen == (1 if case == "i-clean" else 0), f"{case}: {'image run ends in a self-reset' if case == 'i-clean' else 'scratch run returns, no reset'}")
         elif case == "e-seccrc":
             r.check(v["state"] == ST_FAIL and v["why"] == 10 and fl.erases == [SCRATCH * F.SECTOR] and r.reset_seen == 0,
@@ -877,7 +882,7 @@ def main() -> int:
     a = ap.parse_args()
     cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts", "e7", "e9", "nibble1", "range",
                        "w-clean", "w-retry", "w-all-bad", "w-guard", "w-two", "w-live",
-                       "e-clean", "e-seccrc", "e-progress", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events",
+                       "e-clean", "e-clean-b", "e-seccrc", "e-progress", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events",
                        "a-noframe", "a-scratch", "m-guard", "m-last", "m-cut", "a-image"]
     wcases = [c for c in cases if c.startswith("w-")]
     ecases = [c for c in cases if c[:2] in ("e-", "i-")]
