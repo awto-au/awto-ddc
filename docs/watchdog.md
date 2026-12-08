@@ -234,7 +234,12 @@
 - Warning = 1.25 x 294 = 367.5 ms -> threshold 0xA0A = 2570 counts = 367.6 ms; N = 1 (reset 585.9 ms, margin 218.3 ms).
 - Poke gaps of the same boot (stall classes, `g_stAwtoStall`): main 35.6 ms (after the switch + save), wait 21.9 ms (DelayXms),
   flash 2.5 ms, other 3.1 ms. 1.25 x 35.6 = 44.6 ms was tried: the sim does not boot (sim poke gaps 133-174 ms, crash_sim_test).
-- Record `ucMaxPass` read 255 (>= 8.16 s) on that boot: not explained by the slow-pass lines (#138).
+- Image ea5a9cd7 (warning 367.6 ms) on unit 3, 2026-12-08: boot (video-flash self-reset) passes INITIAL 168, SEARCH 432 (source
+  handler 301 ms segment), DISPLAY SETTING 280 ms; AUTO switch 263 ms; menu save: no slow pass. No bite: the warning counts poke
+  gaps (pokes inside the bounded waits), worst 35.7 ms main / 21.8 ms wait. A pass-based limit from this boot would be 540 ms
+  (margin to the reset 45.8 ms); the poke-gap limit 44.6 ms needs the sim's gaps fixed first. Decision open in #138.
+- Record `ucMaxPass` reads 255 (>= 8.16 s) after a switch: false. `AWTO_WDT_PASS` takes a gap < 0x8000 as real, so a Timer2
+  counter rebase (`ScalerTimerCheckTimerEvent`) from above 32.8 s gives a bogus 17 s gap. #138.
 
 ### SDK wake vs our wake poll (#150, #144)
 
