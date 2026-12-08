@@ -437,7 +437,6 @@ def cmd_selftest(_extra: list[str]) -> int:
 # --------------------------------------------------------------------------
 SDCC_BE_BIN = "/usr/local/bin"     # awto-sdcc main (= dev.py build SDCC_INSTALL)
 FW = TMP / "fw"
-BOOT_PORTS = {"DP": "_D1_INPUT_PORT", "HDMI": "_D2_INPUT_PORT"}               # debug port before first ACTIVE (#28)
 MODES = {"1080p50": "1920x1080@50.000", "1080p60": "1920x1080@60.000", "4k30": "3840x2160@30.000",
          "4k60": "3840x2160@60.000", "4k5994": "3840x2160@59.940",
          "off": "off"}                  # off: remove the connector from the desktop, other monitors unchanged
