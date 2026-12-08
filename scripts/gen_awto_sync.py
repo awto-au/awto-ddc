@@ -439,7 +439,7 @@ def console_rows(n: int, word: int, w: int, txt0: int) -> int:
 MON_WORST = {1: "ADC A3 DP HPD out (pin 97) FF -> FF", 3: "loop 65535/s, longest watchdog gap 6553.5 ms",
              5: "CPU busy 255 %, worst pass 255.937 ms, headroom 4095/s", 4: "up 4660 h 59 min 59 s, stack FF", 2: "IOSC trim 4294967295",
              6: "cache miss 6553.5 % of 65535 k reads/s"}
-MON_BEAT = (3, 5, 4, 2)                              # fw/diag/monitor.c push order on the beat
+MON_BEAT = (3, 5, 6, 4, 2)                           # fw/diag/monitor.c push order on the beat (6 = cache, #422)
 
 
 def line_check(r: list, wraps: bool = False) -> int:

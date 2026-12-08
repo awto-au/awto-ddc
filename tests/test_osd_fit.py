@@ -33,8 +33,9 @@ def test_too_long_card_text_fails():
 
 
 def test_old_info_width_fails():
-    d = dict(D, AWTO_INFO_COLS="28")             # before 2026-11-27: the swing row reached the frame cell (unit 2, Dan)
-    assert any(f.startswith("FAIL info swing") for f in fails(F.check(ROWS, d, CT)))
+    d = dict(D, AWTO_INFO_COLS="28")             # before 2026-12-09: colour "YCbCr 4:2:2 16 bit" / HDMI link reach the frame cell
+    f = fails(F.check(ROWS, d, CT))
+    assert any(x.startswith("FAIL info colour") for x in f) and any(x.startswith("FAIL info link hdmi") for x in f)
 
 
 def test_old_wdt_width_fails():
@@ -51,3 +52,6 @@ def test_card_texts_indexes_match_defines():
     assert CT[F.evaluate("AWTO_CT_INFO", D)] == "Information"
     assert CT[F.evaluate("AWTO_CT_FOUND", D)] == "Found by"
     assert CT[F.evaluate("AWTO_CT_WHY", D) + F.evaluate("AWTO_SEL_WHY_FAST_WAKE", D)] == "Fast wake"
+    assert CT[F.evaluate("AWTO_CT_LINK", D)] == "Link"
+    assert CT[F.evaluate("AWTO_CT_COLOUR", D)] == "Colour" and CT[F.evaluate("AWTO_CT_FW", D)] == "Firmware"
+    assert CT[F.evaluate("AWTO_CT_CSPACE", D) + F.evaluate("AWTO_CT_CSPACES", D) - 1] == "RAW"

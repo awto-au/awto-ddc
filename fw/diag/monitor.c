@@ -23,6 +23,9 @@ static BYTE AwtoMonMoved(BYTE ucA, BYTE ucB, BYTE ucStep)
 static __xdata DWORD s_ulMonRef;
 static __xdata DWORD s_ulMonMiss;
 static __xdata BYTE s_ucMonCacheOk;             // 0 = no previous counts (boot, monitor switched on)
+static __xdata DWORD s_ulMonCacheV;             // last second's row value (k reads/s << 16 | misses per 1000 reads)
+static __xdata WORD s_usMonCachePm;             // miss rate of the last row written
+static __xdata BYTE s_ucMonCacheNew;            // a moved row went out this second: the heartbeat in the same pass skips its own
 
 void AwtoMonCacheOn(void)                       // boot (AwtoDiagInit): trg_type 0 = run while pm_mtr_en = 1
 {
@@ -43,7 +46,9 @@ static DWORD AwtoMonCnt(WORD usReg)             // 32-bit counter, high byte fir
     return ulV;
 }
 
-void AwtoMonCache(void)                         // every 1 s (AwtoDiagMainPass): one EA 06 row with the last second's miss rate
+// Every 1 s (AwtoDiagMainPass): the last second's miss rate; an EA 06 row in the heartbeat (AwtoMonSample) and when it moved by more than
+// AWTO_MON_CACHE_STEP since the last row (Dan 2026-12-09: 1 row/s filled the DRAM log in ~9 h).
+void AwtoMonCache(void)
 {
     DWORD ulRef;
     DWORD ulMiss;
@@ -67,7 +72,21 @@ void AwtoMonCache(void)                         // every 1 s (AwtoDiagMainPass):
         return;
     }
     ulDr /= 1000;
-    AwtoSyncPush(AWTO_SYNC_EV_MON, AWTO_MON_EV_CACHE, (((ulDr > 0xFFFF) ? 0xFFFFUL : ulDr) << 16) | ((ulPm > 0xFFFF) ? 0xFFFFUL : ulPm));
+    ulPm = (ulPm > 0xFFFF) ? 0xFFFFUL : ulPm;
+    s_ulMonCacheV = (((ulDr > 0xFFFF) ? 0xFFFFUL : ulDr) << 16) | ulPm;
+    s_ucMonCacheNew = 0;
+    if(s_ucMonCacheOk == 1)
+    {
+        s_ucMonCacheOk = 2;                     // second sample: the first rate, logged with the next heartbeat
+        s_usMonCachePm = (WORD)ulPm;
+        return;
+    }
+    if((((WORD)ulPm > s_usMonCachePm) ? ((WORD)ulPm - s_usMonCachePm) : (s_usMonCachePm - (WORD)ulPm)) > AWTO_MON_CACHE_STEP)
+    {
+        s_usMonCachePm = (WORD)ulPm;
+        s_ucMonCacheNew = 1;
+        AwtoSyncPush(AWTO_SYNC_EV_MON, AWTO_MON_EV_CACHE, s_ulMonCacheV);
+    }
 }
 
 void AwtoMonSample(void)
@@ -160,6 +179,12 @@ void AwtoMonSample(void)
         ucLog++;
     }
 #endif
+    if((ucBeat != 0) && (s_ucMonCacheOk == 2) && (s_ucMonCacheNew == 0))     // #422: the cache miss rate rides the heartbeat
+    {
+        s_usMonCachePm = (WORD)s_ulMonCacheV;
+        AwtoSyncPush(AWTO_SYNC_EV_MON, AWTO_MON_EV_CACHE, s_ulMonCacheV);
+        ucLog++;
+    }
     if((ucBeat != 0) || (g_stAwtoMon.ucStack != s_ucMonStack))
     {
         s_ucMonStack = g_stAwtoMon.ucStack;

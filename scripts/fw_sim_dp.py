@@ -5,7 +5,7 @@ usage: fw_sim_dp.py BIN MAP [--case dp|hdmi-dpidle|all] [--mode 1080p60] [--inst
   dp           D1 DP source with video, HDMI D2 cable in but no TMDS: want ACTIVE on D1
   hdmi-dpidle  HDMI video on D2, DP cable in (HPD/AUX up) but no video stream: want ACTIVE on D2 (DP must not take over)
 Model: fw_sim.video_devs (regdb reset, D2 cable, DPCD access port PBA_C1..C4, measure/auto-function cells) + DP cable pins
-  PA3=0 PA4=1 PA5=1 (bD1_CONNECT, RL6449_AWTO_JXC4K.h). DP is modelled at the ScalerDp* dispatch level, like HDMI at
+  PA3=1 PA4=1 PA5=1 (bD1_CONNECT false = cable in, RL6449_AWTO_JXC4K.h). DP is modelled at the ScalerDp* dispatch level, like HDMI at
   ScalerTMDS*: NormalPreDetect / ScanInputPort / StableDetect stubbed; link training, MSA and the DP PHY are not modelled.
 Report: mode timeline, active port, DPCD 0x00000..0x0000F from the access-port model, IIC_CH_SEL (FF22 bits 2:0 = DDC n).
 Log: tmp/logs/fw_sim_dp.log
@@ -20,7 +20,7 @@ import unit_health as H
 
 D1, D2 = 4, 5                       # Global.h _D1_INPUT_PORT / _D2_INPUT_PORT
 SOURCE_HDMI, SOURCE_DP, SOURCE_NONE = 3, 4, 5
-DP_CABLE = {0xFE33: 0, 0xFE34: 1, 0xFE35: 1}
+DP_CABLE = {0xFE33: 1, 0xFE34: 1, 0xFE35: 1}   # SDK cable status = !PCB_D1_PIN() (SysSource.c): PA3 (pin 17) high = cable in
 DDC_NAMES = {0: "VGA_DDC", 1: "DDC0", 2: "DDC1 (D1 DP AUX)", 3: "DDC2 (D2 HDMI)", 4: "DDC3"}
 PORT_NAMES = {D1: "D1 DP", D2: "D2 HDMI", 6: "D3 HDMI", 0x0A: "none"}
 
@@ -45,12 +45,35 @@ def stubs(m, case: str, pclk: int, calls: list):
         return {"val": SOURCE_NONE}
     m.stub("ScalerTMDSNormalPreDetect", pre_tmds)
     m.stub("ScalerTMDSScanInputPort", scan_tmds)
-    m.stub("ScalerTMDSStableDetect", lambda m_, r: {"carry": 1})
+    m.stub("ScalerTMDSStableDetect", lambda m_, r: {"carry": int(case == "hdmi-dpidle")})   # dp: else the boot fast path (cached D2) takes HDMI
     m.stub("ScalerDpNormalPreDetect", pre_dp)
     m.stub("ScalerDpScanInputPort", scan_dp)
     m.stub("ScalerDpStableDetect", lambda m_, r: {"carry": int(case == "dp")})
     m.stub("ScalerSyncDpCheckUrgentHotPlugEventExist", lambda m_, r: {"carry": 0})
     m.stub("ScalerMcuDdcciSwitchPort", lambda m_, r: calls.append(r["a2"]))     # watch: port argument per call
+
+
+DP_LANES, DP_RATE_HBR2 = 4, 0x14    # Global.h _DP_LINK_HBR2: the link a 4K60 DP source trains (unit 3)
+
+
+def session_dp(m, pclk: int):
+    """DP source on D1 in an osd_render.Session (its HDMI model's stubs come first): the HDMI source is switched off by the
+    caller (bus.hdmi.present = False); TMDS stable patched off (else the boot fast path takes the cached D2), DP pre-detect /
+    scan / stable on D1, trained link 4 lanes HBR2 (the link registers are not modelled)."""
+    m.patch_const("ScalerTMDSStableDetect", 0)
+    stubs_dp = {"ScalerDpNormalPreDetect": lambda m_, r: {"carry": int((r["a1"] & 255) == D1)},
+                "ScalerDpStableDetect": lambda m_, r: {"carry": 1},
+                "ScalerDpGetLaneCount": lambda m_, r: {"val": DP_LANES},
+                "ScalerDpGetLinkRate": lambda m_, r: {"val": DP_RATE_HBR2}}
+
+    def scan_dp(m_, r):
+        if (r["a1"] & 255) == D1:
+            m_.wr(m_.addr("isr_g_usInputPixelClk"), pclk.to_bytes(2, "big"))
+            return {"val": SOURCE_DP}
+        return {"val": SOURCE_NONE}
+    for name, fn in stubs_dp.items():
+        m.stub(name, fn)
+    m.stub("ScalerDpScanInputPort", scan_dp)
 
 
 def run_case(binp: Path, mapp: Path, case: str, mode: str, max_instr: int, log) -> tuple[bool, list[str]]:

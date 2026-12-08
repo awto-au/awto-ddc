@@ -491,7 +491,6 @@ void AwtoHtSync(BYTE *puc)                          // unix s BE x4, ms BE x2, U
 #define AWTO_SD_F_DONE                  0x01    // g_ucAwtoSdFlags: DONE written since the last ACTIVE
 #define AWTO_SD_F_FAIL                  0x02    // FAILED written since the last DONE / episode start
 #define AWTO_SD_F_PHY                   0x04    // a PHY set-up span is open
-#define AWTO_SD_KIND_DP                 3
 #define AWTO_SD_ARG_PORT                0x03    // DONE / LINK arg: port index
 #define AWTO_SD_ARG_KIND                2       // shift
 #define AWTO_SD_ARG_RETRY               4       // DONE shift
@@ -503,6 +502,7 @@ void AwtoHtSync(BYTE *puc)                          // unix s BE x4, ms BE x2, U
 extern BYTE ScalerDpRx1GetDpcdInfo(BYTE ucH, BYTE ucM, BYTE ucL);
 extern BYTE ScalerGetDataPortBit(WORD usAddr, BYTE ucValue, BYTE ucAnd);
 __xdata BYTE g_ucAwtoSdFlags;
+__xdata WORD g_usAwtoSyncMs = AWTO_SYNC_MS_NONE;
 volatile __xdata BYTE isr_g_ucAwtoDpLtN;        // DP_INT.c: training pattern 1 starts since the episode / visit start
 static __xdata WORD s_usSdScan, s_usSdTiming, s_usSdPhy0, s_usSdAct;
 static __xdata BYTE s_ucSdPhyMs, s_ucSdPhyN, s_ucSdRetry, s_ucSdLast;
@@ -530,6 +530,7 @@ static void AwtoSdClear(void)                       // search left a port: the n
 static void AwtoSdReset(void)                       // new episode, or the picture was lost
 {
     AwtoSdClear();
+    g_usAwtoSyncMs = AWTO_SYNC_MS_NONE;
     isr_g_ucAwtoDpLtN = 0;                          // trainings happen before the visit lines: only a new episode clears them
     g_ucAwtoSdFlags = 0;
 }
@@ -554,7 +555,7 @@ void AwtoSdPhy(BYTE ucEnd)                          // ScalerTMDSPhySetDeferred:
     s_ucSdPhyN += (s_ucSdPhyN < 3) ? 1 : 0;
 }
 
-static BYTE AwtoSdKind(BYTE ucPort)                 // 0 DVI, 1 HDMI 1.4 (TMDS 1:10), 2 HDMI 2.0 (1:40), 3 DP
+BYTE AwtoSdKind(BYTE ucPort)                        // 0 DVI, 1 HDMI 1.4 (TMDS 1:10), 2 HDMI 2.0 (1:40), 3 DP (also the info card)
 {
     BYTE ucKind = 0;
 
@@ -612,6 +613,7 @@ static void AwtoSdMode(BYTE ucMode)
             g_ucAwtoSdFlags &= ~AWTO_SD_F_TAIL;
         }
         ucN = (ucKind == AWTO_SD_KIND_DP) ? isr_g_ucAwtoDpLtN : s_ucSdPhyN;
+        g_usAwtoSyncMs = AwtoSdRel();               // the DONE line's ACTIVE ms: the info card's time to sync
         AwtoPassReport();
         AwtoSyncPush(AWTO_SYNC_EV_SDONE, (ucPort - _D1_INPUT_PORT) | (ucKind << AWTO_SD_ARG_KIND) | (((s_ucSdRetry > 3) ? 3 : s_ucSdRetry) << AWTO_SD_ARG_RETRY) |
                      (((ucN > 3) ? 3 : ucN) << AWTO_SD_ARG_N), (AwtoSd12(s_usSdScan) << 20) | (AwtoSd12(s_usSdTiming) << 8) | s_ucSdPhyMs);

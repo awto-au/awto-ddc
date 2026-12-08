@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Render every OSD card, the source selector, the console and the awto menu in one fw_sim boot (awto-ddc#124, #134).
 
-usage: AWTO_SIM_CORE=fast card_shot.py BIN MAP [--out DIR] [--prefix new_] [--mode 1080p60] [--only NAME,...]
+usage: AWTO_SIM_CORE=fast card_shot.py BIN MAP [--out DIR] [--prefix new_] [--mode 1080p60] [--only NAME,...] [--input hdmi|dp]
+- --input dp: the source on DP-1 (D1, fw_sim_dp.session_dp), no HDMI source; default HDMI on D2.
 - One boot, then per shot: test command bytes (fw/test/testcmd.c), a wait, a snapshot, then clear (0x27) and MENU.
 - Per shot: DIR/<prefix><name>.png = panel at 1/2 size (centring), DIR/<prefix><name>_crop.png = the OSD box at 1x.
 - Checks logged per shot: OSD on, box centre vs panel centre (px), box size. A shot whose OSD is off is flagged.
@@ -17,6 +18,8 @@ from pathlib import Path
 from _log import log_line as _log_line
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fw_sim as FS
+import fw_sim_dp as DP
 import numpy as np
 import osd_model as M
 import osd_render as R
@@ -142,12 +145,16 @@ def main():
     ap.add_argument("--wait", type=float, default=1.0, help="sim seconds after the last command before the snapshot")
     ap.add_argument("--bg", default="grey", help="test pictures, comma separated: " + ", ".join([*R.BGS, "checker", "bars"]))
     ap.add_argument("--opaque", action="store_true", help="also render each shot with blending off (model)")
+    ap.add_argument("--input", choices=("hdmi", "dp"), default="hdmi", help="source: HDMI on D2 or DP on D1")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     only = set(filter(None, a.only.split(",")))
     say(f"{a.bin.name}: shots -> {a.out}/{a.prefix}*")
     cells = {}
-    s = R.Session(a.bin, a.map, a.mode)
+    s = R.Session(a.bin, a.map, a.mode, devs=[FS.Cells(DP.DP_CABLE)] if a.input == "dp" else ())
+    if a.input == "dp":
+        s.bus.hdmi.present = False
+        DP.session_dp(s.bus.m, s.bus.hdmi.PCLK)
     try:
         s.boot()
         for name, cmds in SHOTS:

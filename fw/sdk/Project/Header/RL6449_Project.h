@@ -1426,7 +1426,8 @@ extern unsigned char AwtoMemFlashReady(void);    // 1 = flash-frame mode is the 
 #define AWTO_MON_EV_LOOP                                        3       // value = passes/s << 16 | longest watchdog poke gap, ms
 #define AWTO_MON_EV_HEAD                                        5       // paced loop only (AWTO_LOOP_PACING > 0), on the beat: value = busy % << 24 | worst busy pass (1/16 ms) << 12 | passes/s (12 bit each, clamped)
 #define AWTO_MON_EV_UP                                          4       // value = uptime s << 8 | stack high-water (SP)
-#define AWTO_MON_EV_CACHE                                       6       // #422 every 1 s, own row: value = program reads / s in k << 16 | misses per 1000 reads (cache meter FDB3..FDC4)
+#define AWTO_MON_EV_CACHE                                       6       // #422 in the heartbeat + when it moves > AWTO_MON_CACHE_STEP: value = program reads / s in k << 16 | misses per 1000 reads (cache meter FDB3..FDC4)
+#define AWTO_MON_CACHE_STEP                                     50      // misses per 1000 reads: a move of more than 5 points writes a row (Dan 2026-12-09, #422)
 #define AWTO_MON_MS                                             10000   // sample period: the values drift over minutes (IOSC trim constant 30 min at 350.8 MHz); a key ladder is held, not pulsed, to show
 #define AWTO_MON_BEAT_K                                         30      // heartbeat = every K samples (5 min): all rows again; between them only a changed row
 #define AWTO_MON_ADC_STEP                                       16      // an ADC row changed = a channel moved 2 codes (8 per code)
@@ -1841,6 +1842,10 @@ extern void AwtoSyncPoll(void);
 extern void AwtoSdPhy(unsigned char ucEnd);
 extern void AwtoSdTick(void);
 extern __xdata unsigned char g_ucAwtoSdFlags;
+extern __xdata unsigned int g_usAwtoSyncMs;        // time to sync of the picture on screen: episode start (search / switch / power-on) to ACTIVE, ms (#357)
+#define AWTO_SYNC_MS_NONE                                       0xFFFF  // g_usAwtoSyncMs: no ACTIVE since the episode start
+extern unsigned char AwtoSdKind(unsigned char ucPort);    // 0 DVI, 1 HDMI 1.4 (TMDS 1:10), 2 HDMI 2.0 (1:40), AWTO_SD_KIND_DP
+#define AWTO_SD_KIND_DP                                         3
 extern volatile __xdata unsigned char isr_g_ucAwtoDpLtN;
 #define AWTO_SD_PHY_BEGIN()                                     { if((isr_g_ucTMDSRxPhyPend[0] | isr_g_ucTMDSRxPhyPend[1]) != 0) { AwtoSdPhy(0); } }
 #define AWTO_SD_PHY_END()                                       AwtoSdPhy(1)
@@ -2133,8 +2138,8 @@ extern void AwtoPanelForeign(unsigned char ucWhat);
 #define AWTO_OSD_GLYPH_BLANK                                    0       // text-layer glyph id 0 = space
 #define AWTO_OSD_CELL_B2(fg, bg)                                ((unsigned char)(((fg) << 4) | (bg)))     // 1-bit char byte 2: fg / bg 4-bit palette index, bg 0 = transparent
 // Map B (#357): a card in font B (delay set 2) beside the open console (font A). SRAM, words: A rows + end, B rows + end, B cells, A cells, glyphs.
-#define AWTO_MAPB_ROWS                                          12      // tallest card: info card, DP, ACTIVE (console.c static_assert)
-#define AWTO_MAPB_COLS                                          29      // widest card: info card
+#define AWTO_MAPB_ROWS                                          15      // tallest card: info card, ACTIVE, with the port rows (console.c static_assert)
+#define AWTO_MAPB_COLS                                          32      // widest card: info card
 #define AWTO_MAPB_WORDS                                         (AWTO_MAPB_ROWS + 1 + AWTO_MAPB_COLS * AWTO_MAPB_ROWS)
 #define AWTO_PAL_CARDB_INK                                      7       // tAwtoPal blue deep: the console re-uses 1..4 (Realtek blue = its green)
 #define AWTO_PAL_CARDB_DIM                                      5       // tAwtoPal grey 6E
