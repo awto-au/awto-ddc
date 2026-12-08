@@ -1435,6 +1435,12 @@ void RTDFlashRestoreBriCon(void)
 //--------------------------------------------------
 void RTDFlashLoadColorSetting(BYTE ucColorTempType)
 {
+#ifdef _AWTO_NEW_SETTINGS
+    if(AwtoNvPendingColor(ucColorTempType) != 0)
+    {
+        return;
+    }
+#endif
 #if(_OGC_SUPPORT == _ON)
     if(GET_OSD_GAMMA() != _GAMMA_OFF)
     {

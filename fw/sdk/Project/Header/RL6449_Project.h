@@ -145,6 +145,7 @@ extern __xdata unsigned char g_ucAwtoNvDdc;                     // a DDC/CI requ
 extern __xdata unsigned char g_ucAwtoNvInDdc;                   // inside the DDC/CI handler now
 extern __xdata unsigned char g_ucAwtoNvSwitch;                  // an input switch since the last service
 extern void AwtoNvLoad(void);                                   // AwtoSetInit: aux rows, stored input
+extern unsigned char AwtoNvPendingColor(unsigned char ucType); // pending User gains take precedence over flash
 extern void AwtoNvService(void);                                // AwtoSetLoop: the flush gate
 extern void AwtoNvFlush(void);                                  // power-off / saving entry: write all dirty items now
 extern void AwtoNvFlashPrep(void);                              // test cmd AWTO_TC_FLASH_PREP: save all now, LED 'flash in progress', g_ucAwtoFlashPrep++

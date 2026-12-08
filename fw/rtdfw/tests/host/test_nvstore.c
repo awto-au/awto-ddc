@@ -41,6 +41,8 @@ static int16_t sdk[256];
 static int sdk_puts, aux_dirty, commits;
 int16_t set_sdk_get(uint8_t id) { return sdk[id]; }
 void set_sdk_put(uint8_t id, int16_t v) { sdk[id] = v; sdk_puts++; }
+static uint8_t prepare_id;
+uint8_t set_sdk_prepare(uint8_t id) { return id == prepare_id; }
 void set_nv_dirty(void) { aux_dirty++; }
 void set_nv_commit(uint8_t show) { (void)show; commits++; }
 
@@ -86,6 +88,13 @@ int main(void)
     CHECK(set_put(SET_ID_BRIGHTNESS, 61, 1) && sdk_puts == n && ap_calls == 0, "unchanged sdk row: no put, no apply");
     sdk[SET_ID_BRIGHTNESS] = 500;
     CHECK(set_get(SET_ID_BRIGHTNESS) == 100, "sdk value clamped to the row range");
+
+    /* Equal RGB-style edits may still need a mode transition, store and apply (#371). */
+    prepare_id = SET_ID_USER_RED;
+    n = sdk_puts; ap_calls = 0;
+    CHECK(set_put(SET_ID_USER_RED, sdk[SET_ID_USER_RED], 1) && sdk_puts == n + 1 && ap_calls == 1,
+          "equal SDK edit prepared and applied");
+    prepare_id = 0;
 
     /* 2. aux row: dirty only on a change; non-nv rows never dirty */
     n = aux_dirty;

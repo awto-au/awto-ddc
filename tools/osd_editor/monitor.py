@@ -1329,6 +1329,7 @@ class MonitorPage(QWidget):
                 for p in peers:
                     p.set_ok(v)
             self.say(f"unit {n} live {name}: drag {what}: {stats}, read back {res['readback']}{'' if res['verified'] else ' (differs)'}")
+            self._colour_readback(n, name)
         self._strip_text(n)
         self.emit("live", **{k: res[k] for k in ("unit", "name", "from", "to", "values", "writes", "saves", "readback", "verified", "error")})
 
@@ -1554,7 +1555,9 @@ class MonitorPage(QWidget):
             if n == self.cur:
                 for p in peers:
                     p.set_ok(v)
-            if read_after:
+            if name in ("colour_temp", "user_red", "user_green", "user_blue"):
+                self._colour_readback(n, name, include_self=True)
+            elif read_after:
                 self._readback(n, name, r)               # a flip shows what the unit now reports, not what was sent
             return ""
 
@@ -1575,6 +1578,14 @@ class MonitorPage(QWidget):
 
     def read_via_vcp(self, name: str) -> bool:
         return name in VCP_ROW or name in ("input", "screensaver_now")
+
+    def _colour_readback(self, n: str, name: str, include_self: bool = False):
+        """Preset changes update gains; RGB edits may select User. Read the dependent rows from this unit."""
+        names = ("colour_temp", "user_red", "user_green", "user_blue")
+        if name in names:
+            for dep in names:
+                if include_self or dep != name:
+                    self._readback(n, dep, row_of(dep))
 
     def _readback(self, n: str, name: str, r: dict, after=None):
         if self.read_via_vcp(name):

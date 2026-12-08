@@ -1999,6 +1999,7 @@ nv_gate:AwtoNvGroup
 nv_gate:AwtoNvLoad
 nv_gate:AwtoNvLog
 nv_gate:AwtoNvMark
+nv_gate:AwtoNvPendingColor
 nv_gate:AwtoNvService
 nv_gate:AwtoNvSnap
 nv_gate:AwtoNvTestWrite
@@ -2009,6 +2010,7 @@ nv_gate:set_ap_sdk_sys
 nv_gate:set_nv_commit
 nv_gate:set_nv_dirty
 nv_gate:set_sdk_get
+nv_gate:set_sdk_prepare
 nv_gate:set_sdk_put
 nvram:nv_blank
 nvram:nv_find

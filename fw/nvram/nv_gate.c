@@ -155,6 +155,12 @@ static void AwtoNvWrite(BYTE ucWhy)
         UserCommonNVRamSetSystemData(_SOURCE_SCAN_TYPE, s_ucNvB);
         AwtoNvGroup(AWTO_NV_LOG_G_SYS);
     }
+    // Store the User triple before publishing its mode, avoiding a new User selection ahead of its gains (#371).
+    if((s_ucNvMaskW & AWTO_NV_CT) != 0)
+    {
+        UserCommonFlashSaveItem((EnumFlashItemIDType)s_ucNvCtId, s_pucNvCt, 6);
+        AwtoNvGroup(AWTO_NV_LOG_G_COLOUR);
+    }
     if((s_ucNvMaskW & AWTO_NV_OSD) != 0)
     {
         s_ucNvA = GET_OSD_INPUT_PORT_OSD_ITEM();
@@ -166,10 +172,6 @@ static void AwtoNvWrite(BYTE ucWhy)
     if((s_ucNvMaskW & AWTO_NV_BRI) != 0)
     {
         UserCommonFlashSaveItem((EnumFlashItemIDType)s_ucNvBriId, s_pucNvBri, 4);
-    }
-    if((s_ucNvMaskW & AWTO_NV_CT) != 0)
-    {
-        UserCommonFlashSaveItem((EnumFlashItemIDType)s_ucNvCtId, s_pucNvCt, 6);
     }
     if((s_ucNvMaskW & AWTO_NV_SIX) != 0)
     {
@@ -444,6 +446,32 @@ static BYTE AwtoTo255(int iV)
     return AWTO_PCT_TO_255(iV);
 }
 
+// An equal gain written at a preset is still an edit: it selects User (#371).
+BYTE set_sdk_prepare(BYTE ucId)
+{
+    if((ucId >= AWTO_SET_USER_RED) && (ucId <= AWTO_SET_USER_BLUE) &&
+       (GET_COLOR_TEMP_TYPE() != _CT_USER))
+    {
+        // Keep the active triple: loading the stored User item would change the other channels.
+        SET_COLOR_TEMP_TYPE(_CT_USER);
+        AwtoNvMark(AWTO_NV_OSD);
+        return 1;
+    }
+    return 0;
+}
+
+// A pending User item is newer than flash. Preset / gamma reloads must not lose it.
+BYTE AwtoNvPendingColor(BYTE ucType)
+{
+    if((ucType == _CT_USER) && ((g_stAwtoNv.ucMask & AWTO_NV_CT) != 0) &&
+       (s_ucNvCtId == _FLASH_ITEMID_COLORPROC0_9300 + _CT_USER))
+    {
+        memcpy(&g_stColorProcData, s_pucNvCt, sizeof(g_stColorProcData));
+        return _TRUE;
+    }
+    return _FALSE;
+}
+
 // item dirty without calling an SDK save (keeps the SDK save + page move off the DDC/CI handler's static call path)
 static void AwtoNvSnap(BYTE ucBit, BYTE ucItem, BYTE *pucData, BYTE ucLen)
 {
@@ -479,10 +507,7 @@ void set_sdk_put(BYTE ucId, int iV)                // the field, then its item d
         case AWTO_SET_USER_RED:
         case AWTO_SET_USER_GREEN:
         case AWTO_SET_USER_BLUE:
-            if(GET_COLOR_TEMP_TYPE() != _CT_USER)
-            {
-                return;                             // the gains in RAM are another preset's: User RGB edits only at User
-            }
+            // set_put prepares a User transition; raw factory-default stores deliberately do not.
             if(ucId == AWTO_SET_USER_RED)
             {
                 SET_COLOR_TEMP_TYPE_USER_R(iV);

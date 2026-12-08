@@ -423,7 +423,7 @@ def gen_doc(rows, pages, tree, sch):
            f"no firmware function yet; menu: not active), schema `0x{sch:04X}`."),
            ("- Menu (front keys, docs/keys.md): MENU opens it; AUTO = enter / edit / confirm, UP / DOWN = move or change, "
            "MENU = back / revert, SOURCE = close from any page."),
-           ("- Host: `./dev.py settings list|get NAME|set NAME VALUE [--unit N] [--sim BIN]` (debug slave 0x35 mailbox); "
+           ("- Host: `./dev.py settings list|changes SEQ|get NAME|set NAME VALUE [--unit N] [--sim BIN]` (debug slave 0x35 mailbox; `changes` = rows changed since SEQ via `_set_chg`, settings.h, #412); "
            "`./dev.py menu state|key K|hold KEYS MS|open PAGE|select NAME|set NAME VALUE|get NAME|back|close|walk` "
            "(menu state struct `_menu_diag`, fw/rtdfw menu.h)."),
            ("- DDC/CI (when Debug link is off): MCCS code per row (column VCP), plus every row by id: "

@@ -136,8 +136,7 @@ uint8_t vcp_set(uint8_t code, uint16_t v)
                 return 1;                        /* not one of ours: ignored, as MCCS asks */
             v = (uint16_t)o;
         }
-        set_put(row.id, (int16_t)v, 1);
-        return 1;
+        return set_put(row.id, (int16_t)v, 1);   /* propagate refusal to callers and the settings mailbox */
     }
 }
 
