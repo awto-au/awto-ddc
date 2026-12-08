@@ -221,25 +221,20 @@
 - wd8: warning = 1.25 x 160 = 200 ms -> threshold 0x577 = 1399 counts = 200.1 ms; N = 1 (reset 585.9 ms, margin 385.8 ms).
 - stress now holds the D3 (no cable) step into power saving (up to 29 s), so its max gap covers the power-saving passes.
 
-### Unit 3 threshold (#138 q2, Dan 2026-12-08: measure the worst pass, warning = 1.25 x)
+### Unit 3 threshold (#138 q2, Dan 2026-12-08: warning = 1.25 x the worst poke gap)
 
-- Measured on unit 3, image 507d5c49s, 2026-12-08 (boot 14:54 = ISP reset, 5 h 33 min up incl. a power-saving wake; then an AUTO-key
-  source switch and a menu save over DDC/CI). Slow-pass lines (`AWTO_PSTG_SLOW_MS` 20 ms) and the boot pass report:
-  | case | worst main-loop pass |
-  |---|---|
-  | boot | 236 ms (DISPLAY SETTING, machine work); INITIAL 168 ms |
-  | source switch (AUTO key, auto search to D1 DP 4K60) | 264 ms (DISPLAY SETTING, machine work); 252 ms source handler (SEARCH) |
-  | menu save (brightness, NVRAM flush 3 programs) | 35 ms (set loop) |
-  | wake from power saving (same boot) | 294 ms (DISPLAY SETTING, machine work) |
-- Warning = 1.25 x 294 = 367.5 ms -> threshold 0xA0A = 2570 counts = 367.6 ms; N = 1 (reset 585.9 ms, margin 218.3 ms).
-- Poke gaps of the same boot (stall classes, `g_stAwtoStall`): main 35.6 ms (after the switch + save), wait 21.9 ms (DelayXms),
-  flash 2.5 ms, other 3.1 ms. 1.25 x 35.6 = 44.6 ms was tried: the sim does not boot (sim poke gaps 133-174 ms, crash_sim_test).
-- Image ea5a9cd7 (warning 367.6 ms) on unit 3, 2026-12-08: boot (video-flash self-reset) passes INITIAL 168, SEARCH 432 (source
-  handler 301 ms segment), DISPLAY SETTING 280 ms; AUTO switch 263 ms; menu save: no slow pass. No bite: the warning counts poke
-  gaps (pokes inside the bounded waits), worst 35.7 ms main / 21.8 ms wait. A pass-based limit from this boot would be 540 ms
-  (margin to the reset 45.8 ms); the poke-gap limit 44.6 ms needs the sim's gaps fixed first. Decision open in #138.
-- Record `ucMaxPass` reads 255 (>= 8.16 s) after a switch: false. `AWTO_WDT_PASS` takes a gap < 0x8000 as real, so a Timer2
-  counter rebase (`ScalerTimerCheckTimerEvent`) from above 32.8 s gives a bogus 17 s gap. #138.
+- Poke gaps (stall classes, `g_stAwtoStall`), unit 3 ea5a9cd7 2026-12-08: main 35.7 ms, wait 21.9 ms, flash 2.5 ms, other 3.1 ms.
+  Passes are longer (SEARCH 432 ms) but the warning counts poke gaps: bounded waits poke inside.
+- Decision (Dan 2026-12-08): warning = 1.25 x worst poke gap 35.7 = 44.6 ms -> threshold 0x138 = 312 counts = 44.6 ms; N = 1 (reset 585.9 ms).
+- Sim before (gaps 133-174 ms): 136 ms = `ScalerDisplayDPTx1VideoStreamOutput` with link rate 0 (no DPCD answer in the sim, `TPInitialSet`
+  skipped): the Mvid measure period divides by 0 -> 0xFFFF x 2 x `DELAY_5US`, no poke. Same on hardware if eDP link config fails.
+  Guard: link rate 0 -> no measure period. The 173 ms reset -> `ScalerMcuInitial` stretch is before the WD IRQ is set up.
+  `scripts/poke_gap_sim.py` lists gaps over 40 ms with PC samples; crash_sim_test prints them.
+- Sim after (f56975e2): record max poke 18 ms, crash_sim_test all PASS (0x4C capture 44.7 ms after the last poke).
+- `ucMaxPass` false 255 after a switch: `ScalerTimerCheckTimerEvent` rebases the Timer2 counter to 0; the pass anchor did not follow.
+  `AWTO_WDT_REBASE` moves it by the same step.
+- Unit 3 f56975e2, 2026-12-09 (video-flash self-reset, auto-search switch, 8 min up): no bite, max pass 416 ms, poke gaps main 35.7 /
+  wait 21.9 / flash 2.5 / other 3.2 ms; health 13/13.
 
 ### SDK wake vs our wake poll (#150, #144)
 
