@@ -573,9 +573,8 @@ BUS_RESCAN_S = 0.25   # one scan of the candidate buses is ~0.1 s; rescan pace w
 CONN_TRIES = 3        # EDID reads of the connector's own bus before other buses (~0.5 s worst case, then fallback + WARN)
 
 def _conn_bus(u: dict) -> int | None:
-    """The connector's own i2c bus from sysfs (i915 links it; NVIDIA has none -> None)."""
-    link = (Path("/sys/class/drm") / _conn(u) / "ddc").resolve()
-    return int(link.name.split("-")[1]) if link.name.startswith("i2c-") else None
+    """The connector's own i2c bus from sysfs (DP AUX child, else the ddc link; NVIDIA has none -> None)."""
+    return i2cbus.connector_bus(_conn(u))
 
 
 def _bus(u: dict, wait_s: float = 0.0) -> int:
@@ -1641,6 +1640,15 @@ def cmd_dbg_read(extra: list[str]) -> int:
         raise SystemExit(f"dbg-read: need ITEMs (addr|symbol[:len]); bad {bad or 'none'}; nothing done")
     b = _live_bus(u)
     return _dbg_py(b, "rtd_dbg_read.py", b, "--map", _fwmap(u, given), *(["--halt"] if halt else []), *extra)
+
+
+@command("input selector check with injected keys (scripts/selector_check.py): opens on the current input, no support keeps it "
+         "open (#141 q3), SOURCE order Auto, HDMI-1, HDMI-2, DP-1 (#137 q1), MENU cancels", args="[--unit N] [--map F]", kind="action")
+def cmd_selector_check(extra: list[str]) -> int:
+    _n, u = _unit(extra)
+    given = _opt(extra, "--map")
+    b = _live_bus(u)
+    return _dbg_py(b, "selector_check.py", _fwmap(u, given), "--bus", b, "--serial", u["serial"])
 
 
 @command("OSD SRAM hardware tests (image built with -D _AWTO_OSD_HWTEST; docs/osd-hw-tests.md): regs t1 t2 t3 ladder cycle cyclestop t6 ot8 ot8off ot8full stop",

@@ -200,7 +200,7 @@ def list_buses(display_only: bool = False) -> list[int]:
     """Bus numbers present; display_only = i915 gmbus / NVIDIA / DP AUX adapters (where monitors hang)."""
     out = []
     for d in Path("/sys/class/i2c-dev").iterdir():
-        if display_only and not any(k in (d / "name").read_text() for k in ("i915 gmbus", "NVIDIA", "AUX")):
+        if display_only and not any(k in (d / "name").read_text() for k in ("i915 gmbus", "NVIDIA", "AUX", "AMDGPU DM")):
             continue
         out.append(int(d.name.split("-")[1]))
     return sorted(out)
@@ -241,14 +241,25 @@ def msg_cost_s(bus: int | str) -> float:
     return NOMINAL_MSG_S.get(adapter_family(name), NOMINAL_MSG_S["nvidia"]) + yield_seconds(name)
 
 
+def connector_bus(conn: str, drm: Path = Path("/sys/class/drm")) -> int | None:
+    """A DRM connector's own I2C bus from sysfs: its DP AUX adapter (i2c-N child of a drm_dp_aux connector), else its ddc link.
+    amdgpu DP links ddc to a hw i2c bus that does not reach the sink; the AUX child does (unit 3 on card1-DP-4, #420)."""
+    if not conn:
+        return None
+    for c in sorted((drm / conn).glob("i2c-*")):
+        if c.name[4:].isdigit():
+            return int(c.name[4:])
+    link = (drm / conn / "ddc").resolve()
+    return int(link.name.split("-")[1]) if link.name.startswith("i2c-") else None
+
+
 def connector_adapter(conn: str, drm: Path = Path("/sys/class/drm")) -> str:
-    """Adapter name a DRM connector's I2C runs on, from sysfs only (no bus traffic): its ddc link, else by the card's driver
+    """Adapter name a DRM connector's I2C runs on, from sysfs only (no bus traffic): connector_bus, else by the card's driver
     (NVIDIA has no link; i915 DP without a link is AUX). '' = not known."""
     if not conn:
         return ""
-    link =(drm / conn / "ddc").resolve()
-    if link.name.startswith("i2c-"):
-        return adapter_name(int(link.name.split("-")[1]))
+    if (b := connector_bus(conn, drm)) is not None:
+        return adapter_name(b)
     drv = (drm / conn.split("-", 1)[0] / "device" / "driver").resolve().name
     if drv == "nvidia":
         return NVIDIA_ADAPTER_PREFIX
@@ -278,7 +289,7 @@ def bus_kind(bus: int, hint: str | None = None) -> str:
     n = adapter_name(bus)
     if n.startswith("i915 gmbus"):
         return "ddc"
-    if n.startswith("AUX "):
+    if n.startswith(("AUX ", "AMDGPU DM aux")):
         return "dp-aux"
     for c in Path("/sys/class/drm").glob("card*-*"):
         link = c / "ddc"
