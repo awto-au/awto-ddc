@@ -143,9 +143,17 @@ def log(msg: str, level: str = "INFO") -> None:
                 fh.write(line + "\n")      # file copy is ALWAYS plain
     except OSError:
         pass                                # never let logging kill the run
+    if _UNIT_HELD:                          # #376: the unit's event file, tailed by the GUI window
+        import unit_flock
+        unit_flock.event(_UNIT_HELD, "log", f"{level} {msg}", tool=_TOOL)
 
 
 _UNIT_LOG: Path | None = None               # tmp/logs/unit-<serial>.log once a command picks a unit (_unit)
+_UNIT_HELD = ""                             # serial whose unit flock this process holds (_unit), "" = none
+_CMD: list[str] = []                        # this run's command + arguments (main): the flock's holder record + job limit
+_TOOL = "dev.py"
+# commands whose waiters are refused at once instead of waiting (#376): they hold the unit for minutes (ISP, mains, video frames)
+LONG_CMDS = ("flash", "deploy", "edid", "recover", "video-flash", "bl-sweep", "power-cycle")
 
 
 SKIPPED = 125   # distinct from any real tool's exit code
@@ -448,43 +456,6 @@ def _say(msg: str) -> None:
         print(ln if _ISO_START.match(ln) or not ln.strip() else f"{_stamp()}  {ln}", flush=True)
 
 
-def _thin(name: str, extra: list[str], direct_fn) -> int:
-    """dev.py <name> is a thin client of the GUI app's control port (#276): the app's workers run the one implementation
-    (`direct_fn`, via --direct); a script never picks --direct itself. No app = auto-start headless, else a clear error."""
-    import gui_client as GC
-    extra = list(extra)
-    if _flag(extra, "--direct"):
-        if os.environ.get("AWTO_GUI_WORKER") != "1" and GC.is_write(name, extra) and GC.app_live():
-            _say(f"{name}: refused: the GUI app is running and owns the unit buses. Use ./dev.py {name} without --direct (it goes through "
-                 f"the app's port) or ./dev.py gui ...; --direct is for the app's own workers and for recovery with the app stopped (#276)")
-            return 2
-        return direct_fn(extra)
-    if name == "settings" and (extra[:1] == ["rows"] or "--sim" in extra):
-        return direct_fn(extra)                      # offline: the table / the simulator, no unit bus
-    unit = str(_opt(extra, "--unit", None) or _default_unit())
-    try:
-        if name == "flash":
-            args = [str(Path(a).resolve()) if a.endswith(".bin") and Path(a).is_file() else a for a in extra]
-            if not any(a.endswith(".bin") for a in args):           # no image: this caller's own last build, never the app tree's (#358)
-                u = _units().get(unit) or {}
-                last = FW / f"{u.get('serial', '?')}-last.txt"
-                if not last.is_file():
-                    _say(f"flash: refused: no image given and no {last} in this tree ({REPO}); give the image path")
-                    return 2
-                args.append(str(FW / f"{last.read_text().strip()}.bin"))
-                _say(f"flash: image = this tree's last build {args[-1]}")
-            try:
-                check_image_tree(Path(next(a for a in args if a.endswith(".bin"))), REPO, "--any-image" in args)
-            except SystemExit as e:
-                _say(f"flash: {e}")
-                return 2
-            return GC.run_flash(args, unit, say=_say)
-        return GC.run_legacy(name, extra, unit, say=_say)
-    except GC.GuiError as e:
-        _say(f"{name}: {e}")
-        return 2
-
-
 def _units() -> dict:
     return json.loads((REPO / "scripts/devices.json").read_text())["units"]
 
@@ -534,7 +505,8 @@ def _default_unit() -> str:
     return next((k for k, v in _units().items() if v.get("test")), "2")
 
 
-def _unit(extra: list[str]) -> tuple[str, dict]:
+def _unit(extra: list[str], lock: bool = True) -> tuple[str, dict]:
+    """the unit of a command (devices.json guards); lock: hold its unit flock until this process ends (#376)"""
     n = str(_opt(extra, "--unit", None) or _default_unit())
     if any(n in (k, r.get("serial")) for k, r in _references().items()):
         raise SystemExit(f"{n!r} is a reference monitor (devices.json `reference`, #390): no dev.py unit command touches it, "
@@ -551,10 +523,35 @@ def _unit(extra: list[str]) -> tuple[str, dict]:
         raise SystemExit(f"unit {n} is a working screen (devices.json test=false): add --force to touch it")
     global _UNIT_LOG
     _UNIT_LOG = LOGS / f"unit-{u['serial']}.log"    # one file per monitor: dev.py lines + full tool output
+    if lock:
+        _lock_unit(u)
     import host_dpms
     if msg := host_dpms.wake_for(_conn(u)):       # #397: blanked host = no signal = silent DDC/CI; never a layout change
         log(msg, "INFO" if " dpms On " in msg else "WARN")
     return n, u
+
+
+def _lock_unit(u: dict) -> None:
+    """the unit flock for the rest of this run (#376, scripts/unit_flock.py): every unit command, any tree, the GUI window's jobs.
+    Waiters: refused at once by a LONG_CMDS holder, else wait up to the holder's modelled job limit (gui_client.job_limit)."""
+    global _UNIT_HELD, _TOOL
+    import unit_flock
+    if u["serial"] in unit_flock.held_serials():
+        _UNIT_HELD = u["serial"]
+        return
+    if _UNIT_HELD:                          # a second unit in one run: not in serial order, so its wait is bounded like any other
+        log(f"unit flock: {u['serial']} taken while {_UNIT_HELD} is held (several units in one run)", "WARN")
+    name = _CMD[0] if _CMD else "?"
+    _TOOL = f"dev.py-{name}"
+    limit = None
+    if name not in LONG_CMDS and _CMD:
+        try:
+            import gui_client
+            limit = gui_client.job_limit(_CMD, *gui_client.unit_bus(u))[0]
+        except (OSError, ValueError, KeyError, IndexError, TypeError, ImportError) as e:
+            log(f"unit flock: no job limit for {' '.join(_CMD)} ({e!r}); waiters use their default", "WARN")
+    unit_flock.take(u["serial"], _TOOL, cmd="dev.py " + " ".join(_CMD), limit_s=limit, long=name in LONG_CMDS)
+    _UNIT_HELD = u["serial"]
 
 
 def _conn(u: dict) -> str:
@@ -586,7 +583,7 @@ def _bus(u: dict, wait_s: float = 0.0) -> int:
     conn = cands[0] if cands and cands[0] == _conn_bus(u) else None
     for _ in range(CONN_TRIES if conn is not None else 0):   # one missed EDID read fell through to DP-1 AUX (#76)
         if i2cbus.edid_serial(conn) == u["serial"]:
-            return conn
+            return _noted(u, conn)
         time.sleep(BUS_RESCAN_S)
     t0 = time.monotonic()
     while True:
@@ -594,7 +591,7 @@ def _bus(u: dict, wait_s: float = 0.0) -> int:
             if i2cbus.edid_serial(b) == u["serial"]:
                 if conn is not None and b != conn:
                     log(f"bus: {u['serial']} not on its connector bus {conn} after {CONN_TRIES} reads; using bus {b}", "WARN")
-                return b
+                return _noted(u, b)
         if time.monotonic() - t0 >= wait_s:         # wait_s 0 = one scan; >0 = rescan (EDID returns as the scaler boots)
             break
         time.sleep(BUS_RESCAN_S)
@@ -611,8 +608,16 @@ def _live_bus(u: dict) -> int:
     mine = [b for b in cands if i2cbus.edid_serial(b) == u["serial"]]
     for b in dict.fromkeys(mine):
         if dbg_link.ddcci_ok(b) or dbg_link.dbg_ok(b):
-            return b
+            return _noted(u, b)
     return _bus(u)
+
+
+def _noted(u: dict, bus: int) -> int:
+    """the unit's bus, told to the unit flock: a dbg_link session on it (this run or a child script) is this unit's (#376)"""
+    if _UNIT_HELD == u["serial"]:
+        import unit_flock
+        unit_flock.note_bus(u["serial"], bus)
+    return bus
 
 
 def check_image_identity(u: dict, img: Path) -> None:
@@ -773,6 +778,12 @@ def _on_sigterm(signum, _frame):
     raise SystemExit(128 + signum)
 
 
+def _held_fds() -> tuple[int, ...]:
+    """unit flock fds a child inherits (#376): it re-enters the flock, and keeps the unit held if dev.py dies first"""
+    import unit_flock
+    return unit_flock.pass_fds()
+
+
 def _py(script: str, *args, env: dict | None = None, shield: bool = False) -> int:
     """shield: SIGINT/SIGTERM/SIGHUP are forwarded to the child once (it stops at a safe point) and dev.py keeps draining
     its output; otherwise dev.py would die first and its finally (fast_bus unload) would reload the bus mid-flash."""
@@ -801,13 +812,13 @@ def _py(script: str, *args, env: dict | None = None, shield: bool = False) -> in
     try:
         if shield:      # own session + file output: a group SIGKILL (agent teardown) or dev.py's death can't stop a flash (#156)
             spool = REPO / "tmp" / "logs" / f"{Path(script).stem}.shield.out"
-            with spool.open("w", encoding="utf-8") as so:
+            with spool.open("w", encoding="utf-8") as so:      # the child inherits the unit flock fd: dev.py's death keeps the unit held
                 p = subprocess.Popen(cmd, cwd=REPO, env={**full_env, "PYTHONUNBUFFERED": "1"}, stdout=so,
-                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, pass_fds=_held_fds())
             lines = _tail_until_exit(p, spool)
         else:
             p = subprocess.Popen(cmd, cwd=REPO, env={**full_env, "PYTHONUNBUFFERED": "1"},
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, pass_fds=_held_fds())
             lines = p.stdout
         with contextlib.ExitStack() as stack:   # tee the tool's output into the unit log, line by line
             def tee_fail(e: OSError) -> None:
@@ -820,6 +831,9 @@ def _py(script: str, *args, env: dict | None = None, shield: bool = False) -> in
                     tee_fail(e)
             for line in lines:              # always drained to the end: leaving early (ENOSPC on the tee) would run fast_bus's
                 out(line)                   # restore while the child is still in ISP (#96)
+                if shield and _UNIT_HELD and line.strip():     # flash progress into the unit's event file: the GUI's progress panel
+                    import unit_flock
+                    unit_flock.event(_UNIT_HELD, "out", _ANSI.sub("", line), tool=_TOOL)
                 if fh is not None:
                     try:
                         fh.write(f"{_stamp()}  {script}: {_ANSI.sub('', line)}")
@@ -851,7 +865,7 @@ def _flashed(u: dict) -> dict:
          kind="action")
 def cmd_build(extra: list[str]) -> int:
     serial = _opt(extra, "--serial")
-    n, u = (0, {"serial": serial}) if serial else _unit(extra)
+    n, u = (0, {"serial": serial}) if serial else _unit(extra, lock=False)     # offline: no unit flock
     freeze, nofrc = _flag(extra, "--freeze"), _flag(extra, "--no-frc")   # FRC + rotation are the default (#165)
     if freeze and nofrc:
         raise SystemExit("build: --freeze needs the frame buffer, --no-frc removes it; nothing done")
@@ -999,11 +1013,8 @@ def _settings_restore(u: dict, bus: int, snap, m: Path, tbl: Path | None) -> Non
          args="[--unit N] [--full] [--any-image] [--force-ungated] [--banks 14] [--truth-check] "
               "[--verify crc|readback] [--write-mode byte|burst] [--aux-fast auto|off] [--max-min M] [image.bin]", kind="action")
 def cmd_flash(extra: list[str]) -> int:
-    return _thin("flash", extra, _flash_direct)
-
-
-def _flash_direct(extra: list[str]) -> int:
-    """the ONE flash implementation: runs in the GUI app's detached flash worker (flash_job.py), or by hand with --direct (app stopped)"""
+    """the ONE flash implementation (also deploy / recover); holds the unit flock (long: waiters refused) for the whole run, the
+    shielded rtd_flash_image child inherits it (#376)"""
     _layout_watch()
     _n, u = _unit(extra)
     full = _flag(extra, "--full")
@@ -1033,7 +1044,7 @@ def _flash_direct(extra: list[str]) -> int:
         img = FW / f"{tag}.bin"
     if not any_image:
         check_image_identity(u, img)
-    check_image_tree(img, REPO, any_image)  # the tree running this flash (the app's worker may be another tree's)
+    check_image_tree(img, REPO, any_image)  # #358: the tree running this flash must contain the image's commit
     check_gated(img, ungated)
     disk_guard.require_free("flash")        # before the flash-state file is touched (#77)
     identity = None
@@ -1091,12 +1102,12 @@ def _flash_direct(extra: list[str]) -> int:
     if prepared and rc in FLASH_RC_NO_ISP:
         _flash_led_back(u, bus, f"rtd_flash_image rc {rc}")
     if rc and not _log_unit_state(u, bus, img, rc):
-        _host_time_now(_n, own_flash=True)  # #358: a failed flash that reset the unit (not one held in ISP on a mixed image)
+        _host_time_now(_n)  # #358: a failed flash that reset the unit (not one held in ISP on a mixed image)
     if rc == 0 and banks and before is not None:
         flash_registry.restore(u["serial"], before)     # partial: the unit still runs the recorded image elsewhere; adopt after the rest
         log(f"flash: --banks {banks} of {img.name} written; record kept at {before.get('tag')} (mixed until `video-flash image` + "
             f"`flash-record adopt`)", "WARN")
-        _host_time_now(_n, own_flash=True)
+        _host_time_now(_n)
         return rc
     if rc == 0:
         rec = flash_registry.record(u["serial"], img)
@@ -1107,7 +1118,7 @@ def _flash_direct(extra: list[str]) -> int:
         if keep and rec_now.get("map"):
             _settings_restore(u, bus, keep, rec_now["map"], rec_now.get("settings_table_py"))
         _unit_settings(u, bus, rec_now["map"])
-        _host_time_now(_n, own_flash=True)
+        _host_time_now(_n)
     return rc
 
 
@@ -1128,10 +1139,10 @@ def _debug_link_off(bus: int) -> None:
 HOST_TIME_WAIT_S = 5    # unit answers DDC/CI ~1.5 s after its reset; 5 s = the repo's monitor-wait limit; expiry: one log line
 
 
-def _host_time_now(n: str, own_flash: bool = False) -> None:
+def _host_time_now(n: str) -> None:
     """after a flash / reset: the fw clock restarted, so one host-time send to that unit only (#157); failure never fails the caller.
-    own_flash: called by the flash itself (an app job still holds the unit's flash lock)"""
-    if _py("host_time.py", "--unit", n, "--once", "--wait", HOST_TIME_WAIT_S, *(["--own-flash"] if own_flash else [])):
+    Runs inside this dev.py's unit flock (re-entered)."""
+    if _py("host_time.py", "--unit", n, "--once", "--wait", HOST_TIME_WAIT_S):
         u = _units().get(n)
         log(f"host time: unit {n} not synced after the reset (tmp/logs/host_time.log); the service sends next period"
             + (_host_off(u) if u else ""), "WARN")
@@ -1208,7 +1219,7 @@ def cmd_deploy(extra: list[str]) -> int:
                   "--verify", verify, *(["--write-mode", wmode] if isinstance(wmode, str) else []),
                   *(["--full"] if full else []),
                   *(["--force"] if not u.get("test") else []), *(["--force-ungated"] if ungated else []), str(img)]
-    rc = _flash_direct(flash_args)
+    rc = cmd_flash(flash_args)
     if rc:
         log(f"deploy: shared firmware failed (rc={rc}); EDID was not programmed", "ERROR")
         return rc
@@ -1216,7 +1227,7 @@ def cmd_deploy(extra: list[str]) -> int:
     log(f"deploy: shared image verified; programming {u['serial']} EDID in sector 0x{sector_addr:x}")
     rc = _py("rtd_flash_sector.py", bus, hex(sector_addr), patched,
              "--expect-current", expected, "--write", shield=True)
-    _host_time_now(n, own_flash=True)       # the sector write ends with an ISP reset (#358)
+    _host_time_now(n)                       # the sector write ends with an ISP reset (#358)
     if rc:
         log("deploy: FIRMWARE IS PRESENT BUT PER-MONITOR EDID FAILED; retry deploy on this same bus", "FATAL")
         return rc
@@ -1246,17 +1257,17 @@ def cmd_edid(extra: list[str]) -> int:
         log(f"edid: using caller-proven physical bus {bus} for unit {n}", "WARN")
     rc = _py("rtd_flash_sector.py", bus, hex(sector_addr), patched,
              "--expect-current", expected, "--write", shield=True)
-    _host_time_now(n, own_flash=True)       # the sector write ends with an ISP reset (#358)
+    _host_time_now(n)                       # the sector write ends with an ISP reset (#358)
     if rc == 0:
         _record_unit_edid(u, img, sector_addr, patched)
         log(f"EDID complete: unit {n}, {u['serial']}", "ALERT")
     return rc
 
 
-@command("KVM: switch the input of test units over DDC/CI VCP 0x60 through the GUI app's control port (#276); read back verified",
-         args="<D1|D2|D3|dp|hdmi1|hdmi2|next|here> --units 1,2 [--direct]", kind="action")
+@command("KVM: switch the input of test units over DDC/CI VCP 0x60 (scripts/kvm.py; unit flocks in serial order); read back with --verify",
+         args="<D1|D2|D3|dp|hdmi1|hdmi2|next|here> --units 1,2 [--verify]", kind="action")
 def cmd_kvm(extra: list[str]) -> int:
-    return _thin("kvm", extra, lambda e: unit_ops.kvm(sys.modules[__name__], e))
+    return unit_ops.kvm(sys.modules[__name__], extra)
 
 
 @command("mains power-cycle a unit via its relay (scripts/power_cycle.py)", args="[--unit N] [--on|--off]",
@@ -1341,9 +1352,10 @@ def _registry_verify(u: dict, bus: int) -> None:
          args="[--unit N] show | list | scan [--max N] | adopt IMAGE.bin", kind="action")
 def cmd_flash_record(extra: list[str]) -> int:
     mx = _opt(extra, "--max", None)
-    _n, u = _unit(extra)
+    _n, u = _unit(extra, lock=False)
     what, rest = (extra or ["show"])[0], (extra or ["show"])[1:]
     if what == "scan":
+        _lock_unit(u)                       # the only form that reads the unit
         b = _live_bus(u)
         return _dbg_py(b, "fw_probe.py", b, "--serial", u["serial"], "--scan", *(["--max", mx] if isinstance(mx, str) else []))
     if what in ("show", "adopt", "list") and (what != "adopt" or len(rest) == 1):
@@ -1464,11 +1476,11 @@ def cmd_sound_test(extra: list[str]) -> int:
                "--map", _fwmap(u, given), *more)
 
 
-@command("settings registry (#67) on a unit through the GUI app's control port (#276): list | get NAME | set NAME VALUE | defaults | save | "
-         "rows (the table, offline); --sim BIN runs the sim offline", args="[--unit N | --sim BIN] [--map F] [--no-confirm] [--direct] CMD [ARGS]",
+@command("settings registry (#67) on a unit: list | get NAME | set NAME VALUE | defaults | save | "
+         "rows (the table, offline); --sim BIN runs the sim offline", args="[--unit N | --sim BIN] [--map F] [--no-confirm] CMD [ARGS]",
          kind="action")
 def cmd_settings(extra: list[str]) -> int:
-    return _thin("settings", extra, lambda e: unit_ops.settings(sys.modules[__name__], e))
+    return unit_ops.settings(sys.modules[__name__], extra)
 
 
 @command("picture check of the firmware's OSD cards / selector / awto menu in fw_sim vs tests/golden/osd_cards (scripts/osd_golden.py, #263); --bless rewrites the goldens after a reviewed UI / model change",
@@ -1496,16 +1508,16 @@ def cmd_alert(extra: list[str]) -> int:
     return _py("alert.py", "--bus", str(_live_bus(u)), *(["--wait"] if _flag(extra, "--wait") else []))
 
 
-@command("boot / sync log ring of a running unit, decoded (scripts/sync_log.py, #139) through the GUI app's control port (#276); --whole = all episodes; --json = machine form; --dram = the DRAM log image's DDR history (all boots; --last K default 64, --boot B, --all, --since A --count K = a page; 77.7 entries/s over the debug link, unit 3 2026-11-27); --follow [--save] [--interval S] = poll and append to <main checkout>/tmp/logs/units/<serial>-sync.log (scripts/unit_log.py, tree-independent #358)",
-         args="[--unit N] [--map F] [--whole] [--json] [--dram [--last K | --boot B | --since ABS [--count K] | --all]] [--follow --save --interval S --once] [--direct]", kind="action")
+@command("boot / sync log ring of a running unit, decoded (scripts/sync_log.py, #139); --whole = all episodes; --json = machine form; --dram = the DRAM log image's DDR history (all boots; --last K default 64, --boot B, --all, --since A --count K = a page; 77.7 entries/s over the debug link, unit 3 2026-11-27); --follow [--save] [--interval S] = poll and append to <main checkout>/tmp/logs/units/<serial>-sync.log (scripts/unit_log.py, tree-independent #358)",
+         args="[--unit N] [--map F] [--whole] [--json] [--dram [--last K | --boot B | --since ABS [--count K] | --all]] [--follow --save --interval S --once]", kind="action")
 def cmd_synclog(extra: list[str]) -> int:
     if _flag(extra, "--follow"):                  # log-keep: poll the ring, append to tmp/logs/units/<serial>-sync.log (scripts/unit_log.py)
         _flag(extra, "--save")                    # saving is what follow does
         itv = _opt(extra, "--interval", None)
-        n, _u = _unit(extra)
+        n, _u = _unit(extra, lock=False)          # each poll is its own `dev.py synclog` and takes the unit flock for its read
         return _py("unit_log.py", "follow", "--unit", str(n), *(["--interval", str(itv)] if itv not in (None, True) else []),
-                    *(["--direct"] if _flag(extra, "--direct") else []), *(["--once"] if _flag(extra, "--once") else []))
-    return _thin("synclog", extra, lambda e: unit_ops.synclog(sys.modules[__name__], e))
+                   *(["--once"] if _flag(extra, "--once") else []))
+    return unit_ops.synclog(sys.modules[__name__], extra)
 
 
 @command("n warm resets of a unit, one timeline row each (picture time, EDID read, scan call, stages), median at the end (scripts/sync_bench.py)",
@@ -1528,11 +1540,11 @@ def cmd_camframes(extra: list[str]) -> int:
     return _py("cam_frames.py", *extra)
 
 
-@command("add a free-text line to the unit's diag log (host note, #273) through the GUI app's control port (#276); "
+@command("add a free-text line to the unit's diag log (host note, #273); "
          "--open-console opens the console first and leaves it open",
-         args="[--unit N] [--map F] [--open-console] [--direct] TEXT", kind="action")
+         args="[--unit N] [--map F] [--open-console] TEXT", kind="action")
 def cmd_note(extra: list[str]) -> int:
-    return _thin("note", extra, lambda e: unit_ops.note(sys.modules[__name__], e))
+    return unit_ops.note(sys.modules[__name__], extra)
 
 
 @command("start / stop a full-screen screen or the alert tone by name (VCP 0xEB from fw/awto/savers.tsv: stop flash splash alert)",
@@ -1944,20 +1956,20 @@ def cmd_scdc(extra: list[str]) -> int:
     return _py("hdmi_scdc.py", _bus(u))
 
 
-@command("DDC/CI via ddcutil on the unit's own bus through the GUI app's control port (#276): list | get CODE | set CODE VALUE | sleep | wake | brightness N",
-         args="[--unit N] [--direct] list|get CODE [CODE...]|set CODE VALUE|sleep|wake|brightness N", kind="action")
+@command("DDC/CI on the unit's own bus (Set VCP direct, the rest via ddcutil): list | get CODE | set CODE VALUE | sleep | wake | brightness N",
+         args="[--unit N] list|get CODE [CODE...]|set CODE VALUE|sleep|wake|brightness N", kind="action")
 def cmd_ddc(extra: list[str]) -> int:
-    return _thin("ddc", extra, lambda e: unit_ops.ddc(sys.modules[__name__], e))
+    return unit_ops.ddc(sys.modules[__name__], extra)
 
 
-@command("raw I2C transfer on the unit's EDID-proven bus through the GUI app's control port (#276): ADDR [BYTES...] [--read N]",
-         args="[--unit N] [--dp] [--direct] ADDR [BYTES...] [--read N]", kind="action")
+@command("raw I2C transfer on the unit's EDID-proven bus: ADDR [BYTES...] [--read N]",
+         args="[--unit N] [--dp] ADDR [BYTES...] [--read N]", kind="action")
 def cmd_i2c(extra: list[str]) -> int:
-    return _thin("i2c", extra, lambda e: unit_ops.i2c(sys.modules[__name__], e))
+    return unit_ops.i2c(sys.modules[__name__], extra)
 
 
-@command("drive the monitor GUI through its control port (#276): list | state | select | get | set | save | kvm | saver | run | health | synclog | "
-         "note | host-time | vcp | i2c | ddc | flash-status | events | quit, or flag form: --serial S --kvm hdmi-1 --save",
+@command("drive the running monitor GUI window through its control port (#276; never started by this): list | state | select | get | set | save | kvm | "
+         "saver | run | health | synclog | note | host-time | vcp | i2c | ddc | drag | flash-status | events | quit, or flag form: --serial S --kvm hdmi-1 --save",
          args="[--serial S | --unit N] [--hdmi|--dp] [--confirm] [--json] CMD ... | --kvm T --set NAME=VALUE --volume N --mute on --save --i2c ADDR BYTES",
          kind="action")
 def cmd_gui(extra: list[str]) -> int:
@@ -2013,7 +2025,7 @@ def cmd_recover(extra: list[str]) -> int:
         bus = None
     if bus is not None and _py("rtd_reset.py", bus, "--serial", u["serial"]) == 0:
         log("recover: ISP reset sent (fast path, no mains cycle)")   # 0x4A answered: no 8 s relay cycle needed
-        return _flash_direct(["--unit", n, "--bus", str(bus), *wm,
+        return cmd_flash(["--unit", n, "--bus", str(bus), *wm,
                           *(["--any-image"] if any_image else []),
                           *(["--force-ungated"] if ungated else []), *img])
     rc = cmd_power_cycle(["--unit", n])
@@ -2031,7 +2043,7 @@ def cmd_recover(extra: list[str]) -> int:
                 + ("--bus" if given_bus else f"connector {u['connector']}'s ddc link (devices.json)")
                 + "; identity from this unit's own relay", "WARN")
     # no safe-window hold in the current firmware (StAwtoSafe retired; 0xF6B0 is the WDT record, #131): flash over ISP
-    return _flash_direct(["--unit", n, "--bus", str(bus), *wm, *(["--any-image"] if any_image else []),
+    return cmd_flash(["--unit", n, "--bus", str(bus), *wm, *(["--any-image"] if any_image else []),
                           *(["--force-ungated"] if ungated else []), *img])
 
 
@@ -2211,11 +2223,11 @@ def cmd_sweep(extra: list[str]) -> int:
 
 @command("backlight on-delay sweep for a filmed video test (docs/bl-delay-sweep.md): per run the TEST knob, ISP reset, sync-log check, "
          "host note; unattended after the START banner; ./tmp/logs/bl_sweep.tsv",
-         args="[--unit N] [--values 0,50,100,150,200,300,400] [--runs 3] [--gap-s 8] [--ref active|stream|powerup] [--kind reset|wake] [--camera] [--app-live-ok]", kind="action")
+         args="[--unit N] [--values 0,50,100,150,200,300,400] [--runs 3] [--gap-s 8] [--ref active|stream|powerup] [--kind reset|wake] [--camera]", kind="action")
 def cmd_bl_sweep(extra: list[str]) -> int:
     _layout_watch()
     n, _u = _unit(extra)
-    opts: list[str] = [f for f in ("--camera", "--app-live-ok") if _flag(extra, f)]
+    opts: list[str] = [f for f in ("--camera",) if _flag(extra, f)]
     for flag in ("--values", "--runs", "--gap-s", "--ref", "--kind"):
         v = _opt(extra, flag)
         if v is True:
@@ -2275,7 +2287,14 @@ def main(argv: list[str] | None = None) -> int:
     if meta["kind"] != "step" and any(a in ("-h", "--help") for a in extra):
         print(f"./dev.py {name} {meta.get('args', '')}".rstrip() + f"\n  {meta['summary']}")
         return 0
-    rc = meta["fn"](extra)
+    _CMD[:] = [name, *extra]
+    rc = 1
+    try:
+        rc = meta["fn"](extra)
+    finally:
+        if _UNIT_HELD:                      # the end line in the unit's event file; the kernel drops the flock at exit anyway
+            import unit_flock
+            unit_flock.release_all(rc)
     return 0 if rc == SKIPPED else rc
 
 

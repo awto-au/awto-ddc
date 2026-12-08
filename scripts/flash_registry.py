@@ -4,7 +4,7 @@
 usage: flash_registry.py show SERIAL | adopt SERIAL IMAGE.bin | list
   tmp/flashed/<serial>.json   tag, sha256, built, commit, worktree, flashed (ISO), images_dir
   tmp/flashed/images/<sha12>/<tag>.{bin,map,sync.tsv,settings_table.py,build.json,ids.tsv}   content-addressed copies
-  Root = main checkout (unit_lock.lock_root), so deleting a worktree loses nothing. No symlinks into worktrees.
+  Root = main checkout (unit_flock.lock_root), so deleting a worktree loses nothing. No symlinks into worktrees.
 API: record() after a successful flash, current() / map_for() for readers, snapshot()/restore() around a flash.
 """
 from __future__ import annotations
@@ -19,14 +19,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isostamp
-import unit_lock
+import unit_flock
 
 COMPANIONS = (".bin", ".map", ".sync.tsv", ".settings_table.py", ".build.json", ".ids.tsv")
 SCAN_MAX = 40            # newest images per serial offered to the layout scan (build-debris holds ~1500)
 
 
 def base() -> Path:
-    return unit_lock.lock_root() / "tmp" / "flashed"
+    return unit_flock.lock_root() / "tmp" / "flashed"
 
 
 def images_dir() -> Path:
@@ -34,7 +34,7 @@ def images_dir() -> Path:
 
 
 def debris_dir() -> Path:
-    return unit_lock.lock_root() / "build-debris" / "images"
+    return unit_flock.lock_root() / "build-debris" / "images"
 
 
 def _file(serial: str) -> Path:
@@ -74,7 +74,7 @@ def record(serial: str, image: Path, **extra) -> dict:
     """A successful flash: copy the image set, write the unit's record. extra (edid_serial, ...) is merged in."""
     image = Path(image)
     sha, dname = store(image)
-    root = unit_lock.repo_root()
+    root = unit_flock.repo_root()
     here = _git(root, "rev-parse", "--short", "HEAD")
     built = build_commit(image)                     # #285: the image's own commit, not the flashing checkout's
     rec = {"tag": image.name.removesuffix(".bin"), "sha256": sha, "images_dir": dname, "layout": build_field(image, "layout_mode"),

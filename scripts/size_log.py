@@ -38,8 +38,8 @@ def main_root() -> Path:
     env = os.environ.get("AWTO_DDC_REPO")
     if env:
         return Path(env)
-    import unit_lock
-    return unit_lock.lock_root()
+    import unit_flock
+    return unit_flock.lock_root()
 
 
 def size_dir(root: Path | None = None) -> Path:

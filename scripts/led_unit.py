@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Power LED on unit 2 (awto-ddc#95): LED mode + P3 pin levels per power state, read over the debug slave.
 
-usage: led_unit.py TAG          (TAG = tmp/fw/AWT26110002-<tag>-be; image already flashed; caller holds unit_lock)
+usage: led_unit.py TAG          (TAG = tmp/fw/AWT26110002-<tag>-be; image already flashed; caller holds the unit flock)
 - Reads isr_g_ucAwtoLedMode and g_ucAwtoLedPins (MCU_FFE3 copy per main-loop pass; the debug slave reads 0 at FFE3 itself).
 - States: ACTIVE; power saving (ddcutil VCP D6 = 4 on bus 11); wake (VCP D6 = 1); POWER off / on (test cmd 0x3E).
 - --host-off: host outputs off (host_dpms.py, guarded) around the power-saving sample: the host's live TMDS clock wakes the

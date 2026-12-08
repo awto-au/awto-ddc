@@ -29,7 +29,6 @@ def gets(fb):
     return [c for c in fb.live_calls if c[0] == "get"]
 
 
-MON.flash_state = lambda serial: ""                       # the unit lock / job files are real and shared: another stream's flash must not matter here
 
 
 def fresh(latency_s):
@@ -37,7 +36,7 @@ def fresh(latency_s):
     fb.live_latency_s = latency_s
     pg, fb, _ = make("gui_live", fb)
     for st in pg.states.values():
-        st.track = None                                       # a flash job re-attached from tmp/flash_jobs
+        st.track, st.holder = None, None                      # another tool's flock on a real unit must not matter here
     pg.select_unit(UNIT, read=False)
     pg.show()
     settle(pg)

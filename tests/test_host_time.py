@@ -46,18 +46,18 @@ def test_unit_or_units_required(monkeypatch):
 
 
 def test_dbg_session_blocks_other_tree(monkeypatch, tmp_path):
-    """#417: a second 0x35 user on the same bus is refused (wait=False); a nested holder in this tree passes through."""
+    """#417: a second 0x35 user on the same bus is refused (wait=False); a nested holder in this tree passes through.
+    The session is the unit flock (#376): no EDID in a test run = key bus<N>."""
     import os
     import subprocess
 
     import dbg_link
-    import unit_lock
-    monkeypatch.setattr(unit_lock, "LOCKS", tmp_path)
-    monkeypatch.delenv(dbg_link.SESSION_ENV, raising=False)
-    code = ("import sys; sys.path.insert(0, 'scripts'); import unit_lock, dbg_link; from pathlib import Path; "
-            f"unit_lock.LOCKS = Path({str(tmp_path)!r})\n"
+    import unit_flock
+    monkeypatch.setattr(unit_flock, "LOCKS", tmp_path)
+    monkeypatch.delenv(unit_flock.ENV, raising=False)
+    code = ("import sys; sys.path.insert(0, 'scripts'); import dbg_link\n"
             "try:\n    with dbg_link.session(99, wait=False): print('got')\nexcept BlockingIOError: print('busy')")
-    env = {k: v for k, v in os.environ.items() if k != dbg_link.SESSION_ENV}
+    env = {**{k: v for k, v in os.environ.items() if k != unit_flock.ENV}, "AWTO_LOCK_DIR": str(tmp_path)}
     root = Path(__file__).resolve().parents[1]
 
     def other() -> str:
@@ -65,5 +65,6 @@ def test_dbg_session_blocks_other_tree(monkeypatch, tmp_path):
     with dbg_link.session(99):
         with dbg_link.session(99, wait=False):
             pass
+        assert (tmp_path / "bus99.flock").exists()
         assert other() == "busy"
     assert other() == "got"

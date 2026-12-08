@@ -8,6 +8,7 @@ usage: kvm.py <D1|D2|D3|dp|hdmi1|hdmi2|next|here> [--units 1,2,3] [--ddcutil] [-
 - here: each unit gets its own current input back (getvcp, then setvcp the same value; the firmware ignores a switch to
   where it is): times a parallel all-monitor command without losing a single-cable unit's picture or its DDC/CI.
 - Firmware side: fw/ddcci/ddcci.c (wb-p14kvm). With _AWTO_DDCCI_ENGINES 1 only the host on the active port reaches 0x37.
+- Unit flocks (#376): every selected unit, taken in serial order before the first transfer (unit_flock.hold_many).
 Log: ./tmp/logs/kvm.log (one decoded line per monitor + the wall time)
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ from _log import log_line as _log_line
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import i2cbus
+import unit_flock
 from _repo import repo_root as _repo
 
 REPO = _repo()
@@ -210,6 +212,11 @@ def main() -> int:
                    else f"0x{PORTS[a.target]:02X} ({NAMES[PORTS[a.target]]})")
                 + f" via {how}; bus by EDID serial at run time")
         return 0
+    with unit_flock.hold_many([all_u[n]["serial"] for n in sel], "kvm", cmd="kvm.py " + " ".join(sys.argv[1:])):
+        return _switch(a, all_u, sel, how)
+
+
+def _switch(a, all_u: dict, sel: list[str], how: str) -> int:
     t0 = time.monotonic()
     if a.target == "next":
         first = all_u[sel[0]]

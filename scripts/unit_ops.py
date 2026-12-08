@@ -1,5 +1,5 @@
-"""Device operations on a unit's bus: the ONE implementation (awto-ddc#276). The GUI's workers run them through
-`dev.py <cmd> --direct`; the dev.py CLI is a thin client of the GUI control port and never runs them by itself.
+"""Device operations on a unit's bus: the ONE implementation (awto-ddc#276), run by `dev.py <cmd>` (CLI or the GUI's workers) under
+the unit flock (#376). The GUI's in-process calls (DdcSession, status) take the flock themselves (unit_jobs.SubprocessBackend).
 Each op takes the dev module `d` (unit lookup, bus lookup, script runner) and the argument list; returns the exit code."""
 from __future__ import annotations
 

@@ -63,11 +63,10 @@ def test_limits_scale_with_the_nvidia_cost(monkeypatch):
 
 def test_request_and_worker_argv_use_the_units_bus(monkeypatch):
     monkeypatch.setattr(GC, "unit_bus", lambda unit: (i2cbus.NOMINAL_MSG_S["nvidia"] + 0.020, 5))
-    req = GC.request_limit_s("passthrough", {"unit": "3", "name": "settings", "args": ["get", "a", "b", "c", "d"]})
-    assert req == round(GC.SERVER_LIMIT_S + GC.job_limit(["settings", "get", "a", "b", "c", "d"], 0.045, 5)[0], 1) and req > GC.SERVER_LIMIT_S + 4 * (GC.BOX_SET_MSGS + GC.BOX_GET_MSGS) * 0.045
-    assert GC.job_cmd(["python3", ROOT / "dev.py", "settings", "list", "--unit", "3", "--direct"])[:2] == ["settings", "list"]
+    req = GC.request_limit_s("note", {"unit": "3", "text": "hello"})
+    assert req == round(GC.SERVER_LIMIT_S + GC.job_limit(["note", "hello"], 0.045, 5)[0], 1) and req > GC.SERVER_LIMIT_S + 5 * GC.DBG_WR_MSGS * 0.045
+    assert GC.job_cmd(["python3", ROOT / "dev.py", "settings", "list", "--unit", "3"])[:2] == ["settings", "list"]
     assert GC.job_cmd(["python3", ROOT / "scripts" / "kvm.py", "D1", "--units", "3"]) == ["kvm", "D1", "--units", "3"]
-    assert GC.job_msgs(["settings", "list", "--unit", "3", "--direct"], 5)[0] == GC.job_msgs(["settings", "list"], 5)[0]
 
 
 def _wait_file(p: Path, limit_s: float) -> str:

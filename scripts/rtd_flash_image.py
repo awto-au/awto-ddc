@@ -58,7 +58,7 @@ import flash_state as S
 import i2cbus
 import rtd_flash_sector as F
 import rtd_proto
-import unit_lock
+import unit_flock
 from rtd_flash_sector import (
     ENGINE_OPS,
     JEDEC_OK,
@@ -1091,7 +1091,7 @@ def main() -> int:
         print("refuse: --write runs through ./dev.py flash (unit guard, 1 MHz bus, retry on an incomplete image, #167); "
               "--direct to override", file=sys.stderr)
         return 2
-    with unit_lock.held(a.serial, "rtd_flash_image"):            # one work stream per unit (#65)
+    with unit_flock.hold(a.serial, "rtd_flash_image", long=True):            # one work stream per unit (#65)
         return flash_main(a)
 
 

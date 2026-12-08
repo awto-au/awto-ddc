@@ -92,10 +92,10 @@ def test_host_time_service_check(dev, monkeypatch, tmp_path):
 
 
 def test_unit_logs_outside_the_worktree(monkeypatch):
-    import unit_lock
+    import unit_flock
     import unit_log
     monkeypatch.delenv("AWTO_DDC_REPO", raising=False)
-    assert unit_log._shared_root() == unit_lock.lock_root()
+    assert unit_log._shared_root() == unit_flock.lock_root()
     assert ".claude/worktrees" not in str(unit_log._shared_root())
     monkeypatch.setenv("AWTO_DDC_REPO", "/x/main")
     assert unit_log._shared_root() == Path("/x/main")
@@ -121,23 +121,27 @@ def test_host_time_debug_link_map_from_flash_record(monkeypatch, tmp_path):
         HT.send_dbg({"serial": "AWT26110003", "_n": "3"}, 11)
 
 
-def test_host_time_skips_a_unit_under_flash(monkeypatch):
+def test_host_time_skips_a_held_unit(monkeypatch):
+    """#376: a unit another tool holds (a flash) is not sent to and not bus-scanned; the line names the holder"""
     import host_time as HT
-    import unit_lock
-    monkeypatch.setattr(unit_lock, "read", lambda s: {"owner": "agent", "tool": "rtd_flash_image", "pid": "1"})
-    monkeypatch.setattr(unit_lock, "alive", lambda pid: True)
-    monkeypatch.setattr(HT.kvm, "find_bus", lambda u: pytest.fail("no bus scan during a flash"))
+    import unit_flock
+    lines = []
+    monkeypatch.setattr(HT, "log", lines.append)
+    monkeypatch.setattr(HT.kvm, "find_bus", lambda u: pytest.fail("no bus scan while the unit is held"))
+
+    def busy(*a, **k):
+        raise unit_flock.Busy("unit AWT26110003 is held by pid 1 (dev.py flash): a long job (flash class); refused at once")
+    monkeypatch.setattr(unit_flock, "take", busy)
     assert HT.one("3", {"serial": "AWT26110003"}, None) == (False, None)
     assert HT.booted({"serial": "AWT26110003"}, 11) is False
+    assert "not sent" in lines[-1] and "dev.py flash" in lines[-1], lines
 
 
 def test_host_time_nak_line(monkeypatch):
     import errno
 
     import host_time as HT
-    import unit_lock
     lines = []
-    monkeypatch.setattr(unit_lock, "read", lambda s: None)
     monkeypatch.setattr(HT, "log", lines.append)
     monkeypatch.setattr(HT, "send", lambda u, b: (_ for _ in ()).throw(OSError(errno.ENXIO, "No such device or address")))
     monkeypatch.setattr(HT, "send_dbg", lambda u, b: True)
@@ -145,14 +149,10 @@ def test_host_time_nak_line(monkeypatch):
     assert any("DDC/CI 0x37 NAK" in x for x in lines)
 
 
-def test_host_time_own_flash_sends_under_its_own_lock(monkeypatch):
-    """#358: an app flash job keeps its unit lock until it ends; its own post-flash send (--own-flash) is not refused by it"""
+def test_host_time_reenters_its_callers_flock(monkeypatch):
+    """#376: dev.py flash holds the unit and runs host_time after its reset: the child re-enters the flock (env + inherited fd)"""
     import host_time as HT
-    import unit_lock
-    monkeypatch.setattr(unit_lock, "read", lambda s: {"owner": "gui-flash-1", "tool": "flash", "pid": "1"})
-    monkeypatch.setattr(unit_lock, "alive", lambda pid: True)
+    import unit_flock
     monkeypatch.setattr(HT, "send", lambda u, b: True)
-    monkeypatch.setattr(HT, "OWN_FLASH", True)
-    assert HT.one("3", {"serial": "AWT26110003"}, 11) == (True, 11)
-    monkeypatch.setattr(HT, "OWN_FLASH", False)
-    assert HT.one("3", {"serial": "AWT26110003"}, 11) == (False, 11)
+    with unit_flock.hold("AWT26110003", "dev.py-flash", long=True):
+        assert HT.one("3", {"serial": "AWT26110003"}, 11) == (True, 11)

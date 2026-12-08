@@ -21,6 +21,7 @@
 - `osd.md` (overview: console, info card, menu, fonts), `osd/README.md` (manual), `osd-hw-tests.md`, `osd-write-sweep.md`, `osd-port-loss.md`, `saver-fps-hw.md`, `qc-osd-suite.md`, `osd-realtek-sdk-menu.md`, `osd-screens-as-data.md`, `osd-editor-spec.md`, `firmware-proposal.md`, `boot-logo.md`, `logo/`, `osd-prototypes/README.md`, `games.md` (removed).
 - Settings: `settings.md` (generated from the registry), `nvram-settings.md` (generated snapshot), `keys.md`.
 - GUI: `monitor-gui.md` (monitor tab, control port, log view).
+- Unit access: `unit-flock.md` (one holder per unit, any tree / tool / the GUI; event file the GUI tails; #376).
 
 ## Power, panel, timing
 - `power-levels.md`, `delays.md`, `delay-audit.md` (+ `delay-audit.tsv`, `delay-audit-hwtest.tsv`, `delay-budget.tsv`), `irq-masks.md` (+ `irq-masks.tsv`, `irq-masks-parallel.tsv`), `main-loop-pacing.md`, `parallel-bringup-budget.md`, `tmds-isr-diet-plan.md`, `input-scan-rates.md`.

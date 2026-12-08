@@ -65,7 +65,6 @@ class ReadbackBackend(FakeBackend):
     def run(self, argv, limit_s):
         a = [str(x) for x in argv]
         if "settings" in a and "get" in a and a[a.index("get") + 1] in self.readback:
-            a = [x for x in a if x != "--direct"]
             self.calls.append(a)
             n = a[a.index("get") + 1]
             return 0, f"{n} = x (raw {self.readback[n]})\n"
@@ -525,9 +524,9 @@ def status_line():
     """status line (#277): read-only passes for the selected unit only, paused while it flashes or a drag runs, one pass at a time"""
     import unit_status as US
     pg, fb, _ = make("gui_status")
+    pg.flash_timer.stop()                                                    # holders below are set by hand, not read from the flock
     for st in pg.states.values():
-        st.track = None
-    MON.flash_state = lambda serial: ""
+        st.track, st.holder = None, None
     pg.cur = "3"
     pg.select_unit("3", read=False)
     pg.status_tick()
@@ -541,13 +540,17 @@ def status_line():
     assert serials == {pg.states["3"].info["serial"]}, serials              # selected unit only
     assert not any(c[0] == "set" for c in fb.live_calls) and not writes(fb), "the status line never writes"
     settle(pg)
-    n0 = len(fb.status_calls)                                                # flashing: no pass, the line says so
-    pg.states["3"].track = type("T", (), {"live": lambda s, ser: (True, ""), "job": {"id": "j1"},
-                                          "progress": type("P", (), {"percent": lambda s: 47.0, "rc": None})()})()
+    n0 = len(fb.status_calls)                                                # flashing (a long flock holder): no pass, the line says so
+    pg.states["3"].holder = {"pid": "4242", "cmd": "dev.py flash --unit 3", "long": "1", "since": "t0"}
     pg.status_tick()
     settle(pg)
     assert len(fb.status_calls) == n0 and "status reads paused" in pg.status_label.text(), pg.status_label.text()
-    pg.states["3"].track = None
+    pg.states["3"].holder = {"pid": "4243", "cmd": "dev.py synclog --unit 3", "long": "0", "since": "t0"}   # another tool's short job
+    pg.status_tick()
+    settle(pg)
+    assert len(fb.status_calls) == n0 and "held by pid 4243" in pg.status_label.text(), pg.status_label.text()
+    assert pg.run("x", pg.dev("ddc", "get", "0x62", unit="3"), None) is None and "busy: held by pid 4243" in pg.refused
+    pg.states["3"].holder = None
     pg.live_writer.begin("3", "brightness", 50)                              # a drag runs: no pass behind its writes
     pg.status_tick()
     settle(pg)

@@ -4,7 +4,8 @@
 
 usage: unit_log.py follow --unit N [--interval S] [--once]     poll the ring, append new lines (also `./dev.py synclog --follow --save`)
        (library) Store(serial, dir).ingest(snapshot) -> lines appended; note_written(serial, seq, text) (host_note.py)
-- Read = `./dev.py synclog --unit N --whole --json` (GUI control port, one device-op path); never while a flash runs (flash_status).
+- Read = `./dev.py synclog --unit N --whole --json` under the unit flock, never waiting for it (AWTO_LOCK_WAIT_S=0): a unit
+  held by another tool (a flash, a dev.py command) = this poll skipped, logged, the next one tries again (#376).
 - Dedupe by ring sequence: the ring entry at (last seq - 1) must still equal the saved raw bytes, else a gap marker and every
   entry is saved again (cold power-up restarted the ring, or N or more lines came between two polls: not told apart).
   A warm reset keeps the ring (RL6449_Project.h AWTO_SYNC_ADDR), so it continues; its new "boot:" line is the boundary.
@@ -33,14 +34,13 @@ def _shared_root() -> Path:
     import os
     if os.environ.get("AWTO_DDC_REPO"):
         return Path(os.environ["AWTO_DDC_REPO"])
-    from unit_lock import lock_root
+    from unit_flock import lock_root
     return lock_root()
 
 
 LOGDIR = _shared_root() / "tmp/logs/units"
 LOG = ROOT / "tmp/logs/unit_log.log"
 INTERVAL_S = 30
-CLIENT_START_S = 2.2                       # the dev.py thin client's own start (gui_client.HOST_S); + its port wait = read_limit_s
 NOTE_EV = 0xEE
 DRAM_FIRST = 64                            # first poll of a unit with the DRAM log: the newest entries (the history is read on demand: dev.py synclog --dram --all)
 
@@ -177,32 +177,34 @@ def note_written(serial: str, seq: int, text: str, d: Path | None = None) -> Non
         f.write(f"{now_iso()}  --- host note {seq}: {text}\n")
 
 
-def flash_running(unit: str) -> bool:
-    import gui_client as G
-    rep = G.try_call(G.socket_path(), "flash_status", {"unit": unit})
-    res = (rep or {}).get("result") or {}
-    return bool(rep and rep.get("ok") and res.get("job") and not res.get("done", True))
-
-
-DIRECT = False                              # --direct: dev.py talks to the bus itself (no GUI app running / an app from another tree)
+def unit_busy(unit: str) -> str:
+    """'held by ...' while another tool holds the unit's flock (#376), else ''"""
+    import unit_flock
+    try:
+        serial = json.loads((ROOT / "scripts/devices.json").read_text())["units"][unit]["serial"]
+    except (OSError, ValueError, KeyError):
+        return ""
+    h = unit_flock.holder(serial)
+    return f"held by {unit_flock.describe(h)}" if h else ""
 
 
 def read_limit_s(unit: str, args: list[str]) -> float:
-    """dev.py synclog run: the client's start + the port request limit (job limit from the unit's bus + queueing, #404) + the
-    client's reply margin. Expiry: subprocess TimeoutExpired, logged by the follow loop."""
+    """dev.py synclog run = its job limit from the unit's bus (gui_client.job_limit, #404). Expiry: subprocess TimeoutExpired,
+    logged by the follow loop."""
     import gui_client as G
-    return CLIENT_START_S + G.request_limit_s("passthrough", {"unit": unit, "name": "synclog", "args": args}) + G.CLIENT_LIMIT_S - G.SERVER_LIMIT_S
+    return G.job_limit(["synclog", *args], *G.unit_bus(unit))[0]
 
 
 def _run_stoppable(cmd: list[str], limit_s: float, unit: str) -> subprocess.CompletedProcess:
-    """subprocess.run with a TERM first: on expiry the group gets SIGTERM (a --direct dev.py turns the debug link off), SIGKILL
+    """subprocess.run with a TERM first: on expiry the group gets SIGTERM (dev.py turns the debug link off), SIGKILL
     after gui_client.term_grace_s; then TimeoutExpired as subprocess.run"""
     import contextlib
     import os
     import signal
 
     import gui_client as G
-    p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                         env={**os.environ, "AWTO_LOCK_WAIT_S": "0"})                      # a held unit: skip this poll, never queue
     try:
         out, err = p.communicate(timeout=limit_s)
     except subprocess.TimeoutExpired:
@@ -221,8 +223,7 @@ def _run_stoppable(cmd: list[str], limit_s: float, unit: str) -> subprocess.Comp
 def read_snapshot(unit: str) -> dict:
     """a DRAM log image answers `--dram` (only the entries after the saved index); any other image: the ring"""
     for args in (["--dram", "--json", *_dram_range(unit)], ["--whole", "--json"]):
-        r = _run_stoppable([sys.executable, str(ROOT / "dev.py"), "synclog", "--unit", unit, *args, *(["--direct"] if DIRECT else [])],
-                           read_limit_s(unit, args), unit)
+        r = _run_stoppable([sys.executable, str(ROOT / "dev.py"), "synclog", "--unit", unit, *args], read_limit_s(unit, args), unit)
         snap = parse_output(r.stdout + r.stderr)
         if snap is not None:
             break
@@ -253,9 +254,9 @@ def unit_of(state: Path) -> str:
     return next((n for n, u in units.items() if u.get("serial") == serial), serial)
 
 
-def poll_once(unit: str, store_for=None, read=read_snapshot, busy=flash_running) -> list[str]:
-    if busy(unit):
-        say(f"unit {unit}: flash running, not polling")
+def poll_once(unit: str, store_for=None, read=read_snapshot, busy=unit_busy) -> list[str]:
+    if why := busy(unit):
+        say(f"unit {unit}: {why}; not polling this time")
         return []
     snap = read(unit)
     st = (store_for or Store)(snap["serial"] or unit)
@@ -281,10 +282,7 @@ def main() -> int:
     ap.add_argument("--unit", required=True)
     ap.add_argument("--interval", type=float, default=INTERVAL_S)
     ap.add_argument("--once", action="store_true")
-    ap.add_argument("--direct", action="store_true")
     a = ap.parse_args()
-    global DIRECT
-    DIRECT = a.direct
     return follow(a.unit, a.interval, a.once)
 
 

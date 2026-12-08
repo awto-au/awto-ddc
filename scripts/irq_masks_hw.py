@@ -5,7 +5,7 @@ usage: irq_masks_hw.py N [--method sleep|kvm] [--away D1] [--unit 3]
 - Per lock: DDC/CI sleep + wake (default) or input switch away and back; the sync ring is read until a new `sync DONE` line shows.
 - PHY span = `PHY N ms (M set-ups)` of that line (0.1 ms steps are not in the line: ms resolution). Not covered: DP AUX / training, flash erase halt, panel sequences.
 - End: dev.py health `monitor` row (longest watchdog gap per class: includes every ISR and masked section inside the gap).
-Table: tmp/logs/irq_masks_hw.tsv; log: tmp/logs/irq_masks_hw.log. Take the unit lock first (scripts/unit_lock.py).
+Table: tmp/logs/irq_masks_hw.tsv; log: tmp/logs/irq_masks_hw.log. Run under the unit flock (scripts/unit_flock.py run SERIAL -- ...).
 """
 import argparse
 import json

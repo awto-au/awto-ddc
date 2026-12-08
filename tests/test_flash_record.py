@@ -12,7 +12,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 import flash_registry as R
 import fw_probe
-import unit_lock
+import unit_flock
 
 SER = "AWT26110001"
 
@@ -71,7 +71,7 @@ def test_two_worktrees_share_one_registry(tmp_path):
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
     wt = tmp_path / "wt"
     git("worktree", "add", "-q", "-b", "b", str(wt))
-    assert unit_lock.lock_root(wt) == unit_lock.lock_root(main) == main.resolve()
+    assert unit_flock.lock_root(wt) == unit_flock.lock_root(main) == main.resolve()
 
 
 def test_stale_detection_with_a_fake_reader(reg):

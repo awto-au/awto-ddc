@@ -1,9 +1,11 @@
 """Monitor page (awto-ddc#217, docs/monitor-gui.md): unit strip, page tree, quick strip, search, per-unit job queues.
-Every action is a scripts/ subprocess off the UI thread (unit lock, EDID serial check and test-unit guard stay in the
-scripts); no I2C in here. dev.py wraps the debug link on/off around each call and finds bus + map itself."""
+Every action is a scripts/ subprocess off the UI thread (unit flock, EDID serial check and test-unit guard stay in the
+scripts); no I2C in here. dev.py wraps the debug link on/off around each call and finds bus + map itself.
+Other tools on a unit (CLI dev.py, any tree): seen through its unit flock (holder) and event file, tailed every FLASH_POLL_S (#376)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import time
@@ -22,7 +24,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import flash_job  # noqa: E402
 import unit_log  # noqa: E402
 import isostamp  # noqa: E402
-import unit_lock  # noqa: E402
+import unit_flock  # noqa: E402
 import settings_table as T  # noqa: E402
 import unit_status  # noqa: E402
 import gui_client  # noqa: E402
@@ -43,7 +45,7 @@ VCP_VOLUME, VCP_MUTE, VCP_SAVER = "0x62", "0x8D", "0xEB"
 PROBE_FAILS_DOWN = 2
 STATUS_S = 2                                             # pause between status-line reads of the selected unit (a pass is ~0.5-1 s on the bus; 2 s = at most one pass in flight, 1-2 s asked in #277)
 FLASH_POLL_S = 1                                         # flash progress poll: the log gains a line every few sectors (SAVE_EVERY), 1 s keeps the bar live
-ROUTED = ("ddc", "settings", "synclog", "note", "kvm", "i2c", "flash")   # dev.py commands that are thin port clients: workers add --direct
+SRC = f"gui{os.getpid()}"                                  # event-file source tag of this window and its workers: its own lines are skipped
 PROBE_VCP = VCP_VOLUME                                   # status dot: cheapest read-only call, dev.py ddc get (EDID guard inside)
 # VCP 0xEB start / stop values (registry row screensaver_now: 5 flash warning, 6 alert tone, 7 boot splash)
 SAVER_NOW = (("Stop", 0), ("Flash warning", 5), ("Boot splash", 7))
@@ -102,14 +104,6 @@ def probe_policy(info: dict) -> str:
     """"light" = a unit on DP AUX (connector card*-DP-*): the dot comes from the sysfs scan, no periodic DDC/CI traffic (#unit2-blank);
     "ddc" = HDMI / DVI: a read-only VCP 0x62 get on the unit's own bus"""
     return "light" if "-DP-" in str(info.get("connector", "")) else "ddc"
-
-
-def flash_state(serial: str) -> str:
-    """"owner tool" while a live flash holds the unit lock (flashing keeps its own ISP path; the GUI only shows it), else ''"""
-    cur = unit_lock.read(serial)
-    if not cur or "flash" not in cur.get("tool", "") or not unit_lock.alive(int(cur.get("pid", "0") or 0)):
-        return ""
-    return f"{cur.get('owner')} {cur.get('tool')}"
 
 
 def delta_ms(d: str) -> int | None:
@@ -209,20 +203,18 @@ class UnitState:
     out: str = ""
     banner: str = ""
     pending: int = 0                                     # queued + running jobs (not probes)
-    track: object = None                                 # FlashTrack of this unit's latest flash job
+    track: object = None                                 # FlashTrack of the unit's latest long job (a flash) seen in its flock
+    holder: dict | None = None                           # another tool's unit flock record (unit_flock.holder), refreshed every FLASH_POLL_S
+    ev_off: int | None = None                            # read offset in the unit's event file (None = start at its end)
     shown_dot: str = ""                                  # last dot sent to the event stream
     sline: dict = field(default_factory=dict)            # last status-line pass (unit_ops.status), {} = none yet
     sline_busy: bool = False                             # a status pass is queued or running: never a second one
 
     @property
     def flash(self) -> str:
-        """"owner tool" while a flash runs on this unit (jobs refused), else "". Derived on every read from the unit lock and the
-        job file + wrapper pid of the tracked job: no cached belief (a stale one blocked quit, #276 follow-up)"""
-        held = flash_state(self.info["serial"])
-        if held:
-            return held
-        t = self.track
-        return f"gui-flash-{self.info['serial']}-{t.job['id']} flash" if t is not None and t.live(self.info["serial"])[0] else ""
+        """"command pid N" while a long job (flash class, unit_flock `long`) of another tool holds the unit (jobs refused), else ""."""
+        h = self.holder
+        return f"{h.get('cmd', '?')} pid {h.get('pid')}" if h and h.get("long") == "1" else ""
 
     @property
     def writable(self) -> bool:
@@ -241,33 +233,21 @@ class UnitState:
             return "flash"
         if self.detected is False:
             return "down"
-        return "busy" if self.pending else self.status
+        return "busy" if self.pending or self.holder else self.status
 
 
 class FlashTrack:
-    """one flash job as the GUI follows it: parsed progress, log read offset, the job file's identity"""
+    """a long job (flash class) of another tool on the unit, followed through its flock record and its event lines (#376)"""
 
-    def __init__(self, job: dict):
-        self.job, self.offset, self.rest = job, 0, ""
-        self.progress = flash_job.Progress(job.get("started_mono_wall", time.time()))
+    def __init__(self, h: dict, serial: str):
+        self.key = (h.get("pid"), h.get("since_s"))
+        self.job = {"id": f"{h.get('pid')}@{h.get('since', '?')}", "pid": int(h.get("pid") or 0), "cmd": h.get("cmd", "?"),
+                    "log": str(unit_flock.events_path(serial))}
+        self.progress = flash_job.Progress(float(h.get("since_s") or time.time()))
+        self.lines: list[str] = []                        # event lines since the last progress event
         self.sent = None                                  # last snapshot sent to the event stream (without clock fields)
         self.finished_sent = False
-
-    def live(self, serial: str) -> tuple[bool, str]:
-        """(still flashing, why): not finished here, and the job file still holds THIS job without rc and with its wrapper alive"""
-        if self.progress.rc is not None:
-            return False, "finished"
-        job = flash_job.load(serial)
-        if job is None:
-            return False, "no job file on disk"
-        if job.get("id") != self.job["id"]:
-            return False, f"job file now holds job {job.get('id')}"
-        if "rc" in job:
-            return False, f"job file has rc {job['rc']}"
-        pid = int(job.get("pid") or 0)
-        if not flash_job.wrapper_alive(pid):
-            return False, f"wrapper pid {pid} is not alive"
-        return True, f"job {job['id']} pid {pid} alive, age {time.time() - job.get('started_mono_wall', time.time()):.0f} s"
+        self.end_rc: int | None = None                    # from the holder's "end" event line
 
 
 def dot_icon(colour: str) -> QIcon:
@@ -674,8 +654,8 @@ class MonitorPage(QWidget):
         self.probe_timer = QTimer(self)                  # unit scan + status dots while the page is visible
         self.probe_timer.setInterval(REFRESH_S * 1000)
         self.probe_timer.timeout.connect(self.probe_tick)
-        self.flash_cmd = default_flash_cmd                # (unit, args) -> argv of the detached flash worker; tests swap in a fake
-        self.flash_timer = QTimer(self)                   # follows the detached flash jobs (progress panel, strip, events)
+        os.environ[unit_flock.SRC_ENV] = SRC              # this window's own flock holds / event lines (its workers inherit it)
+        self.flash_timer = QTimer(self)                   # unit flock holders + event files of every unit (progress panel, strip, events)
         self.flash_timer.setInterval(FLASH_POLL_S * 1000)
         self.flash_timer.timeout.connect(self.flash_tick)
         self.flash_timer.start()
@@ -684,7 +664,7 @@ class MonitorPage(QWidget):
         last = str(self.settings.value("monitor/last_unit", ""))
         self.scan()
         self.select_unit(last if last in self.units else next((n for n, u in self.units.items() if u.get("test")), self.cur), read=False)
-        self.adopt_flash_jobs()
+        self.flash_tick()
 
     # --- layout
     def _btn(self, text, fn) -> QPushButton:
@@ -734,7 +714,8 @@ class MonitorPage(QWidget):
         if st.shown_dot != st.dot():
             st.shown_dot = st.dot()
             self.emit("status", unit=n, dot=st.dot(), pending=st.pending)
-        why = {"ok": "answers", "busy": "job running", "down": "no answer / not detected", "unknown": "not probed",
+        why = {"ok": "answers", "busy": "job running" + (f" / held by {unit_flock.describe(st.holder)}" if st.holder else ""),
+               "down": "no answer / not detected", "unknown": "not probed",
                "flash": f"flashing ({st.flash}), jobs refused"}[st.dot()]
         if st.unknown:
             why = "monitor seen by EDID, not in devices.json: read-only, not probed"
@@ -754,7 +735,7 @@ class MonitorPage(QWidget):
         lay.addLayout(top)
         self.flash_info = QLabel()
         lay.addWidget(self.flash_info)
-        self.flash_log = QPlainTextEdit(readOnly=True)
+        self.flash_log = QPlainTextEdit(readOnly=True)       # the long job's last lines (its event file)
         self.flash_log.setMaximumHeight(90)
         lay.addWidget(self.flash_log)
         f.hide()
@@ -1223,7 +1204,9 @@ class MonitorPage(QWidget):
         if not st.writable:                              # same guard as the disabled buttons; dev.py refuses it too
             self.refused = f"unit {n} is read-only (not a test unit in devices.json)"
         elif st.flash:
-            self.refused = f"unit {n} is flashing ({st.flash}): jobs refused until the unit lock is released"
+            self.refused = f"unit {n} is flashing ({st.flash}): jobs refused until the unit flock is released"
+        elif st.holder:
+            self.refused = f"unit {n} is busy: held by {unit_flock.describe(st.holder)}"
         if self.refused:
             self.say(f"unit {n} {label}: refused, {self.refused}")
             return None
@@ -1281,7 +1264,9 @@ class MonitorPage(QWidget):
         if not st.writable:
             self.refused = f"unit {n} is read-only (not a test unit in devices.json)"
         elif st.flash:
-            self.refused = f"unit {n} is flashing ({st.flash}): jobs refused until the unit lock is released"
+            self.refused = f"unit {n} is flashing ({st.flash}): jobs refused until the unit flock is released"
+        elif st.holder:
+            self.refused = f"unit {n} is busy: held by {unit_flock.describe(st.holder)}"
         if self.refused:
             self.say(f"unit {n} {label}: refused, {self.refused}")
             return None
@@ -1387,8 +1372,8 @@ class MonitorPage(QWidget):
         return self.states[n or self.cur].pending > 0
 
     def dev(self, *args, unit: str | None = None):
-        """argv of a worker call: the routed dev.py commands are thin port clients, the app's workers run them --direct"""
-        return [PYTHON, ROOT / "dev.py", *args, "--unit", unit or self.cur, *(["--direct"] if args and args[0] in ROUTED else [])]
+        """argv of a worker call: dev.py takes the unit flock itself (never waits for it in a worker: unit_jobs)"""
+        return [PYTHON, ROOT / "dev.py", *args, "--unit", unit or self.cur]
 
     def confirm(self, text: str) -> bool:
         return QMessageBox.question(self, "Confirm", text) == QMessageBox.Yes
@@ -1398,7 +1383,7 @@ class MonitorPage(QWidget):
         """rescan the connected monitors; probe each idle, detected test unit (read-only) for its status dot"""
         self.scan()
         for n, st in self.states.items():
-            if st.writable and st.detected is not False and not st.pending and not st.flash:
+            if st.writable and st.detected is not False and not st.pending and not st.flash and not st.holder:
                 if probe_policy(st.info) == "light":
                     self._probe_light(n, st)
                     continue
@@ -1420,6 +1405,8 @@ class MonitorPage(QWidget):
             return f"unit {n}: read-only unit, not read"
         if st.flash:
             return f"unit {n}: {st.flash_pct() or 'FLASHING'}, status reads paused"
+        if st.holder:
+            return f"unit {n}: held by {unit_flock.describe(st.holder)}; status reads paused"
         if st.detected is False:
             return f"unit {n}: monitor not detected"
         if probe_policy(st.info) == "light":
@@ -1439,7 +1426,7 @@ class MonitorPage(QWidget):
         self.status_timer.start()
         n, st = self.cur, self.states[self.cur]
         self.status_show(n)
-        if (not st.writable or st.flash or st.detected is False or st.sline_busy or st.pending
+        if (not st.writable or st.flash or st.holder or st.detected is False or st.sline_busy or st.pending
                 or probe_policy(st.info) == "light" or self.live_writer.any_busy(n)):
             return
         self.status_read(n)
@@ -1452,6 +1439,8 @@ class MonitorPage(QWidget):
             self.refused = f"unit {n} is read-only (not a test unit in devices.json)"
         elif self.states[n].flash:
             self.refused = f"unit {n} is flashing ({self.states[n].flash}): status reads paused"
+        elif self.states[n].holder:
+            self.refused = f"unit {n} is busy: held by {unit_flock.describe(self.states[n].holder)}"
         if self.refused:
             return None
 
@@ -1692,114 +1681,84 @@ class MonitorPage(QWidget):
         self.sync_info.setText(sync_summary(rows))
         return f", {sync_summary(rows)}"
 
-    # --- flash: a detached job (scripts/flash_job.py), tracked here; the app never signals it
+    # --- other tools on the units (#376): unit flock holders + event files; a long holder (flash) gets the progress panel
     def flash_running(self) -> list[str]:
-        """units with a flash running, from the job files + wrapper pids on every call. A tracked job the disk no longer backs
-        (file gone, replaced, wrapper dead) is closed here as rc 255 with a log line, so it can never block quit or the idle exit."""
-        out = []
-        for n, st in self.states.items():
-            t = st.track
-            if t is None or t.progress.rc is not None:
-                continue
-            if t.live(st.info["serial"])[0]:
-                out.append(n)
-            else:
-                self._flash_update(n, st, t)                 # closes the stale job (rc 255 + log) or picks up the real rc
-        return out
+        """units a long job (flash class) of another tool holds right now (flock record, refreshed here)"""
+        self.flash_tick()
+        return [n for n, st in self.states.items() if st.flash]
 
     def flash_why(self, n: str) -> str:
-        """why unit n counts as flashing: unit lock holder or the tracked job (id, pid, age); logged when it refuses something"""
+        """why unit n counts as flashing: its flock holder; logged when it refuses something"""
         st = self.states[n]
-        parts = []
-        if held := flash_state(st.info["serial"]):
-            lk = unit_lock.read(st.info["serial"]) or {}
-            parts.append(f"unit lock held by {held} pid {lk.get('pid')}")
-        if st.track is not None and st.track.progress.rc is None:
-            parts.append(st.track.live(st.info["serial"])[1])
-        why = "; ".join(parts) or "not flashing"
+        why = f"unit flock held by {unit_flock.describe(st.holder)}" if st.flash else "not flashing"
         self.say(f"unit {n} counts as flashing: {why}")
         return why
 
-    def flash_jobs(self) -> list[dict]:
-        """the app's view of its flash jobs, re-derived from disk: one row per unit with a tracked job"""
-        self.flash_running()
-        rows = []
-        for n, st in self.states.items():
-            t = st.track
-            if t is None:
+    def flash_tick(self):
+        """every unit: refresh the flock holder (another tool's), read new event lines, follow a long holder"""
+        for n, st in list(self.states.items()):
+            if st.unknown:
                 continue
             serial = st.info["serial"]
-            disk = flash_job.load(serial) or {}
-            pid = int(t.job.get("pid") or 0)
-            rows.append({"unit": n, "job": t.job["id"], "pid": pid, "alive": flash_job.wrapper_alive(pid),
-                         "age_s": round(time.time() - t.job.get("started_mono_wall", time.time())), "rc": t.progress.rc,
-                         "reported": t.finished_sent, "disk_job": disk.get("id"), "disk_rc": disk.get("rc"), "log": t.job["log"],
-                         "lock": flash_state(serial) or None})
-        return rows
-
-    def flash_start(self, n: str, args: list[str]) -> dict:
-        """start `dev.py flash ARGS --unit n --direct` as a detached job; refusals raise ValueError with the reason"""
-        st = self.states[n]
-        if not st.writable:
-            raise ValueError(f"unit {n} is read-only (not a test unit in devices.json)")
-        if n in self.flash_running() or st.flash:
-            raise ValueError(f"unit {n} is already flashing ({self.flash_why(n)})")
-        if st.pending:
-            raise ValueError(f"unit {n} has {st.pending} job(s) running; wait for them, a flash holds the MCU in ISP")
-        try:
-            job = flash_job.start(st.info["serial"], n, [str(a) for a in self.flash_cmd(n, args)])
-        except SystemExit as e:
-            raise ValueError(str(e)) from None
-        st.track = FlashTrack(job)
-        self.say(f"unit {n} flash started: job {job['id']} pid {job['pid']}, log {job['log']}")
-        self._strip_text(n)
-        self._flash_event(n, st.track, [])
-        self.show_flash(n)
-        return job
-
-    def adopt_flash_jobs(self):
-        """after a restart: follow jobs the previous app run started (still running, or finished and not yet reported)"""
-        for n, st in self.states.items():
-            if st.unknown or st.track is not None:
-                continue
-            job = flash_job.load(st.info["serial"])
-            if job and (flash_job.running(job) or flash_job.lost(job) or ("rc" in job and not job.get("reported"))):
-                st.track = FlashTrack(job)
-                self.say(f"unit {n}: re-attached to flash job {job['id']} (pid {job.get('pid')})")
-
-    def flash_tick(self):
-        for n, st in list(self.states.items()):
+            h = unit_flock.holder(serial)
+            st.holder = h if h and h.get("src") != SRC and h.get("here") != "1" else None
+            if self._new_long(st) and (st.track is None or st.track.finished_sent):
+                self._follow(n, st, serial)                  # before its event lines: the panel sees them from the first one
+            for ev in self._events(st, serial):
+                self._event(n, st, ev)
             if st.track is not None and not st.track.finished_sent:
-                self._flash_update(n, st, st.track)
+                self._flash_update(n, st, st.track)          # closes a previous holder's track (its end line came above)
+            if self._new_long(st):
+                self._follow(n, st, serial)
+            self._strip_text(n)
+
+    def _new_long(self, st: UnitState) -> bool:
+        return bool(st.flash) and (st.track is None or st.track.key != (st.holder.get("pid"), st.holder.get("since_s")))
+
+    def _follow(self, n: str, st: UnitState, serial: str):
+        st.track = FlashTrack(st.holder, serial)
+        self.say(f"unit {n}: {st.flash} holds the unit since {st.holder.get('since')} (long job): following it")
+        self._flash_event(n, st.track, [])
+
+    def _events(self, st: UnitState, serial: str) -> list[dict]:
+        """new lines of the unit's event file (rotation / truncation: read again from the start); other sources only"""
+        p = unit_flock.events_path(serial)
+        try:
+            size = p.stat().st_size
+        except OSError:
+            st.ev_off = 0                                   # no file yet: its first line is new
+            return []
+        if st.ev_off is None or size < st.ev_off:
+            st.ev_off = size if st.ev_off is None else 0
+        if size == st.ev_off:
+            return []
+        with p.open("rb") as f:
+            f.seek(st.ev_off)
+            data = f.read()
+        cut = data.rfind(b"\n") + 1                       # whole lines only; a half-written one waits for the next tick
+        st.ev_off += cut
+        evs = (unit_flock.parse_event(ln) for ln in data[:cut].decode("utf-8", "replace").splitlines())
+        return [e for e in evs if e and e["src"] != SRC]
+
+    def _event(self, n: str, st: UnitState, ev: dict):
+        t = st.track
+        mine = t is not None and str(t.job["pid"]) == ev["pid"] and t.progress.rc is None
+        if mine and ev["kind"] in ("out", "log"):
+            t.progress.feed(ev["text"])
+            t.lines.append(ev["text"])
+        if mine and ev["kind"] == "end":
+            t.end_rc = int(ev["text"].split()[1]) if ev["text"].startswith("rc ") else 255
+        if ev["kind"] != "out":
+            self.say(f"unit {n} [{ev['src']} pid {ev['pid']} {ev['tool']}] {ev['kind']}: {ev['text']}")
+        self.emit("cli", unit=n, src=ev["src"], pid=int(ev["pid"]), action=ev["kind"], tool=ev["tool"], text=ev["text"])
 
     def _flash_update(self, n: str, st: UnitState, t: FlashTrack):
-        lines: list[str] = []
-        try:
-            with open(t.job["log"], "rb") as f:
-                f.seek(t.offset)
-                data = f.read()
-            t.offset += len(data)
-            text = t.rest + data.decode("utf-8", "replace")
-            *whole, t.rest = text.split("\n")
-            lines = [ln for ln in whole if ln.strip()]
-        except FileNotFoundError:
-            pass
-        for ln in lines:
-            t.progress.feed(ln)
-        job = flash_job.load(st.info["serial"])
-        if job and job.get("id") == t.job["id"]:
-            if "rc" in job and t.progress.rc is None:
-                t.progress.rc = int(job["rc"])
-            elif flash_job.lost(job) and t.progress.rc is None:
-                t.progress.rc = 255
-                t.progress.feed("ERROR: flash worker is gone without a result (killed from outside?); the unit may hold a partial image, see the log")
-            if "rc" in job and t.progress.rc == 255 and job.get("error") and not any("stale" in ln for ln in t.progress.last):
-                t.progress.feed(f"ERROR: {job['error']}; the unit may hold a partial image, see the log")
-        elif t.progress.rc is None:
-            why = "its job file is gone" if job is None else f"its job file now holds job {job.get('id')}"
-            t.progress.rc = 255
-            t.progress.feed(f"ERROR: stale flash job {t.job['id']} (pid {t.job.get('pid')}): {why}; closed as rc 255")
-            self.say(f"unit {n}: tracked flash job {t.job['id']} pid {t.job.get('pid')} closed as stale (rc 255): {why}")
+        lines, t.lines = t.lines, []
+        if t.progress.rc is None and t.key != ((st.holder or {}).get("pid"), (st.holder or {}).get("since_s")):
+            t.progress.rc = t.end_rc if t.end_rc is not None else 255
+            if t.end_rc is None:
+                t.progress.feed(f"ERROR: {t.job['cmd']} (pid {t.job['pid']}) released the unit without an end line (killed?); "
+                                "the unit may hold a partial image")
         snap = t.progress.snapshot()
         key = {k: v for k, v in snap.items() if k not in ("elapsed_s", "eta_s", "last")}
         if lines or key != t.sent:
@@ -1807,11 +1766,8 @@ class MonitorPage(QWidget):
             self._flash_event(n, t, lines)
         if t.progress.rc is not None and not t.finished_sent:
             t.finished_sent = True
-            self.say(f"unit {n} flash finished rc {t.progress.rc} in {snap['elapsed_s']:.0f} s")
+            self.say(f"unit {n} {t.job['cmd']} finished rc {t.progress.rc} in {snap['elapsed_s']:.0f} s")
             self.emit("flash_done", unit=n, job=t.job["id"], rc=t.progress.rc, elapsed_s=snap["elapsed_s"], lines=snap["last"])
-            if job and job.get("id") == t.job["id"] and "rc" in job:
-                flash_job.save({**job, "reported": True})
-        self._strip_text(n)
         if n == self.cur:
             self.show_flash(n)
 
@@ -1820,10 +1776,10 @@ class MonitorPage(QWidget):
         self.emit("flash", unit=n, job=t.job["id"], lines=lines, **{k: v for k, v in snap.items() if k != "last"})
 
     def flash_status(self, n: str) -> dict | None:
+        self.flash_tick()
         t = self.states[n].track
         if t is None:
             return None
-        self._flash_update(n, self.states[n], t) if not t.finished_sent else None
         snap = t.progress.snapshot()
         return {"job": t.job["id"], "pid": t.job.get("pid"), "done": t.progress.rc is not None, "log": t.job["log"], **snap}
 
@@ -1835,13 +1791,9 @@ class MonitorPage(QWidget):
         sn = t.progress.snapshot()
         self.flash_bar.setValue(int(sn["percent"] * 10))
         self.flash_title.setText(f"<b>unit {n}: {'FLASHING' if t.progress.rc is None else 'flash ' + ('done' if t.progress.rc == 0 else 'FAILED')}</b>"
-                                 f"  {sn['phase']}  {sn['percent']:.0f} %")
+                                 f"  {sn['phase']}  {sn['percent']:.0f} %  ({t.job['cmd']}, pid {t.job['pid']})")
         eta = f"{sn['eta_s']:.0f} s" if sn["eta_s"] else "-"
         self.flash_info.setText(f"sectors written {sn['written']}/{sn['total']} (erased {sn['erased']}), errors {sn['errors']}, ISP recoveries "
                                 f"{sn['recoveries']}, burst redone {sn['redo']}, elapsed {sn['elapsed_s']:.0f} s, ETA {eta}"
                                 + (f", rc {sn['rc']}" if sn["rc"] is not None else "; the unit's other operations are refused"))
         self.flash_log.setPlainText("\n".join(sn["last"][-6:]))
-
-
-def default_flash_cmd(unit: str, args: list[str]) -> list:
-    return [PYTHON, ROOT / "dev.py", "flash", *args, "--unit", unit, "--direct"]

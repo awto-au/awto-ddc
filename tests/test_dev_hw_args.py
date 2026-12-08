@@ -1,5 +1,5 @@
 """dev.py hardware commands refuse bad arguments BEFORE touching a bus (#48). No hardware: every case exits at validation.
-ddc is a thin client of the GUI app: conftest.py gives this run its own socket and tests/fake_gui_app.py as the app (#358)."""
+A valid unit command runs in dev.py itself under the unit flock (#376); conftest.py gives this run its own lock dir (#358)."""
 from __future__ import annotations
 
 import os
@@ -11,11 +11,11 @@ import pytest
 
 DEV = Path(__file__).resolve().parents[1] / "dev.py"
 sys.path.insert(0, str(DEV.parent / "scripts"))
-import gui_client
 import i2cbus
+import unit_flock
 
 pytestmark = pytest.mark.skipif(os.environ.get("AWTO_NO_HW") != "1", reason="needs the no-hardware run (conftest.py, not --hw)")
-DEV_LIMIT_S = 30    # one dev.py run that stops at validation, plus a fake app start (~0.3 s each); 30 s = hung
+DEV_LIMIT_S = 30    # one dev.py run that stops at validation (~0.3 s); 30 s = hung
 
 
 def dev(*args):
@@ -35,12 +35,28 @@ def test_refused_before_hardware(args):
     assert "nothing done" in r.stderr + r.stdout
 
 
-def test_thin_client_reaches_only_the_fake_app():
-    """a valid ddc read goes through the port to the fake app; no unit answers it, and the app that served it says it is the fake"""
+def test_unit_command_runs_direct_under_the_flock():
+    """a valid ddc read runs in dev.py (no GUI app), takes the unit flock in this run's lock dir, reaches no bus (NoHardware)
+    and leaves its start / end lines in the unit's event file"""
+    serial = "AWT26110003"
+    ev = Path(os.environ["AWTO_LOCK_DIR"]) / f"{serial}.events"
+    n0 = len(ev.read_text().splitlines()) if ev.exists() else 0
     r = dev("ddc", "get", "0x10")
-    assert r.returncode != 0 and "never reaches one" in r.stdout + r.stderr
-    ping = gui_client.try_call(gui_client.socket_path(), "ping", {})
-    assert ping and ping["result"].get("fake") is True
+    assert r.returncode != 0 and "AWTO_NO_HW=1" in r.stdout + r.stderr, r.stdout + r.stderr
+    kinds = [unit_flock.parse_event(ln)["kind"] for ln in ev.read_text().splitlines()[n0:]]
+    assert kinds[0] == "start" and kinds[-1] == "end", kinds
+    assert unit_flock.holder(serial) is None
+
+
+def test_unit_command_refused_while_another_tool_flashes(monkeypatch):
+    """a long holder (a flash) in another process: dev.py refuses at once, naming it; nothing of dev.py's in the event file"""
+    monkeypatch.delenv(unit_flock.ENV, raising=False)
+    serial = "AWT26110003"
+    with unit_flock.hold(serial, "dev.py-flash", cmd="dev.py flash --unit 3", long=True):
+        os.environ.pop(unit_flock.ENV, None)                    # the dev.py below is not our child in the flock's sense
+        r = dev("ddc", "get", "0x10")
+    out = r.stdout + r.stderr
+    assert r.returncode != 0 and "long job" in out and f"pid {os.getpid()}" in out and "dev.py flash --unit 3" in out, out
 
 
 def test_bus_open_refused():

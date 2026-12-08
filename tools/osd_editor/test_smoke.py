@@ -108,9 +108,6 @@ class FakeBackend:
 
     def run(self, argv, limit_s):
         a = [str(x) for x in argv]
-        if "--direct" in a:                              # the app's workers run dev.py --direct; recorded without it (own test checks it)
-            a.remove("--direct")
-            self.direct += 1
         self.calls.append(a)
         self.limits.append(limit_s)
         if self.fail:

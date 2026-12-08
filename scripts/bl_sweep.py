@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isostamp
-import unit_lock
+import unit_flock
 from _log import shared
 from _repo import ROOT
 
@@ -87,9 +87,8 @@ def _gcd(a: int, b: int) -> int:
 
 
 def dev(*args: str) -> tuple[int, str]:
-    """./dev.py <cmd>. synclog / note are thin clients of the GUI port: --direct here (no app, no headless auto-start), see main()"""
-    direct = ["--direct"] if args[0] in ("synclog", "note") else []
-    r = subprocess.run([str(ROOT / "dev.py"), *args, *direct], capture_output=True, text=True, cwd=ROOT, check=False)
+    """./dev.py <cmd>, inside this sweep's unit flock (re-entered through the env marker + the inherited fd)"""
+    r = subprocess.run([str(ROOT / "dev.py"), *args], capture_output=True, text=True, cwd=ROOT, check=False, pass_fds=unit_flock.pass_fds())
     return r.returncode, r.stdout + r.stderr
 
 
@@ -268,7 +267,6 @@ def main() -> int:
     ap.add_argument("--gap-s", type=float, default=8.0)
     ap.add_argument("--camera", action="store_true", help="record the bench camera for the whole sweep and count frames per run (scripts/cam_frames.py)")
     ap.add_argument("--ref", default="active", choices=sorted(REFS), help="what the delay counts from: ACTIVE (video ready), eDP stream on, panel power-up")
-    ap.add_argument("--app-live-ok", action="store_true", help="run although a (shared, idle) GUI app is live: direct access to this unit only")
     ap.add_argument("--reanalyse", nargs=2, metavar=("CLIP", "TSV"), help="re-count the frames of a recorded sweep clip into its TSV (no hardware)")
     ap.add_argument("--kind", default="reset", choices=("reset", "wake"), help="restart path: ISP warm reset or DDC/CI sleep + wake")
     a = ap.parse_args()
@@ -285,17 +283,11 @@ def main() -> int:
     d = knob_defs()
     if any(not 0 <= v <= d["MAX_MS"] for v in values) or a.runs < 1:
         raise SystemExit(f"values 0..{d['MAX_MS']} ms, runs >= 1; nothing done")
-    import gui_client
-    if gui_client.app_live():       # direct bus access: its own reset + sync-log timing loop; reset / dbg-write are not ported
-        if not a.app_live_ok:
-            raise SystemExit("bl-sweep: the GUI app is running and owns the unit buses; stop it (./dev.py gui quit) or pass --app-live-ok "
-                             "when it is another agent's idle app (its stale job blocks quit); nothing done")
-        say("GUI app is live: --app-live-ok, direct bus access on this unit only (unit lock held)")
     serial = json.loads((ROOT / "scripts/devices.json").read_text())["units"][a.unit]["serial"]
     seq = order(values, a.runs)
     est_s = len(seq) * (a.gap_s + RUN_S)                          # RUN_S measured in the dry run
     rows: list[dict] = []
-    with unit_lock.held(serial, "bl_sweep"):
+    with unit_flock.hold(serial, "bl_sweep", long=True):
         banner(f"START bl-sweep unit {a.unit}: {len(seq)} runs, order {seq[:len(values)]} x {a.runs}\n"
                f"host clock now {isostamp.now_ms()}  (compare with the phone clock; RUN lines carry the reset time)\n"
                f"about {est_s / 60:.0f} min, unattended until the DONE banner; match a camera recording by the RUN reset times")

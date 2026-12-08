@@ -36,11 +36,14 @@ def _test_socket() -> Path:
 
 def _no_hardware() -> None:
     """#358: without --hw, nothing in this run (nor a dev.py it starts) reaches a unit: i2cbus refuses, hass_power refuses,
-    ddcutil / gdctl are stand-ins, and a dev.py unit command talks to tests/fake_gui_app.py on a per-run socket"""
+    ddcutil / gdctl are stand-ins, unit flocks + event files go to a per-run dir (#376), `dev.py gui` finds no window"""
+    import tempfile
     os.environ["AWTO_NO_HW"] = "1"
     os.environ["PATH"] = f"{NO_HW_BIN}{os.pathsep}{os.environ.get('PATH', '')}"
     os.environ["AWTO_GUI_SOCKET"] = str(_test_socket())
-    os.environ["AWTO_GUI_LAUNCHER"] = f"{sys.executable} {TESTS / 'fake_gui_app.py'}"
+    (TI.ROOT / "tmp").mkdir(exist_ok=True)
+    os.environ["AWTO_LOCK_DIR"] = tempfile.mkdtemp(prefix="pytest-locks-", dir=TI.ROOT / "tmp")
+    os.environ.pop("AWTO_UNIT_FLOCK", None)      # a dev.py / agent that holds a unit and runs the tests: its holds are not ours
 
 
 def pytest_configure(config):
@@ -50,11 +53,21 @@ def pytest_configure(config):
         _no_hardware()
 
 
+@pytest.fixture(autouse=True)
+def _unit_flock_reset():
+    """a unit flock an in-process dev._unit() took (held until process exit in dev.py) ends with its test"""
+    yield
+    if (uf := sys.modules.get("unit_flock")) is not None:
+        uf.release_all()
+    if (dev := sys.modules.get("dev")) is not None and hasattr(dev, "_UNIT_HELD"):
+        dev._UNIT_HELD = ""
+
+
 def pytest_unconfigure(config):
-    sock = os.environ.get("AWTO_GUI_SOCKET")
-    if os.environ.get("AWTO_NO_HW") == "1" and sock and Path(sock).exists():
-        import gui_client
-        gui_client.try_call(Path(sock), "quit", {})       # the fake app of this run
+    d = os.environ.get("AWTO_LOCK_DIR", "")
+    if os.environ.get("AWTO_NO_HW") == "1" and Path(d).name.startswith("pytest-locks-"):
+        import shutil
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def pytest_collection_modifyitems(config, items):

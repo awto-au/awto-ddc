@@ -11,12 +11,14 @@ usage: host_time.py --unit N --once [--wait SEC]   one send; --wait: retry until
   in 15 min units (signed). 51 8B E7 E9 00 00 t3 t2 t1 t0 mH mL ofs chk. No reply (MCCS table write). docs/ddcci.md.
 - Read back: get VCP 0xE9 -> max = syncs since boot, cur = drift of this sync (host - fw tick, ms, int16).
 - Debug link on (0x37 silent): the same 7 bytes go over 0x35 into g_stAwtoHt.aucPend, then test cmd 0x0E applies
-  them (AwtoHtSync). Only with the bus's 0x35 session free (dbg_link.session, #417); stamp = expected apply time, payload read
-  back and stamp age checked before the command. The running image's map comes from the shared flash record (flash_registry).
-- A missed send (debug link held, bus error) is retried every BOOT_CHECK_S, not next period.
+  them (AwtoHtSync); stamp = expected apply time, payload read back and stamp age checked before the command. The running
+  image's map comes from the shared flash record (flash_registry).
+- Every send / boot check holds the unit flock (unit_flock, #376, #417), never waiting: a unit held by another tool (a flash,
+  a dev.py command) = not sent, one line naming the holder. Under dev.py (after its reset) the flock is re-entered.
+- A missed send (unit held, bus error) is retried every BOOT_CHECK_S, not next period.
 - Unit guard: devices.json test units only (another unit is refused); bus = the one with the unit's EDID serial that ACKs DDC/CI 0x37
   (kvm.find_bus, cached per unit), EDID serial checked before every send. Unreachable unit: one line, skipped until the next period.
-- No unit lock: a RAM write; the firmware's NVRAM flush gate sees it as DDC/CI (500 ms busy) once per period.
+- A RAM write; the firmware's NVRAM flush gate sees it as DDC/CI (500 ms busy) once per period.
 Log: tmp/logs/host_time.log (one decoded line per send), tmp/logs/host_time.raw.log (bytes)
 """
 from __future__ import annotations
@@ -32,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import i2cbus
 import kvm
+import unit_flock
 from _log import log_line as _log_line
 
 ROOT = kvm.REPO
@@ -118,21 +121,10 @@ STALE_X = 1.25                    # stamp-age limit = 1.25 x the payload's messa
 
 
 def send_dbg(u: dict, bus: int) -> bool:
-    """Host time over the debug link: payload into aucPend, read back, then the apply command (test cmd 0x0E).
-    #417: only inside the bus's 0x35 session (dbg_link.session): another 0x35 user's staged writes interleave with ours and the
-    payload lands elsewhere while the command still fires (2026-12-02 17:05: the 16:55 payload re-applied, clock set back 570 s).
+    """Host time over the debug link: payload into aucPend, read back, then the apply command (test cmd 0x0E). Caller holds the
+    unit flock (#417: another 0x35 user's staged writes interleaved with ours and an old payload was applied, clock set back 570 s).
     The stamp = the expected apply time (t0 + payload cost); the command is not sent when the payload reads back different or
     the stamp is off by more than STALE_X x the payload cost."""
-    import dbg_link
-    try:
-        with dbg_link.session(bus, wait=False):
-            return _send_dbg(u, bus)
-    except BlockingIOError:
-        raise OSError(f"debug link 0x35 on bus {bus} held by another tool (dbg_link.session): not sent, "
-                      f"retried every {BOOT_CHECK_S} s") from None
-
-
-def _send_dbg(u: dict, bus: int) -> bool:
     import dbg_xdata as X
     import flash_registry
     import rtd_i2c_bridge as B
@@ -183,36 +175,33 @@ def _send_dbg(u: dict, bus: int) -> bool:
 BOOT_CHECK_S = 30   # --loop: get VCP E9 (syncs since boot) this often; 0 = the unit booted (watchdog, power, a reset dev.py did not see): send at once
 
 
-def flashing(u: dict) -> str:
-    """'owner tool' while a live flash holds the unit lock (no DDC/CI during ISP), else ''"""
-    import unit_lock
-    cur = unit_lock.read(u["serial"])
-    if not cur or "flash" not in cur.get("tool", "") or not unit_lock.alive(int(cur.get("pid", "0") or 0)):
-        return ""
-    return f"{cur.get('owner')} {cur.get('tool')}"
-
-
 def booted(u: dict, bus: int | None) -> bool:
-    """True when the unit answers get VCP E9 with 0 syncs since boot; any error or a flash running: False (the period send logs it)"""
-    if bus is None or flashing(u):
+    """True when the unit answers get VCP E9 with 0 syncs since boot; any error or the unit held by another tool: False"""
+    if bus is None:
         return False
     try:
-        i2cbus.require_unit(bus, u["serial"])
-        with i2cbus.Bus(bus) as b:
-            return get_e9(b)[0] == 0
-    except (OSError, SystemExit):
+        with unit_flock.hold(u["serial"], "host_time", wait_s=0, quiet=True):
+            i2cbus.require_unit(bus, u["serial"])
+            with i2cbus.Bus(bus) as b:
+                return get_e9(b)[0] == 0
+    except (OSError, SystemExit):                # SystemExit includes unit_flock.Busy
         return False
 
 
-OWN_FLASH = False   # --own-flash: dev.py's flash sends after its own reset; its app job still holds the flash lock (#358)
 WAIT_GAP_S = 0.5    # --wait: between tries (each try = a bus scan, ~0.7 s); the unit answers DDC/CI ~1.5 s after a reset
 
 
 def one(n: str, u: dict, bus: int | None) -> tuple[bool, int | None]:
-    """one send to unit n: DDC/CI, else the debug link; (ok, bus to reuse next period)"""
-    if (f := flashing(u)) and not OWN_FLASH:
-        log(f"unit {n} {u['serial']}: not sent: a flash holds the unit ({f}); dev.py flash sends one after its reset")
+    """one send to unit n under its flock (never waited for: a held unit = not sent); (ok, bus to reuse next period)"""
+    try:
+        with unit_flock.hold(u["serial"], "host_time", wait_s=0, quiet=True):
+            return _one(n, u, bus)
+    except unit_flock.Busy as e:
+        log(f"unit {n} {u['serial']}: not sent: {e}; retried every {BOOT_CHECK_S} s")
         return False, bus
+
+
+def _one(n: str, u: dict, bus: int | None) -> tuple[bool, int | None]:
     try:
         bus = bus if bus is not None else kvm.find_bus(u)
         if bus is not None:
@@ -243,10 +232,7 @@ def main() -> int:
     g.add_argument("--loop", type=float, metavar="SEC", help="send every SEC seconds (Dan 2026-11-27: 300)")
     ap.add_argument("--wait", type=float, default=0.0, metavar="SEC",
                     help="--once: retry until sent or SEC elapsed (after a flash / reset; repo monitor-wait limit 5 s)")
-    ap.add_argument("--own-flash", action="store_true", help="--once from dev.py flash after its reset: its own flash lock is not a flash in progress")
     a = ap.parse_args()
-    global OWN_FLASH
-    OWN_FLASH = a.own_flash and a.once
     us = json.loads((ROOT / "scripts/devices.json").read_text())["units"]
     test = [n for n, d in us.items() if d.get("test")]
     want = [a.unit] if a.unit else (test if a.units == "test" else [x.strip() for x in a.units.split(",") if x.strip()])

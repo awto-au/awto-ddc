@@ -1,6 +1,6 @@
-"""Control port of the monitor GUI (awto-ddc#276): Unix socket (0600, same uid), one JSON object per line, JSON-RPC style.
-Connection threads parse and wait; requests run on the UI thread, device calls use the per-unit queues.
-Protocol, commands, security and flash: docs/monitor-gui.md "Control port"."""
+"""Control port of the monitor GUI window (awto-ddc#276): Unix socket (0600, same uid), one JSON object per line, JSON-RPC style.
+Connection threads parse and wait; requests run on the UI thread, device calls use the per-unit queues (each job under the unit
+flock, #376). `dev.py gui` is the client; unit commands never come through here. Protocol: docs/monitor-gui.md "Control port"."""
 from __future__ import annotations
 
 import fcntl
@@ -24,8 +24,7 @@ import gui_client as GC
 import kvm as KVM
 
 PROTOCOL = 1
-CODE_AT_START = GC.code_stamp()     # ping handshake: dev.py restarts an app of another tree / changed code (gui_client.check_tree)
-HEAD_AT_START = GC.git_head()
+HEAD_AT_START = GC.git_head()       # ping / state: the tree this window runs (`dev.py gui` names it when it is not the caller's)
 ROOT_AT_START = str(GC.ROOT)
 TREE = f"{ROOT_AT_START} @{HEAD_AT_START}"
 # A request waits for its chain of device calls (write + read back + save, each <= 5 s) plus queueing behind the other
@@ -33,14 +32,7 @@ TREE = f"{ROOT_AT_START} @{HEAD_AT_START}"
 REQUEST_LIMIT_S = GC.SERVER_LIMIT_S
 CONN_IDLE_S = 30            # a client sends its request right after connecting; a silent connection is dropped
 LINE_MAX = 1 << 20          # one request line; larger is a broken client
-IDLE_EXIT_S = 900           # headless app with no request for this long quits: it must not linger holding the unit queues
-TAKEOVER_WAIT_S = 3         # a window app asks a headless one to quit and waits for its socket to go (quit is one event-loop turn)
 EVENT_Q_MAX = 1000          # a subscriber that does not read is dropped, never blocks the UI
-
-
-def unit_jobs_grace() -> float:
-    import unit_jobs
-    return unit_jobs.TERM_GRACE_S                            # an expired job is TERMed, then killed after this
 
 
 class PortError(Exception):
@@ -85,25 +77,20 @@ def label_of(r: dict, raw: int | None) -> str | None:
 class ControlPort(QObject):
     request = Signal(object, object)
 
-    def __init__(self, page: MON.MonitorPage, path: Path | None = None, headless: bool = False, uid: int | None = None,
-                 idle_exit_s: float | None = IDLE_EXIT_S, on_quit=None):
+    def __init__(self, page: MON.MonitorPage, path: Path | None = None, uid: int | None = None, on_quit=None):
         super().__init__(page)
         self.page, self.path = page, Path(path or GC.socket_path())
-        self.headless, self.uid = headless, os.getuid() if uid is None else uid
-        self.idle_exit_s, self.on_quit = idle_exit_s, on_quit
+        self.uid = os.getuid() if uid is None else uid
+        self.on_quit = on_quit
         self.srv: socket.socket | None = None
         self.ident: tuple[int, int] | None = None        # (st_dev, st_ino) of our bound socket file
         self.lockf = None                                # open <socket>.lock while we hold its flock
         self.why = ""
         self.subs: list[queue.Queue] = []
         self.sub_lock = threading.Lock()
-        self.last_request = time.monotonic()
         self.stopping = False
         self.request.connect(self._dispatch, Qt.QueuedConnection)
         page.listeners.append(self._fan_out)
-        self.idle = QTimer(self)
-        self.idle.setInterval(30_000)                    # idle check pace; the exit limit itself is IDLE_EXIT_S
-        self.idle.timeout.connect(self._idle_tick)
 
     # --- socket lifecycle
     @property
@@ -136,24 +123,15 @@ class ControlPort(QObject):
             self.lockf = None
 
     def start(self) -> bool:
-        """take the lock, bind the socket; False (reason in self.why) when another app instance owns them.
-        A window takes over from a headless app (asks it to quit, waits TAKEOVER_WAIT_S for its lock)"""
+        """take the lock, bind the socket; False (reason in self.why) when another window owns them"""
         self.why = ""
         self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         if not self._lock():
             peer = GC.try_call(self.path, "ping", {}, timeout=GC.PING_S)
             pr = peer["result"] if peer and peer.get("ok") else {}
-            if not (pr.get("headless") and not self.headless):
-                self.why = (f"control port {self.path} is served by pid {pr.get('pid', '?')} ({GC.tree_of(pr) if pr else 'no ping reply'}); "
-                            f"lock {self.lock_path} held by {self._holder()}")
-                return False
-            GC.try_call(self.path, "quit", {}, timeout=GC.PING_S)
-            t0 = time.monotonic()
-            while not self._lock() and time.monotonic() - t0 < TAKEOVER_WAIT_S:
-                threading.Event().wait(0.05)
-            if not getattr(self, "lockf", None):
-                self.why = f"headless app pid {pr.get('pid')} still holds {self.lock_path} {TAKEOVER_WAIT_S} s after quit was asked"
-                return False
+            self.why = (f"control port {self.path} is served by pid {pr.get('pid', '?')} ({GC.tree_of(pr) if pr else 'no ping reply'}); "
+                        f"lock {self.lock_path} held by {self._holder()}")
+            return False
         try:
             ok = self._bind()
         except BaseException:
@@ -167,17 +145,8 @@ class ControlPort(QObject):
         if self.path.exists():                               # an app older than the lock may still serve the socket
             peer = GC.try_call(self.path, "ping", {}, timeout=GC.PING_S)
             if peer and peer.get("ok"):
-                if not (peer["result"].get("headless") and not self.headless):
-                    self.why = f"control port {self.path} is served by pid {peer['result'].get('pid')} ({GC.tree_of(peer['result'])}, no lock: older app)"
-                    return False
-                GC.try_call(self.path, "quit", {}, timeout=GC.PING_S)         # a window takes over from the headless app
-                t0 = time.monotonic()
-                while GC.try_call(self.path, "ping", {}, timeout=GC.PING_S) and time.monotonic() - t0 < TAKEOVER_WAIT_S:
-                    QTimer.singleShot(0, lambda: None)
-                    threading.Event().wait(0.05)
-                if GC.try_call(self.path, "ping", {}, timeout=GC.PING_S):
-                    self.why = f"headless app pid {peer['result'].get('pid')} still serves {self.path} {TAKEOVER_WAIT_S} s after quit was asked"
-                    return False
+                self.why = f"control port {self.path} is served by pid {peer['result'].get('pid')} ({GC.tree_of(peer['result'])}, no lock: older app)"
+                return False
         # bind to a private temp name, chmod, then atomic rename: the final path is never missing or world-open,
         # and a late unlink by the old app cannot hit our socket (stop() checks the inode)
         tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
@@ -199,14 +168,11 @@ class ControlPort(QObject):
         s.listen(16)
         self.srv = s
         threading.Thread(target=self._accept, name="gui-port-accept", daemon=True).start()
-        if self.headless and self.idle_exit_s:
-            self.idle.start()
-        self.page.say(f"control port listening on {self.path}{' (headless)' if self.headless else ''}, pid {os.getpid()}, tree {TREE}")
+        self.page.say(f"control port listening on {self.path}, pid {os.getpid()}, tree {TREE}")
         return True
 
     def stop(self):
         self.stopping = True
-        self.idle.stop()
         if self.srv:
             try:
                 self.srv.close()
@@ -242,7 +208,6 @@ class ControlPort(QObject):
                 c.settimeout(CONN_IDLE_S)
                 f = c.makefile("rwb")
                 for line in iter(lambda: f.readline(LINE_MAX), b""):
-                    self.last_request = time.monotonic()
                     try:
                         req = json.loads(line)
                         if not isinstance(req, dict) or "method" not in req:
@@ -299,12 +264,6 @@ class ControlPort(QObject):
                     q.put_nowait(ev)
                 except queue.Full:
                     pass                                     # a stuck subscriber loses events, never stalls the UI
-
-    def _idle_tick(self):
-        busy = any(st.pending for st in self.page.states.values()) or bool(self.page.flash_running())
-        if not busy and time.monotonic() - self.last_request > self.idle_exit_s:
-            self.page.say(f"headless: no request for {self.idle_exit_s} s, exiting")
-            self._quit()
 
     def _quit(self):
         self.stop()
@@ -400,26 +359,20 @@ class ControlPort(QObject):
 
     # --- methods
     def m_ping(self, p, done):
-        done({"pid": os.getpid(), "headless": self.headless, "protocol": PROTOCOL, "socket": str(self.path),
-              "root": ROOT_AT_START, "head": HEAD_AT_START, "code": CODE_AT_START, "busy": self.busy()})
+        done({"pid": os.getpid(), "protocol": PROTOCOL, "socket": str(self.path), "root": ROOT_AT_START, "head": HEAD_AT_START,
+              "busy": self.busy()})
 
     def busy(self) -> list[str]:
-        """what a restart would cut: flashes followed, queued / running device jobs (not the app's own probes)"""
+        """the window's own queued / running device jobs (not its probes) and long holders it follows (a CLI flash)"""
         pg = self.page
-        out = [f"flash on unit {n} ({pg.flash_why(n)})" for n in pg.flash_running()]
+        out = [f"unit {n}: {pg.flash_why(n)}" for n in pg.flash_running()]
         out += [f"unit {j[2]} {j[0]}" for j in pg.jobs.values() if not j[4]]
         if pg.live_jobs:
             out.append(f"{len(pg.live_jobs)} in-process DDC/CI call(s)")
         return out
 
     def m_quit(self, p, done):
-        fl = self.page.flash_running()
-        if fl:
-            why = "; ".join(f"unit {n}: {self.page.flash_why(n)}" for n in fl)
-            raise PortError(f"refusing to quit: a flash is running on unit(s) {', '.join(fl)} ({why}); it would continue detached, "
-                            f"but the app does not close while it is followed. `dev.py gui jobs` shows what the app believes")
-        if p.get("idle_only") and (b := self.busy()):
-            raise PortError(f"refusing to quit: busy: {'; '.join(b)}")
+        """closes the window; a CLI flash it follows runs on (it is not the window's)"""
         done({"quitting": True})
         QTimer.singleShot(0, self._quit)
 
@@ -465,7 +418,7 @@ class ControlPort(QObject):
         quick["input"] = {"widget": pg.inp.currentIndex(), "text": pg.inp.currentText(), "enabled": pg.inp.isEnabled()}
         quick["screensaver"] = {"widget": pg.saver.currentData(), "text": pg.saver.currentText(), "enabled": pg.saver.isEnabled()}
         pidx = pg.stack.currentIndex()
-        return {"tree": {"root": ROOT_AT_START, "head": HEAD_AT_START, "code": CODE_AT_START, "pid": os.getpid()},
+        return {"tree": {"root": ROOT_AT_START, "head": HEAD_AT_START, "pid": os.getpid()},
                 "unit": pg.cur, "serial": st.info["serial"], "writable": st.writable, "status": st.dot(),
                 "page": MON.PAGES[pidx], "node": st.node, "mode": pg.state.text(), "banner": pg.banner.text() if pg.banner.isVisibleTo(pg) else "",
                 "unit_shows": pg.now_state.text(), "pending": st.pending, "flashing": st.flash or None, "quick": quick, "rows": rows,
@@ -721,54 +674,6 @@ class ControlPort(QObject):
         if p.get("link") == "dp":
             args.append("--dp")
         self._plain(done, pg.run(f"i2c {' '.join(args)}", pg.dev("i2c", *args, unit=n), None, "i2c", unit=n, after=self._out(done, "i2c")))
-
-    def m_passthrough(self, p, done):
-        """a dev.py device command the port does not model: runs as the unit's queued job (ddc list / sleep, settings defaults, ...)"""
-        n, pg = self.unit_of(p, write=True), self.page
-        name = p["name"]
-        if name not in GC.ROUTED:
-            raise PortError(f"passthrough: {name!r} is not a routed command {sorted(GC.ROUTED)}")
-        args = [str(a) for a in p.get("args", [])]
-        limit = {"settings": "list", "note": "note", "ddc": "ddcmany"}.get(name, "one")
-        self.focus(n)
-        if name == "synclog":                                # DRAM log reads: the limit is sized from the request (entries x rate)
-            return self._plain(done, pg.synclog_job(f"synclog {' '.join(args)}", args, None, unit=n, after=self._out(done, name)))
-        self._plain(done, pg.run(f"{name} {' '.join(args)}", pg.dev(name, *args, unit=n), None, limit, unit=n, after=self._out(done, name)))
-
-    def m_flash(self, p, done):
-        """async: replies with the job at once; progress and the result stream as flash / flash_done events (see flash_status)"""
-        n = self.unit_of(p, write=True)
-        pg = self.page
-        lv = getattr(pg, "log_view", None)
-        jid = lv.inflight.get(n) if lv else None
-        if jid is not None and jid in pg.jobs:               # the log view yields: no new reads, the running one (<= its limit) finishes first
-            pg.log_hold[n] = True
-            lim, t0 = pg.jobs[jid][3], time.monotonic()
-            pg.say(f"unit {n} flash: waiting for the log view read to finish (limit {lim:g} s)")
-
-            def retry():
-                if lv.inflight.get(n) is not None and time.monotonic() - t0 < lim + unit_jobs_grace():
-                    return QTimer.singleShot(50, retry)
-                self._flash_go(n, p, done)
-            return retry()
-        self._flash_go(n, p, done)
-
-    def _flash_go(self, n, p, done):
-        pg = self.page
-        try:
-            job = pg.flash_start(n, [str(a) for a in p.get("args", [])])
-        except ValueError as e:
-            pg.log_hold.pop(n, None)
-            return done(error=str(e))
-        finally:
-            if pg.states[n].flash:
-                pg.log_hold.pop(n, None)                     # the flash itself now keeps the log view off (st.flash)
-        self.focus(n)
-        done({"job": {k: job[k] for k in ("id", "pid", "started", "log")}, "unit": n, "async": True})
-
-    def m_jobs(self, p, done):
-        """the app's belief about flash jobs, re-derived from the job files + wrapper pids at this call (stale ones are closed first)"""
-        done({"jobs": self.page.flash_jobs()})
 
     def m_flash_status(self, p, done):
         n = self.unit_of(p)

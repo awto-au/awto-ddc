@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dbg_xdata as X
 import flash_registry as R
-import unit_lock
+import unit_flock
 from _log import Logger
 
 DIAG_SYM, BOX_SYM = "isr_g_stAwtoDiag", "vcp_box"
@@ -63,11 +63,11 @@ def main() -> int:
     ap.add_argument("--scan", action="store_true")
     ap.add_argument("--max", type=int, default=R.SCAN_MAX)
     a = ap.parse_args()
-    say = Logger(unit_lock.repo_root() / "tmp/logs/fw_probe.log", stamp_echo=False).say
+    say = Logger(unit_flock.repo_root() / "tmp/logs/fw_probe.log", stamp_echo=False).say
 
     import i2cbus
     import rtd_i2c_bridge as B
-    with unit_lock.held(a.serial, "fw_probe"):
+    with unit_flock.hold(a.serial, "fw_probe"):
         i2cbus.require_unit(a.bus, a.serial)
         io = B.Real(a.bus, allow_write=False, regread=True)
         try:

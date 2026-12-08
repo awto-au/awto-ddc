@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import csv
-import os
-import signal
 import sys
 from pathlib import Path
 
@@ -13,7 +11,7 @@ from control_port import ControlPort
 from log_view import LogView
 from monitor import MonitorPage
 from reference import ReferencePane
-from PySide6.QtCore import QProcess, QSettings, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QProcess, QSize, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -35,7 +33,6 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -304,30 +301,12 @@ class ScreensPage(QWidget):
 
 
 class Window(QMainWindow):
-    stop_asked = False
-
-    def stop_check(self, app, port):
-        """headless SIGINT / SIGTERM: quit unless a flash is followed (it keeps running detached either way)"""
-        if not self.stop_asked:
-            return
-        self.stop_asked = False
-        fl = self.monitor.flash_running()
-        if fl:
-            self.monitor.say(f"stop signal ignored: a flash is running on unit(s) {', '.join(fl)}")
-            return
-        port._quit()
-
     def closeEvent(self, e):
-        fl = self.monitor.flash_running()
-        if fl and QMessageBox.question(self, "Flash running", f"A flash is running on unit(s) {', '.join(fl)}. It continues detached "
-                                       "(its job file is re-attached when the app starts again). Close anyway?") != QMessageBox.Yes:
-            e.ignore()
-            return
-        for pane in self.references.values():
+        for pane in self.references.values():                          # a CLI flash the window follows is not the window's: it runs on
             pane.shutdown()
         super().closeEvent(e)
 
-    def __init__(self, headless: bool = False):
+    def __init__(self):
         super().__init__()
         self.setWindowTitle("awto OSD editor")
         self.resize(1280, 760)
@@ -336,7 +315,7 @@ class Window(QMainWindow):
         self.glyphs, self.screens = GlyphPage(), ScreensPage()
         self.stack.addWidget(self.glyphs)
         self.stack.addWidget(self.screens)
-        self.monitor = MonitorPage(settings=QSettings("awto", "osd_editor_headless") if headless else None)   # the port must not move the window's remembered unit
+        self.monitor = MonitorPage()
         self.stack.addWidget(self.monitor)
         self.logview = LogView(self.monitor)                           # whole DRAM log per unit (#358); reads only while shown
         self.monitor.log_view = self.logview
@@ -456,40 +435,24 @@ class Window(QMainWindow):
 
 def main(argv=None):
     argv = list(argv or sys.argv)
-    headless = "--headless" in argv
-    if headless:
-        os.environ["QT_QPA_PLATFORM"] = "offscreen"                    # no window, same app: the control port is the only way in
     app = QApplication(argv)
     app.setFont(QFont("monospace", 9))
-    w = Window(headless)
-    if "--monitor" in argv or headless:
+    w = Window()
+    if "--monitor" in argv:
         w.go(2)                                                        # open straight on the monitor tab
-    if "--log" in argv and not headless:
+    if "--log" in argv:
         w.go(3)                                                        # open on the log view (#358)
-    port = ControlPort(w.monitor, headless=headless, on_quit=app.quit)
+    port = ControlPort(w.monitor, on_quit=app.quit)
     try:
         ok = port.start()
     except Exception as e:  # noqa: BLE001  a window without the control port beats no window
         ok, port.why = False, f"{type(e).__name__}: {e}"
-    if not ok and headless:                                            # a second headless app has no way in: exit, never linger (#358)
-        line = f"headless app pid {os.getpid()} exiting: control port unavailable: {port.why}"
-        print(line, file=sys.stderr, flush=True)
-        w.monitor.say(line)
-        return 3
     if not ok:
         print(f"control port unavailable: {port.why}", file=sys.stderr, flush=True)
         w.monitor.say(f"control port unavailable: {port.why}")
         w.monitor.banner.setText(f"control port unavailable: {port.why}")
         w.monitor.banner.show()
-    if headless:
-        for sig in (signal.SIGINT, signal.SIGTERM):                    # polled below: Python handlers need the interpreter to run
-            signal.signal(sig, lambda *_: setattr(w, "stop_asked", True))
-        tick = QTimer()
-        tick.setInterval(500)                                          # signal poll pace; a stop is honoured within 0.5 s
-        tick.timeout.connect(lambda: w.stop_check(app, port))
-        tick.start()
-    else:
-        w.show()
+    w.show()
     rc = app.exec()
     port.stop()
     return rc

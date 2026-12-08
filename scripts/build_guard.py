@@ -11,11 +11,11 @@ import sys
 from pathlib import Path
 
 import isostamp
-import unit_lock
+import unit_flock
 
 MIN_AVAIL_MB = int(os.environ.get("AWTO_BUILD_MIN_AVAIL_MB", "12288"))   # largest build process measured 5.7 GB (#316): 2 x that + headroom
 WAIT_S = int(os.environ.get("AWTO_BUILD_WAIT_S", "600"))   # 57 s warm build measured (#316); 600 s covers a cold build ahead in the queue
-LOCK = unit_lock.LOCKS / "build.lock"
+LOCK = unit_flock.LOCKS / "build.lock"
 _held = None
 
 

@@ -21,7 +21,7 @@ usage: audio_test.py host                       ELD + IEC958 switch of the pcm t
        audio_test.py dport --map MAP IDX..      HDMI D2 audio data port page 71: index -> 71C9, read 71CA (restores the index)
 - Plays straight to ALSA plughw:<card>,<dev>: the card of the unit's GPU (--connector, default devices.json for --serial), the pcm
   whose ELD names our monitor with the connector's type (HDMI / DP); never the PipeWire default sink (HDMI pcms are free there).
-- Caller holds unit_lock for --serial. The EDID serial on --bus must match (i2cbus.require_unit) before any debug-slave access.
+- Caller holds the unit flock for --serial. The EDID serial on --bus must match (i2cbus.require_unit) before any debug-slave access.
 Log: ./tmp/logs/audio_test.log (every step, ISO time).
 """
 from __future__ import annotations

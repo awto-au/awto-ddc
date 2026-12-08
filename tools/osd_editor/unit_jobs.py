@@ -1,5 +1,7 @@
 """Job backend of the monitor page: dev.py / scripts subprocesses, one queue (one worker) per unit.
-Units sit on different buses, so their jobs run in parallel; one unit's jobs run one at a time (one bus)."""
+Units sit on different buses, so their jobs run in parallel; one unit's jobs run one at a time (one bus).
+Unit flock (#376): a dev.py job takes it itself and never waits for it here (AWTO_LOCK_WAIT_S=0: a unit held by another tool =
+the job fails at once naming the holder); the in-process calls (live writes, status pass) take it the same way."""
 from __future__ import annotations
 
 import json
@@ -17,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import gui_client  # noqa: E402
 import i2cbus  # noqa: E402
+import unit_flock  # noqa: E402
 
 # TERM -> KILL wait: dev.py's link off on the slowest bus (NVIDIA + #406 pause; gui_client.term_grace_s). Expiry: KILL of the group.
 TERM_GRACE_S = gui_client.term_grace_s(i2cbus.NOMINAL_MSG_S["nvidia"] + i2cbus.NVIDIA_YIELD_MS / 1000)
@@ -37,8 +40,8 @@ class SubprocessBackend:
     live_set / live_get = DDC/CI frames straight on the unit's bus from the unit's worker thread (persistent fd, awto-ddc#277)."""
 
     def run(self, argv: list[str], limit_s: float, stall_s: float | None = None) -> tuple[int, str]:
-        p = subprocess.Popen(argv, cwd=ROOT, env={**os.environ, "AWTO_GUI_WORKER": "1"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                             start_new_session=True)
+        p = subprocess.Popen(argv, cwd=ROOT, env={**os.environ, unit_flock.WAIT_ENV: "0"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, start_new_session=True)
         if stall_s:
             return self._run_stall(p, argv, limit_s, stall_s)
         try:
@@ -95,14 +98,16 @@ class SubprocessBackend:
 
     def live_set(self, u: dict, code: int, value: int, row_id: int | None, reselect: bool) -> tuple[int, str]:
         try:
-            self._session(u).set_vcp(code, value, reselect=reselect, row_id=row_id)
-        except (OSError, ValueError, SystemExit) as e:   # SystemExit = dev._bus: no bus with that EDID serial
+            with unit_flock.hold(u["serial"], "gui-live", wait_s=0, quiet=True):
+                self._session(u).set_vcp(code, value, reselect=reselect, row_id=row_id)
+        except (OSError, ValueError, SystemExit) as e:   # SystemExit = dev._bus: no bus with that EDID serial; unit_flock.Busy
             return 1, f"live set {code:#04x} = {value}: {e!r}"
         return 0, ""
 
     def live_get(self, u: dict, code: int, row_id: int | None) -> tuple[int, str]:
         try:
-            cur, mx = self._session(u).get_vcp(code, row_id=row_id)
+            with unit_flock.hold(u["serial"], "gui-live", wait_s=0, quiet=True):
+                cur, mx = self._session(u).get_vcp(code, row_id=row_id)
         except (OSError, ValueError, SystemExit) as e:
             return 1, f"live get {code:#04x}: {e!r}"
         return 0, f"value {cur} max {mx}"
@@ -114,7 +119,8 @@ class SubprocessBackend:
                 sys.path.insert(0, str(ROOT))
             import dev
             import unit_ops
-            return 0, json.dumps(unit_ops.status(dev, u))
+            with unit_flock.hold(u["serial"], "gui-status", wait_s=0, quiet=True):
+                return 0, json.dumps(unit_ops.status(dev, u))
         except (OSError, ValueError, SystemExit) as e:
             return 1, f"status read: {e!r}"
 

@@ -1,8 +1,7 @@
-"""Clean-room tooling (#65): facts_regs, cleanroom_lint, trace_equiv, fw_inventory, unit_lock. Offline."""
+"""Clean-room tooling (#65): facts_regs, cleanroom_lint, trace_equiv, fw_inventory. Offline."""
 from __future__ import annotations
 
 import gzip
-import os
 import sys
 from pathlib import Path
 
@@ -14,7 +13,6 @@ import cleanroom_lint as CL
 import facts_regs as FR
 import fw_inventory as INV
 import trace_equiv as TE
-import unit_lock as UL
 
 
 # ---------------- facts_regs ----------------
@@ -210,34 +208,6 @@ def test_inventory(tmp_path):
     assert by["ScalerFooSetThing"][:2] == ("Kernel/Scaler drivers", "? unassigned") and by["ScalerFooSetThing"][4] == "fn"
     assert by["tFOO_TABLE"][4] == "const" and by["tFOO_TABLE"][6] == 128
     assert by["AwtoThing"][0] == "Ours: Awto* inserts" and by["AwtoThing"][1] == "15 Awto* port"
-
-
-# ---------------- unit_lock ----------------
-def test_unit_lock(tmp_path, monkeypatch):
-    monkeypatch.setattr(UL, "LOCKS", tmp_path / "locks")
-    monkeypatch.setattr(UL, "ROOT", tmp_path)
-    monkeypatch.delenv("AWTO_UNIT_OWNER", raising=False)
-    UL.acquire("U1", "alice", os.getpid())
-    UL.acquire("U1", "alice", os.getpid())                      # re-acquire by the owner: ok
-    with pytest.raises(SystemExit):
-        UL.acquire("U1", "bob", os.getpid())
-    with pytest.raises(SystemExit), UL.held("U1", "tool"):      # tool run without the owner's stream id
-        pass
-    monkeypatch.setenv("AWTO_UNIT_OWNER", "alice")
-    with UL.held("U1", "tool"):                                 # the stream's own lock
-        pass
-    assert UL.read("U1")["owner"] == "alice"
-    with pytest.raises(SystemExit):
-        UL.release("U1", "bob")
-    UL.release("U1", "alice")
-    assert UL.read("U1") is None
-    monkeypatch.delenv("AWTO_UNIT_OWNER")
-    with UL.held("U2", "tool"):                                 # per-run lock, released after
-        assert UL.read("U2")["tool"] == "tool"
-    assert UL.read("U2") is None
-    UL._create("U3", "ghost", 2 ** 22 + 12345, "x")             # dead pid -> stale, cleared on acquire
-    UL.acquire("U3", "carol", os.getpid())
-    assert UL.read("U3")["owner"] == "carol"
 
 
 # ---------------- brief, audit, vectors ----------------

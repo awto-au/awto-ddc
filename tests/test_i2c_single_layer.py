@@ -14,6 +14,7 @@ ALLOWED = {ROOT / "scripts" / "i2cbus.py",
            ROOT / "scripts" / "nvidia_stall_probe.py",   # fcntl DRM_IOCTL_MODE_GETCRTC on /dev/dri (#406); i2c goes through i2cbus
            ROOT / "scripts" / "ddcnet.py",        # fcntl TUNSETIFF on /dev/net/tun (TAP, not i2c)
            ROOT / "scripts" / "build_guard.py",   # fcntl.flock on the build lock (#316)
+           ROOT / "scripts" / "unit_flock.py",    # fcntl.flock on the per-unit lock file (#376); i2c goes through i2cbus
            ROOT / "tests" / "test_build_guard.py"}
 NAMES = {"I2C_RDWR", "I2C_SLAVE", "I2C_RETRIES", "I2C_TIMEOUT", "I2C_M_RD_RAW", "fcntl"}
 CODES = {0x0701, 0x0702, 0x0703, 0x0707}          # I2C_RETRIES, I2C_TIMEOUT, I2C_SLAVE, I2C_RDWR

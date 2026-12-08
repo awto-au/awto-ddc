@@ -1,7 +1,7 @@
 # PC monitor menu: GUI (monitor tab of the OSD editor)
 
 Dated 2026-11-20. Design chosen by Dan: "Tree + unit strip". Code: `tools/osd_editor/monitor.py`, `unit_jobs.py`.
-Launch: `python3 tools/osd_editor/run.py --monitor` (opens on the monitor tab) or toolbar "monitor"; `run.py --headless` = no window (offscreen), control port only.
+Launch: `python3 tools/osd_editor/run.py --monitor` (opens on the monitor tab) or toolbar "monitor". Never started by dev.py (#376).
 
 ## Registry
 - `scripts/settings_table.py`: 118 rows, 15 pages (picture 4, colour 11, sixaxis 12, display 6, input 10, kvm 3, signal 11, power 10, osd 13, panel 7, debug 7, audio 5, system 3, service 6, info 10).
@@ -41,7 +41,7 @@ Launch: `python3 tools/osd_editor/run.py --monitor` (opens on the monitor tab) o
 - A failed or timed-out call sets a per-unit red banner and the unit's dot red.
 
 ## Job limits (awto-ddc#358, #404, #406)
-- Every unit job: `gui_client.job_limit` = 1.25 x (`HOST_S` 2.2 s + fixed waits + messages x `i2cbus.msg_cost_s`). Logged in the job's started line with the arithmetic. The port request and client waits are the sum of the request's job limits + `SERVER_LIMIT_S` (queueing).
+- Every unit job: `gui_client.job_limit` = 1.25 x (`HOST_S` 2.2 s + fixed waits + messages x `i2cbus.msg_cost_s`). Logged in the job's started line with the arithmetic. The port request and client waits are the sum of the request's job limits + `SERVER_LIMIT_S` (queueing). A `dev.py` unit command records the same limit in its unit flock: other tools wait that long for it (docs/unit-flock.md).
 - Message cost = nominal message time of the adapter + the #406 pause (`NVIDIA_YIELD_MS` 20 ms on NVIDIA, 0 elsewhere). The GUI reads the adapter from sysfs before the job runs (`i2cbus.unit_msg_cost_s`: the connector's ddc link, else the card's driver).
   - NVIDIA 25 ms: 40.2 messages/s back to back, EDID idx128 reads, unit 3 bus 11, #406 sweep 2026-12-02; 1 B writes 21.1 ms (#406 proof run). With the pause: ~45 ms per message.
   - Intel (gmbus DDC, DP AUX) 0.5 ms: 77.7 DDR bursts/s x 26 messages (Intel DP-1 AUX, 2026-11-27, below); `settings list` ~6.4 s for 12428 messages (gmbus, 2026-11-18).
@@ -64,7 +64,7 @@ Launch: `python3 tools/osd_editor/run.py --monitor` (opens on the monitor tab) o
   - History: newest `CHUNK` 300, then older pages `--since A --count 300` down to the oldest slot, one job at a time. A decoder without `--count` (older tree): one `--last 1000` job, the view says "newest 1000 only".
   - Follow: every `FOLLOW_S` 10 s, `--since next [--count 300]`.
 - Bus budget (measured 2026-11-27, unit 3, through the app): `--since` poll with a few new lines = 1.2 s job, debug link held ~0.4 s: ~4 % of the time at 10 s. A 300-entry chunk: 3.9 s at 77 entries/s + 2.2 s fixed (limit 7.6 s).
-- Yields: no read while the page is hidden (a headless app never reads), while the unit flashes, has other jobs, or has a log read in flight. A port `flash` that finds a log read running holds new reads (`log_hold`), waits for it (<= its limit + 2 s), then starts.
+- Yields: no read while the page is hidden, while the unit flashes, has other jobs, or has a log read in flight.
 - Tests: `test_log_view.py` (fake DDR log of 1601 lines: chunked history, follow, dedupe, filter / jump / save, fallback, yields, screenshot `tmp/scratch/qt/log-view.png`); `--snapshot FILE` renders a captured `synclog --dram --json` output (`log-view-real.png`).
 
 ## Confirm
@@ -76,7 +76,7 @@ Launch: `python3 tools/osd_editor/run.py --monitor` (opens on the monitor tab) o
 ## Tests
 - `tools/osd_editor/test_monitor_gui.py` (fake backend, offscreen; strip, hotkeys, tree counts, search, confirm, read-only, parallel vs serial queues, remembered unit, detect + probe, status line, screenshot).
 - `tools/osd_editor/test_smoke.py` (editor tabs, monitor page get / set / quick / banner).
-- `tools/osd_editor/test_control_port.py` (port: commands change model and view, save read back, failed call, parallel / serial queues, events, socket perms, auto-start, thin CLI, no-app error, `--direct` refusal, raw i2c, async flash, rc and gate refusal, detached survival + re-attach, tree mismatch restart / busy refusal, second app exit + lock, sized synclog limit; fake backend and `fake_flasher.py`). `tests/test_flash_job_stale.py`: stale records, zombie. `tests/test_gui_client.py`: client translation, flash progress parsing (no Qt).
+- `tools/osd_editor/test_control_port.py` (port: commands change model and view, save read back, failed call, parallel / serial queues, events, socket perms, raw i2c, a CLI flash followed through its unit flock, a short CLI holder, no window = error, second window refused, sized synclog limit; fake backend and `fake_flasher.py`). `tests/test_gui_client.py`: gui forms, flash progress parsing, no auto-start (no Qt).
 - Run: `QT_QPA_PLATFORM=offscreen tools/osd_editor/.venv/bin/python tools/osd_editor/test_monitor_gui.py`.
 
 ## Live pass 2026-11-20 (units 1, 2, 3 read-only, locks held, GUI on Dan's desktop)
@@ -103,58 +103,37 @@ Launch: `python3 tools/osd_editor/run.py --monitor` (opens on the monitor tab) o
 - Monitors seen by EDID and not in devices.json: strip button "unknown (ro)", grey dot, read-only, never probed; removed when unplugged.
 - Strip tooltip: last successful read (any kind) as ISO time, or "not read yet".
 
-## Control port (#276, 2026-11-20)
-- Writes (set / run / save / kvm / saver / note / host-time / vcp set / i2c with write bytes / passthrough / flash) need an explicit `unit` or `serial`: no fallback to the window's selected unit, error "a write needs an explicit unit or serial". Reads keep the fallback.
-- The GUI app is the only owner of the unit buses; scripts, agents and the human use its port. Code: `tools/osd_editor/control_port.py` (server), `scripts/gui_client.py` (client), `scripts/unit_ops.py` (the device ops), `scripts/flash_job.py` (detached flash).
-- One implementation: `scripts/unit_ops.py` (ddc, settings, synclog, note, kvm, i2c) + `dev.py _flash_direct`. The app's workers run `dev.py <cmd> --direct` (env `AWTO_GUI_WORKER=1`). `dev.py ddc / settings / kvm / synclog / note / i2c / flash` are thin port clients.
-- No fallback: no app answering = dev.py auto-starts `run.py --headless` (detached, log `tmp/logs/gui-headless.log`), prints `gui: starting the GUI app headless ...` and polls the socket every 0.1 s up to `START_WAIT_S` = 3 s, then FAILS naming that log (no silent retry; an app process that exits while starting fails at once with its rc). Nothing runs on the unit.
-  - Bound: measured 2026-11-20, 5 starts each: warm 0.31 s max; cold (venv, Python and repo files evicted from the page cache with `posix_fadvise(DONTNEED)`, no root needed) 0.40 s max; cold with every core busy 1.11 s max. 1.25 x 1.11 = 1.4 s is under the 3 s floor, so the floor is the bound.
-  - A worktree without `tools/osd_editor/.venv` builds it on its first start (uv, network): far beyond the bound; run `python3 tools/osd_editor/run.py --headless` once by hand there.
-- `--direct` = for the app's workers and for recovery by a human with the app stopped. While the app answers, `--direct` writes from anything but a worker are refused (message: use the port without `--direct`). Never chosen automatically.
+## Control port (#276, 2026-11-20; unit flock #376, 2026-12-09)
+- The window is not the bus owner: every tool talks to the unit itself under the unit flock (docs/unit-flock.md). The port drives the
+  window (`./dev.py gui ...`); it is never started by dev.py: no window = an error naming `run.py --monitor`. Headless mode,
+  auto-start, idle exit, takeover, tree restart, `passthrough`, port `flash` and `jobs` are gone (#376).
+- Writes (set / run / save / kvm / saver / note / host-time / vcp set / i2c with write bytes) need an explicit `unit` or `serial`: no fallback to the window's selected unit, error "a write needs an explicit unit or serial". Reads keep the fallback.
+- Code: `tools/osd_editor/control_port.py` (server), `scripts/gui_client.py` (client + job limit model), `scripts/unit_ops.py` (the device ops, run by `dev.py <cmd>`).
 - Socket: `$XDG_RUNTIME_DIR/awto-gui.sock` (fallback `tmp/run/`), mode 0600; server checks `SO_PEERCRED` uid (other user = refused); client refuses a socket not owned by it or open to others. Env `AWTO_GUI_SOCKET` overrides the path.
-- Wire: one JSON object per line. Request `{"id", "method", "params"}`; reply `{"id", "ok", "result" | "error", "elapsed_ms"}`; job-based replies carry `rc` + `output`. `subscribe` turns the connection into an event stream (`select`, `status`, `job`, `flash`, `flash_done`).
-- Threads: connection threads parse and wait; every request runs on the UI thread; device calls go through the per-unit queues (parallel across units, serial per unit, ddc calls serialised app-wide). Request limit 45 s (write + read back + save, each <= 5 s, plus queueing behind two other units' ddc calls, x1.8): expiry = error reply, jobs still finish. Idle headless app exits after 900 s without a request (no lingering daemon), never while a job or flash runs.
+- One window per socket (= per user): `flock` on `<socket>.lock` for its life, holder `pid root @head` in it; a second window keeps its banner, no port.
+- Wire: one JSON object per line. Request `{"id", "method", "params"}`; reply `{"id", "ok", "result" | "error", "elapsed_ms"}`; job-based replies carry `rc` + `output`. `subscribe` turns the connection into an event stream (`select`, `status`, `job`, `sline`, `live`, `cli`, `flash`, `flash_done`).
+- Threads: connection threads parse and wait; every request runs on the UI thread; device calls go through the per-unit queues (parallel across units, serial per unit, ddc calls serialised app-wide). Request limit = `SERVER_LIMIT_S` 45 s + the job limits of the request: expiry = error reply, jobs still finish.
+- `ping` returns `root`, `head` (the tree the window runs) and `busy`; `dev.py gui` prints one line when the window runs another tree (its code serves the call).
 - The window follows the port: a command with a unit selects it; `state` dumps what the window shows.
 - Writes only for `test=true` units (the page refuses others, with the reason in the reply). Reads of other units are refused too (dev.py needs `--force` there).
-
-### Flash state is derived, not remembered (#276 follow-up)
-- The app derives "flashing" on every query (quit, flash, job refusal, strip dot, `jobs`) from the unit lock + the job file (`tmp/flash_jobs/<serial>.json`) + a live check of the wrapper pid (a process that is `flash_job.py`, not a zombie, not a reused pid). No cached belief.
-- A tracked job the disk no longer backs (file gone, replaced by another job, wrapper dead without rc) is closed as rc 255 with a log line (`closed as stale`) and a `flash_done` event; `flash_job.load()` also writes rc 255 + error into a record whose wrapper pid is gone.
-- Cause of the divergence: the app cached `flash` per unit and kept a job "running" until the job file said otherwise; a deleted file never did, and an unreaped wrapper (zombie) still answered signal 0. Wrappers are now reaped and zombies count as dead.
-- Quit and the idle exit (900 s) use the same derived state, so a stale job cannot block them. A refusal names the job id, pid and age.
-- `./dev.py gui jobs`: per tracked job unit, job id, wrapper pid, alive, age, rc, the job id/rc currently on disk, log path; `--json` for the raw reply.
 
 ### Commands (`./dev.py gui [--serial S | --unit N] [--hdmi | --dp] [--confirm] [--json] CMD ...`)
 - `ping`, `list` (serial, status, pending, flashing %), `state` (unit, page, node, banner, quick widgets, every row's widget / unit value / dirty), `select [--page P] [--row NAME]`.
 - `get NAME... | --all | --quick`: value + label read from the unit. `set NAME VALUE`: value or option label (`on`, `2.2`), range checked, read back, `verified`. `run NAME --confirm` (action rows). Risky / action rows need `--confirm` (replaces the dialog).
 - `save [NAME...]`: `settings save`, then reads the named rows back. `kvm TARGET` (`hdmi-1`, `D2`, `dp`, `next`, `here`): kvm.py, then VCP 0x60 read back vs expected. `saver NAME | stop`. `health`, `synclog [--whole]`, `host-time`, `note TEXT`.
-- Raw: `vcp get CODE...`, `vcp set CODE VALUE` (read back), `i2c ADDR [BYTES...] [--read N]` (7-bit; write, repeated start, read; `scripts/i2c_raw.py` via `dev.py i2c`, EDID-proven bus), `ddc ARGS` (list / sleep / wake / brightness).
-- `events`: print the event stream. `flash-status`, `quit` (refused while a flash runs).
+- Raw: `vcp get CODE...`, `vcp set CODE VALUE` (read back), `i2c ADDR [BYTES...] [--read N]` (7-bit; write, repeated start, read; `scripts/i2c_raw.py` via `dev.py i2c`, EDID-proven bus).
+- `events`: print the event stream. `flash-status` (the long job the window follows), `quit`.
 - Flag form, run in order, a failed step stops the rest: `--kvm T`, `--set NAME=VALUE`, `--volume N`, `--mute on`, `--brightness N`, `--saver NAME`, `--get NAME`, `--save` (verifies everything set before it), `--i2c ADDR BYTES... [--read N]`.
 - Examples:
   - `./dev.py gui --serial AWT26110002 --kvm hdmi-1 --save` (view changes, input switches, setting saved, read back)
   - `./dev.py gui --serial AWT26110002 --hdmi --i2c 0x34 0x22`
   - `./dev.py gui --unit 1 get volume mute` / `set gamma 2.2` / `state --json`
-  - `./dev.py ddc get 0x62 --unit 1` (same reply as before, through the app)
 
-### Flash (async)
-- `./dev.py flash [IMAGE] [--unit N] [--full] [--write-mode ..] [--aux-fast ..] [--verify ..] [--force-ungated ...]` sends the job; the app starts `dev.py flash ... --direct` as a DETACHED worker (`scripts/flash_job.py`: own session, holds `unit_lock` for the whole flash, `AWTO_UNIT_OWNER` set for the child). Gate check (`check_gated`, `.gates.json`, `--force-ungated`) runs inside that worker exactly as before; a refusal = the worker's rc + message.
-- The port replies at once with the job; `flash` events stream parsed log progress (phase, sectors n/N, percent, ETA, errors, ISP recoveries, burst redone) and `flash_done` (rc). The client prints them and exits with the flash's rc; Ctrl-C only detaches. `FLASH_SILENCE_S` = 60 s without events prints a WARN; the client never stops a flash.
-- Job records: a spawn that fails or a record without a pid is closed as rc 255 ("stale", logged in `tmp/logs/unit_lock.log`), never left "running". Human cleanup: `python3 scripts/flash_job.py clean` (finished + stale records and logs).
-- Handshake: `ping` returns `root` (tree the app runs from), `head` (its git HEAD at start), `code` (stamp of dev.py, scripts/, tools/osd_editor/) and `busy` (flashes followed, queued / running device jobs). Code: `gui_client.check_tree` (awto-ddc#358).
-  - Every dev.py call compares the app's root + code with its own tree. Same = served.
-  - Differs (another tree, code changed on disk, tree gone, no handshake) and idle: `quit {idle_only}`, then one fresh app from the caller's tree. Line `gui: restarting the app from <tree> @<head>: <why> (was pid P, <tree> @<head>)`.
-  - Differs and busy, or the app is a window (the user's GUI is never closed by a client): refused, nothing run. One line names both trees, their HEADs and the running jobs. Exception: queries that run no unit code (`gui ping / list / state / jobs / flash-status / events / quit`) are served by that app, with the same line.
-  - Window from another tree: Dan 2026-11-27 (pop-up, #358) "Let agents use my window": it should serve agent calls instead of refusing them; not built yet (`check_tree` still refuses). Headless-app rules (restart when idle, refuse when busy) stay.
-  - Decisions also go to the caller's `tmp/logs/gui-client.log`. The app logs `tree <root> @<head>` in every job's started / verdict line; `gui state` has `tree` {root, head, code, pid}.
-  - Two trees alternating calls restart the app each time (0.3-1.1 s start, see the start bound). Isolate a tree with `AWTO_GUI_SOCKET` to avoid it.
-- One app per socket (= per user): `flock` on `<socket>.lock` for the app's life, holder `pid root @head` written in it. A second headless app exits at once, rc 3, one line `headless app pid N exiting: control port unavailable: ... lock ... held by ...`. A window takes over from a headless app (quit, waits `TAKEOVER_WAIT_S` 3 s for the lock); a window that finds another window keeps its banner, no port.
-- Old orphans: `ensure_app` launched twice after a restart (restart path + start path), the second app lingered. Now one launch per call.
-- The control socket is per user, shared by all worktrees: a flash run by an app of worktree X uses X's dev.py.
-- Job file `tmp/flash_jobs/<serial>.json` (shared by worktrees; pid, unit, argv, log, rc). The app re-attaches on restart (running, or finished and not yet reported). A dead worker without rc = rc 255 and an ERROR line.
-- Nothing signals a flash. The app refuses `quit` (port, headless SIGINT / SIGTERM) while one is followed; the window asks before closing. The flash runs on either way.
-- GUI: strip dot violet "FLASHING 47 %", progress panel (bar, sectors, errors, recoveries, ETA, last log lines). The unit's other operations and probes are refused with "flashing" until the lock is released.
-- Not routed through the port: `deploy`, `recover` (they call the flash code in-process).
+### Flash and other tools on a unit (#376)
+- `./dev.py flash ...` runs in dev.py (any tree, no window needed) and holds the unit flock as a `long` job; its shielded `rtd_flash_image` child inherits the fd (a dead dev.py keeps the unit held until the flash ends).
+- The window follows it through the flock record + event file (docs/unit-flock.md "GUI window"): strip dot violet "FLASHING 47 %", progress panel (bar, sectors, errors, recoveries, ETA, last lines) from its `out` lines, `flash` / `flash_done` events. Closing the window never touches a flash.
+- A short holder (a CLI `dev.py synclog`, any tree): dot amber with the holder in the tooltip; the window's jobs and status passes for that unit are refused ("busy: held by pid ... (command) since ..."), probes skip it.
+- The window's own jobs run `dev.py` with `AWTO_LOCK_WAIT_S=0`: a unit held elsewhere fails at once naming the holder (banner), never a hidden wait.
 
 ## Live sliders (#277, 2026-11-20)
 - Live rows = registry flag `live`, not `risky` / `ro`; sliders 11: brightness (label Backlight), black_level, contrast, user_red / green / blue, osd_hpos / vpos / transparency, volume, screensaver_s. Combos 3 (stored settings only): gamma, colour_temp, screensaver (one write on pick). `power_mode` and `screensaver_now` are `live` but commands: keep Set. Other rows keep Set; a live row has no Set button. Quick strip volume + backlight are the same rows.

@@ -17,9 +17,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import math
-import os
 import sys
 import time
 from pathlib import Path
@@ -190,35 +188,37 @@ def close_console(bus: int) -> bool:
     return False
 
 
-SESSION_ENV = "AWTO_DBG35_HELD"         # bus numbers this process tree holds the 0x35 session of (children inherit it)
-
-
-def _held_here(bus: int) -> bool:
-    return str(bus) in os.environ.get(SESSION_ENV, "").split(",")
+def unit_key(bus: int) -> str:
+    """the unit flock that guards `bus`: a unit this process tree holds there (unit_flock.note_bus), else the EDID serial on it;
+    no readable EDID: 'bus<N>' (still one 0x35 user per bus)"""
+    import unit_flock
+    s = unit_flock.serial_of_bus(bus)
+    if s is None:
+        try:
+            s = i2cbus.edid_serial(bus)
+        except (OSError, RuntimeError):          # RuntimeError: i2cbus.NoHardware (test run)
+            s = None
+    return s or f"bus{bus}"
 
 
 @contextlib.contextmanager
 def session(bus: int, wait: bool = True):
-    """One 0x35 user per bus (#417): its staged writes (0x01 hi, 0x03 val, 0x3B lo) interleave with another user's and land
-    at the wrong address. flock on tmp/locks/dbg35-bus<N>; nested holders in this process tree pass through (env).
-    wait=False: BlockingIOError when another tree holds it."""
-    if _held_here(bus):
-        yield
-        return
-    import unit_lock
-    unit_lock.LOCKS.mkdir(parents=True, exist_ok=True)
-    with open(unit_lock.LOCKS / f"dbg35-bus{bus}", "a+") as f:
-        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
-        old = os.environ.get(SESSION_ENV)
-        os.environ[SESSION_ENV] = ",".join(x for x in (old, str(bus)) if x)
-        try:
-            yield
-        finally:
-            if old is None:
-                os.environ.pop(SESSION_ENV, None)
-            else:
-                os.environ[SESSION_ENV] = old
-            fcntl.flock(f, fcntl.LOCK_UN)
+    """One 0x35 user per unit (#417): its staged writes (0x01 hi, 0x03 val, 0x3B lo) interleave with another user's and land at the
+    wrong address. = the unit flock (unit_flock.hold, #376): re-entered when this process tree already holds the unit.
+    wait=False: BlockingIOError when someone else holds it."""
+    import unit_flock
+    key = unit_key(bus)
+    try:
+        h = unit_flock.take(key, "dbg_link", wait_s=None if wait else 0, quiet=True)
+    except unit_flock.Busy as e:
+        if wait:
+            raise
+        raise BlockingIOError(str(e)) from None
+    unit_flock.note_bus(key, bus)
+    try:
+        yield h
+    finally:
+        unit_flock.release(key)
 
 
 @contextlib.contextmanager

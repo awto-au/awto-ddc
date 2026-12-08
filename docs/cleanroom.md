@@ -126,11 +126,9 @@ Every number in a spec (and its code comment) carries one:
   and the JSON states diffed on menu facts. Pass = same facts at every step; pixels may differ (our assets).
 
 ## Hardware unit locks
-- `tmp/locks/<serial>`; `scripts/unit_lock.py acquire|release|status`; checked by `rtd_flash_image.py` and `unit_health.py`
-  (hardware path only, not `--sim`).
-- One work stream per unit. A stream: `export AWTO_UNIT_OWNER=<stream>`, `unit_lock.py acquire <serial> --owner <stream>`,
-  run tools, `release`. A tool run without a stream lock takes and drops a per-run lock.
-- Held by another live owner -> the tool refuses and names the holder. Dead PID on this host -> stale, cleared and logged.
+- The unit flock (docs/unit-flock.md, #376): every unit tool takes `tmp/locks/<serial>.flock`; the kernel frees it when the holder dies.
+- A stream of tool runs under one hold: `scripts/unit_flock.py run <serial> -- CMD ...` (children re-enter it).
+- Held by another tool -> a long job refuses at once, else a bounded wait; both name the holder.
 - Order per change: unit 3 (AWT26110003, flash freely), then 1 and 2. Wave D: one RX/TX stream per unit.
 
 ## Merge / integrator flow

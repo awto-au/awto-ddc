@@ -6,7 +6,7 @@ usage: mem_mode.py --bus 11 --serial AWT26110003 read|frame|sdk
   frame  snapshot, test cmd 0x0C (frame buffer forced; FRC image), wait for the new memory select, snapshot
   sdk    the same with test cmd 0x0D (back to the SDK choice: line buffer at 4K60)
 - Firmware: fw/test/testcmd.c AwtoMemForce; the firmware logs one sync line per request and per memory-select change (E3).
-- Debug link (0x35) must be on (dbg_link.py on BUS); unit lock is the caller's (unit_lock.py acquire).
+- Debug link (0x35) must be on (dbg_link.py on BUS); unit flock is the caller's (unit_flock.py run SERIAL -- ...).
 - Run at steady ACTIVE only (ddr_flags_probe.py rule). Main is not paused.
 Log: ./tmp/logs/mem_mode.log
 """

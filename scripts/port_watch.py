@@ -324,11 +324,11 @@ def main() -> int:
         ap.error("bus and --serial are required (or --sim BIN MAP)")
     import i2cbus
     import rtd_i2c_bridge as B
-    import unit_lock
+    import unit_flock
     if i2cbus.rate_khz() != 100:
         emit(f"bus rate {i2cbus.rate_khz()} kHz; port_watch costs assume 100 kHz")
     i2cbus.require_unit(a.bus, a.serial)
-    with unit_lock.held(a.serial, "port_watch"):
+    with unit_flock.hold(a.serial, "port_watch", long=True):
         io = B.Real(a.bus, allow_write=False, regread=True)    # debug read commands only; never writes memory
         emit(f"bus {a.bus} unit {a.serial}; regs {len(bits)} bits; period {a.period_ms:.0f} ms; marks via stdin or {a.mark}")
         print_plan(bits, emit)
