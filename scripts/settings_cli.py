@@ -149,7 +149,7 @@ class Box:
         if not b[BOX["result"]]:
             if cmd == 3:
                 raise SystemExit(f"menu command {code} arg {v}: refused")
-            raise SystemExit(f"mailbox cmd {cmd} code 0x{code:02X}: unsupported (no such row or code)")
+            raise SystemExit(f"mailbox cmd {cmd} code 0x{code:02X}: unsupported, refused or no such row")
         return b
 
     def call(self, cmd: int, code: int, v: int = 0) -> tuple[int, int, int]:
@@ -367,7 +367,7 @@ def run(a, bus, sim) -> int:
         say("all settings to defaults (VCP 0xE3 = 3)")
     elif a.cmd == "save":
         box.call(2, CMD, 2)
-        say("settings record written (VCP 0xE3 = 2)")
+        say("settings save requested (VCP 0xE3 = 2; deferred until the NVRAM gate opens)")
     return 0
 
 

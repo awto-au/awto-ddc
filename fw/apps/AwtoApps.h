@@ -25,7 +25,7 @@ extern __xdata BYTE g_ucAwtoAppRun;                                // 0 = none, 
 extern void AwtoAppStop(void);                                     // the app ends itself (calls its stop hook)
 
 // ---- pacing and watchdog ----
-// AWTO_WDT_PASS is fed once per pass (AwtoDiagMainPass): step must finish well inside the bite time (warn 200 ms, reset 586 ms; docs/watchdog.md).
+// AWTO_WDT_PASS is fed once per pass (AwtoDiagMainPass): step must finish well inside the bite time (warning AWTO_WDT_WARN_MS, reset 586 ms; docs/watchdog.md).
 // A bounded loop that can run longer calls AwtoAppFeed() in each iteration. The main loop runs free while an app is up (AwtoLoopBusy):
 // pace frames with AwtoAppMs() compares, never with a delay loop.
 #define AwtoAppFeed()                           AWTO_WDT_FEED(AWTO_WDT_S_APP)

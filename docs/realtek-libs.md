@@ -52,7 +52,19 @@ Status 2026-11-06. Issues: #11 (toolchain, audit), #30 (library signature DB).
     - Line-by-line review (#31, `re/lib-review/README.md`): of the 'variants', only `ScalerColorRGBOutputGammaAdjust` (gamma-on test reads GAMMA_CTRL_SETA bit 6 in the vendor vs RGB_GAMMA_CTRL_M1 bit 0 in the .LIB) and the DCR local-dimming THD read are real source-revision differences; the rest were matcher artefacts (now class SIBLING). No sign of a patched library.
     - Sources vs `.LIB`: 160 `.LIB` functions lack source in the two Lib trees (169 was a regex bug); 145 of those have source in `Kernel/Scaler/ScalerFunction`. Only 15 have no source anywhere: 11 `ScalerMbr*`, 3 advanced-TCON helpers, 1 stub; vendor uses none; all behind MBR options that are off.
     - 110 vendor function names -> `~/vendors/realtek/analysis/lib_match_names_bank0..6.tsv` (status `[lib]`), fed to the Ghidra naming pass.
-4. More versions: firmware-package hunt and RTDCustomerTool version hunt feed the signature DB; finds indexed in `~/vendors/realtek/analysis/found_images.tsv`, `found_symbols.tsv`, `found_hostapps.tsv`.
+4. Other monitors' images vs our FunctionLib signatures (`rtk_libsig.py match`, 2026-11-06, outputs `~/vendors/realtek/analysis/libmatch_other/`, #30 comments). FunctionLib functions, of 355 scored:
+
+    | Image (scaler) | EXACT | Verdict |
+    |---|---|---|
+    | our JXC vendor image (RTD2795T) | 111 | reference |
+    | Lenovo T32p-30 L1.2 / L1.3, T34w-30 L1.6 (RTD2795QT) | 108 | same chip family + same lib build: the only confirmed RL6449 siblings |
+    | LG RTD2595LT (UK670, UL850, UN850, BN85U, BN88U, BL85U, BK67U, UP850, 32UN880) | 121-125 | same SDK generation (shared OSD / colour / mul-div code), chip not shown to be RL6449 |
+    | LG 27QN880 (RTD2583UT), 32QP880N (RTD2785T) | 113, 111 | same as above |
+    | LG 43UN700 (RTD2797) | 71 | older / partial match |
+    | LG 43UD79 (RTD2797, 2018), Dell G3223D, HP E27k G5 | 0-10 | different library |
+
+    - Unknown: which of the LG parts share RL6449 chip code. Needs the chip-specific score (RL6449_Series_* modules apart from common lib), not run (#30 coordinator note 2026-11-06).
+5. More versions: firmware-package hunt and RTDCustomerTool version hunt feed the signature DB; finds indexed in `~/vendors/realtek/analysis/found_images.tsv`, `found_symbols.tsv`, `found_hostapps.tsv`.
 
 ## Open questions (Dan)
 

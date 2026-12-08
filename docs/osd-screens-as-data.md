@@ -1,5 +1,9 @@
 # OSD screens as data (design for #89 step 2-3)
 
+- Status: **proposal, not built** (checked 2026-12-09, origin/main ecb1afe0). Written 2026-11-11 (6d52ae61); #89 open, no decision to drop it.
+  - `fw/screens.toml` and `scripts/screens_gen.py` never existed in git history.
+  - Screens are still hand-written rows: `AwtoTextOpen` / `AwtoTextLine` in `fw/osd/console.c`.
+
 ## Layers
 - **Screen data** (`fw/screens.toml`, beside the settings registry): per screen: id, cols, lines, title bar flag, rows.
   - Row = line, then fields: `{col, style, kind, src}`; kind = `str | num(n) | hex2 | volt | milli | enum(table)`.

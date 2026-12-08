@@ -9,7 +9,6 @@ UserCommonNVRamSystem	0xd700	685	85
 ScalerCec	0xd700	770	83
 RL6449_Series_TMDSRx2	0xd700	853	80
 nv_gate	0xd700	933	78
-ScalerDisplayDPTx	0xd700	1011	76
 text_layer	0xd700	1087	67
 ScalerMeasure	0xd700	1154	66
 ScalerPLL	0xd700	1220	65
@@ -129,6 +128,7 @@ SysCec	0xd700	2864	1
 __ovl	0xd700	2865	1
 flash_screen	0xd700	2866	1
 osd_rot	0xd700	2867	1
+ScalerDisplayDPTx	0xe380	0	78
 sync	0xe780	37	746
 ScalerCommonDebug	0xe780	783	363
 awto_settings_settings	0xe780	1146	350

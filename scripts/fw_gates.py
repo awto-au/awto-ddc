@@ -81,6 +81,7 @@ PY = [sys.executable, "-u"]
 # scenario sweeps (on request, before a merge to main, nightly). A gate not listed here is normal. Move a gate by editing this set.
 WDT_NORMAL_CASES = "stall,pass,reason,t0_timing"
 EXTENSIVE = {
+    "rgb": "all presets / channels / edges via DDC, mailbox and OSD, SDK store cold reboots (#371)",
     "menu_full": "16 pages, all 133 entries, a PNG per page (normal: every page, one entry per class)",
     "keys_full": "80 checks, ~250 simulated s of OSD timeouts and holds (normal: the selector section)",
     "deadport": "4 cases, up to 40 simulated s each",
@@ -233,6 +234,8 @@ def gates(b: Path, m: Path, ref, tree):
     g = {}
     V = IV.of_image(b)
     mt = Path(m).read_text(errors="replace")
+    if " _set_sdk_prepare" in mt:
+        g["rgb"] = [*PY, f"{s}/rgb_controls_sim.py", b, m]
     if " _menu_diag" in mt:                    # #67 images: menu walk + MCCS over the spare DDC engine
         # with video (osd_render session, 1080p60 ACTIVE): without it the main loop sits in the SDK's DP RX PHY CTS routine (sim: the
         # PHY registers read 0) and the mailbox goes silent after a few seconds (#88); earlier images only passed because the

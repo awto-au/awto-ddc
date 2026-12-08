@@ -24,7 +24,7 @@
 | 0x24 | 2 | 10 x `DELAY_5US_EXINT()`, raw counts |
 | 0x26 | 2 | whole panel T3 wait (calibration included), Timer2 counts / 64 |
 | 0x28 | 1 | test command (#33): 0x01-0x05 key messages: menu role (AUTO key) / UP / DOWN / exit role (MENU key) / SOURCE, 0x10+n OSD event n, 0x20 debug pop-up, 0x41/0x42 key test screen open/close (#39); cleared when applied |
-| 0x29 | 1 | debug pop-up pending (#34): 1 = next input-info pop-up draws the debug lines; test cmd 0x20 sets it + raises event 10 |
+| 0x29 | 1 | delay cal: empty snapshot pair (one `AwtoDiagT2Snap`), raw Timer2 counts, 255 = more; host: EA-masked section lengths (#309) |
 | 0x2A | 2 | main-loop passes in the last ~1 s (u16, target byte order) |
 | 0x2C | 3 | `g_stOsdInfo` byte offsets of `usOsdState`, `ucOsdEventMsg`, `ucOsdKeyMessage` (`offsetof`, set at boot by `AwtoOsdOfsInit`; #37). `_DP_DEBUG_MSG` on = 4, 6, 7; off = 3, 5, 6; 0 = image without the report. Host: `rtd_proto.osd_offsets_from_diag` |
 | 0x2F | 1 | `ucHold`: #28 held test visuals, bit1 debug pop-up / console (test cmd 0x26); 0x27 clears |

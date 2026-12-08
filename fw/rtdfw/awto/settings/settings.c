@@ -95,7 +95,7 @@ static uint8_t st_inputs_ok(uint8_t id, int16_t v)
 
 uint8_t set_put(uint8_t id, int16_t v, uint8_t apply_now)
 {
-    uint8_t i = st_load(id);
+    uint8_t i = st_load(id), prepared = 0;
 
     if (i == 0xFF || (row.flags & SF_RO))
         return 0;
@@ -121,7 +121,9 @@ uint8_t set_put(uint8_t id, int16_t v, uint8_t apply_now)
             pend_id = 0;                         /* back to the old value: nothing to confirm */
         st_load(id);
     }
-    if (st_cur(i) == v) {
+    if (row.flags & SF_SDK)
+        prepared = set_sdk_prepare(id);          /* normal edits only, after refusal checks; defaults bypass this */
+    if (st_cur(i) == v && !prepared) {
         if (apply_now && !(row.flags & SF_SDK))
             st_apply(i);                         /* e.g. DPM off again after a wake; nothing to store (#151) */
         return 1;

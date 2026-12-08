@@ -6,7 +6,7 @@ Sources read:
 - Overlay, `fw/sdcc/*.inc`, `fw/awto/**`, `/mnt/2tb/git/awto-rtdfw-ui/awto`.
 - Docs: handover (dated 11-09), watchdog.
 - Issues: #78 #81 #83 #84 #129 #132 #144 #145 #146 #150 #151 #157 #162.
-- docs/nvram-settings.md and docs/osd.md: headings and a skim only; the NVRAM and OSD facts below come from the issues.
+- docs/nvram-settings.md (2026-11-12 generated snapshot, since retired) and docs/osd.md: headings and a skim only; the NVRAM and OSD facts below come from the issues.
 
 Tags: [code] read in source. [issue] taken from an issue or comment. [inferred] my reading, unverified. Line refs are keil2sdcc OUTPUT lines unless a file is named.
 

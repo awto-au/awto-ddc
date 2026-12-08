@@ -484,7 +484,7 @@ void set_ap_debug_popup(BYTE ucId, int iV)
 {
     ucId = ucId;
     iV = iV;
-    AwtoDiagConsole(1);                            // closes the menu; was the info pop-up hook (ucDbgPopup), gone with #124
+    AwtoDiagConsole(1);                            // closes the menu; was the info pop-up hook, gone with #124
 }
 
 void set_ap_key_test(BYTE ucId, int iV)

@@ -292,6 +292,13 @@ void ScalerDisplayDPTx1VideoStreamOutput(bit bOutput)
         usMeasureTime = (WORD)(PDATA_DWORD(1) / ((GET_DISPLAY_DP_TX_SSCG_CONFIG() == _TRUE) ? (27UL * GET_DISPLAY_DP_TX1_LINK_RATE() * 9975UL / 10000UL) : (27UL * GET_DISPLAY_DP_TX1_LINK_RATE())) / 5UL);
         usMeasureTime *= 2;
 
+        // Link rate 0 = link config failed (no DPCD answer, TPInitialSet skipped): the period above divides by 0 = 0xFFFF x 2 x 5 us,
+        // a 131 ms loop without a WDT poke (bites at the 44.6 ms warning; #138). No link: no measure period.
+        if(GET_DISPLAY_DP_TX1_LINK_RATE() == 0)
+        {
+            usMeasureTime = 0;
+        }
+
         // Debounce 10 times
         ucCnt = 0x0A;
 

@@ -134,6 +134,8 @@ def main() -> int:
     r.check(d["valid"] and d["bites"] == 0 and (d["boot"] & 0x20) != 0, "cold boot: fresh record, COLD flag")
     say(f"  measured, boot + idle ACTIVE: longest poke gap {r.cr.max_gap:.1f} ms (model; ended by {r.cr.max_who}), record max poke "
         f"{d['max_poke'] * C.POKE_MS:.0f} ms, max pass {d['max_pass'] * 32} ms; warning at {r.lim['warn_ms']:.1f} ms")
+    for t, g, fr, to in r.cr.long:
+        say(f"  poke gap {g:.1f} ms at {t:.0f} ms: from {fr} to {to}")
     tests = a.tests.split(",")
     if "workload" in tests:
         for c, sec in WORKLOAD:

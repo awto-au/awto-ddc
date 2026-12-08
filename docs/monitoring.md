@@ -68,9 +68,9 @@ Register facts: `re/regmap` (keys below). Request: Dan 2026-11-19, issue #245.
 
 ## Decisions needed (Dan)
 
-- D1 Stuck-key guard: a key (or a ladder stuck in a band) held from power-on or longer than `AWTO_KEY_RESET_MS` (10 s) resets every setting to its default, at every boot while it lasts. Proposal: a key already down at the first sample after boot is latched (ignored until released); `unit_health` already flags a ladder in a band. Cost: none. Not implemented (behaviour change).
-- D2 Cache meter: enable `FDB3[0]` at boot and log miss rate per second (rows via the same `EA` id)? Needs a 350.8 MHz speed check first.
-- D3 HDMI RX error counter: search the regdb for a character-error counter before any row (test not yet written).
+- D1 Stuck-key guard (latch a key already down at boot): #421.
+- D2 Cache meter (`FDB3[0]` at boot, miss-rate row): #422.
+- D3 HDMI RX error counter (regdb search first): #423.
 - D4 Results comment on #245 (public repo: text needs Dan's approval); this file is the draft.
 
 ## Phase B (unit 3, on Dan's go)
