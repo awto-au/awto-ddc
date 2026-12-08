@@ -2215,6 +2215,21 @@ static void AwtoSrcLog(void)                    // the last AWTO_SRC_LOGN lines 
     s_ucLnWide = 1;
 }
 
+// Port item i: its input icon (16 px DP / HDMI, #265 m99) in cells 1..2 of the name line; 8 px fonts only (else the cells stay blank)
+#define AWTO_SRC_ICON_GAP   "   "               // cells 1..3 before the port name: icon + a space
+static void AwtoSrcIcon(BYTE ucI)
+{
+    BYTE ucIcon = ((tAwtoSrcType[ucI - 1] & 0x0F) == _PORT_DP) ? AWTO_ICON_DP : AWTO_ICON_HDMI;
+
+    if(osd_icons_load() == 0)
+    {
+        return;
+    }
+    s_pcAwtoRow[1] = osd_icon_tile(ucIcon, AWTO_ICON_SMALL);      // after AwtoTextLine: cell 0 stays ' ' for the next row
+    s_pcAwtoRow[2] = osd_icon_tile(ucIcon, AWTO_ICON_SMALL + 1);
+    osd_tc_cells(s_ucPanelRow + AWTO_SRC_PROW(ucI), s_ucPanelCol + 1, (BYTE __xdata *)&s_pcAwtoRow[1], 2, AwtoSrcStyle(ucI));
+}
+
 static void AwtoSourceRows(void)                // Auto, then each port with its state, signals, stage and rate; the log
 {
     BYTE ucSel = AwtoSrcSel();
@@ -2231,8 +2246,10 @@ static void AwtoSourceRows(void)                // Auto, then each port with its
             AwtoTextLine(AWTO_SRC_ROW0, AwtoSrcStyle(0));
             continue;
         }
+        AwtoPutStr(AWTO_SRC_ICON_GAP);
         AwtoPortName(AwtoSrcPort(ucI));
         AwtoTextLine(AWTO_SRC_PROW(ucI), AwtoSrcStyle(ucI));
+        AwtoSrcIcon(ucI);
         for(ucR = 0; ucR < AWTO_PS_N; ucR++)          // signal labels; values follow
         {
             if(AWTO_SRC_ROW_OF(tAwtoPsPort[ucR]) == ucI)

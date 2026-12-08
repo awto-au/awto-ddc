@@ -151,6 +151,7 @@ Never write bare "vendor": say which one.
 
 ## Source selector: take of a port with no cable (Dan 2026-11-19, replaces the #84 refusal for the selector)
 - SOURCE opens the selector (rows Auto, HDMI-1 = D2, HDMI-2 = D3, DP-1 = D1: the old SDK order, #137 q1); SOURCE / UP step, DOWN back, AUTO takes, MENU cancels, 2 s idle after a step takes.
+- Each port row starts with its input icon (DP / HDMI, 16 px): [osd/icons.md](osd/icons.md).
 - The rows show the live cable / clock / AUX detects; the selector does not scan on open.
 - No signal / no cable / no support while it is open: the SDK card does not replace it (sync line `pop-up suppressed: the input selector is open and keeps the screen (message N)`); it stays on its own 60 s sleep timer (no support: #141 q3, Dan 2026-12-08).
 - Take of a port with no cable: switched anyway, sync line `input selector:% taken, no cable: no-signal card, dead-port auto search held off`, switch log 0xB8 arg 4. The SDK no-cable / no-signal card for that port shows.

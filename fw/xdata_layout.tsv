@@ -9,6 +9,7 @@ UserCommonNVRamSystem	0xd700	685	85
 ScalerCec	0xd700	770	83
 RL6449_Series_TMDSRx2	0xd700	853	80
 nv_gate	0xd700	933	78
+awto_osd_font	0xd700	1011	41
 text_layer	0xd700	1087	67
 ScalerMeasure	0xd700	1154	66
 ScalerPLL	0xd700	1220	65
@@ -23,7 +24,6 @@ awto_arith_arith	0xd700	1707	50
 ScalerSync	0xd700	1757	48
 qc_osd	0xd700	1805	39
 ScalerDPRx1_INT_SeptPhy	0xd700	1844	37
-awto_osd_font	0xd700	1881	36
 monitor	0xd700	1917	35
 freq	0xd700	1952	34
 ScalerCommonMcu	0xd700	1986	33

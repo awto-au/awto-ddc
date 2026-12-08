@@ -90,6 +90,7 @@ Status = best evidence for the behaviour shown. Gaps are visible here: a row wit
 - [scale-up.md](scale-up.md): scale-up engine, double size, positioning.
 - [rotation.md](rotation.md): software turn, VLC turn, hardware options.
 - [timing.md](timing.md): vsync, double buffer, write timing, read-back.
+- [icons.md](icons.md): Material-style icons as VLC font tiles (selector input icons).
 - [limits.md](limits.md): one table.
 - [api.md](api.md): our functions.
 - [open-items.md](open-items.md): every `[?]` with its test; new host-only tests.

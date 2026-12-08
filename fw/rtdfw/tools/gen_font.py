@@ -125,6 +125,56 @@ def emit_blob(out, name, tiles):
     return len(joined)
 
 
+ICONS = OSD / "icons.txt"                   # scripts/gen_osd_icons.py (Material Symbols, #265 m99)
+ICON_CW = 8                                 # icons are cut into 8 px cells (the 8 x 18 fonts: Spleen / Tamzen 8 wide)
+ICON_TILES = 8                              # per icon: small 16 x 16 = 2 cells x 1 row, large 24 x 24 = 3 cells x 2 rows
+HDR = ROOT.parent / "sdk/Project/Header/RL6449_Project.h"
+
+
+def icon_grids():
+    """icons.txt -> {(name, size): rows of 0/1}, file order"""
+    out, cur = {}, None
+    for ln in ICONS.read_text().splitlines():
+        if ln.startswith("icon "):
+            _, name, n = ln.split()
+            cur = out.setdefault((name, int(n)), [])
+        elif ln and not ln.startswith("#") and cur is not None:
+            cur.append([1 if c == "#" else 0 for c in ln])
+    return out
+
+
+def icon_tiles(grids):
+    """per icon: small (2 tiles, glyph rows 1..16 as the 8 x 16 font) then large (3 x 2 tiles, 24 rows centred in 36)"""
+    x0 = (CW - ICON_CW + 1) // 2
+    names = list(dict.fromkeys(n for n, _ in grids))
+    tiles = []
+    for name in names:
+        for size, top, nrow, ncol in ((16, 1, 1, 2), (24, 6, 2, 3)):
+            g = grids[(name, size)]
+            assert len(g) == size and all(len(r) == size for r in g), (name, size)
+            canvas = [[0] * (ncol * ICON_CW) for _ in range(nrow * CH)]
+            for y, row in enumerate(g):
+                canvas[top + y][:size] = row
+            for r in range(nrow):
+                for c in range(ncol):
+                    rows = [[0] * CW for _ in range(CH)]
+                    for y in range(CH):
+                        rows[y][x0:x0 + ICON_CW] = canvas[r * CH + y][c * ICON_CW:(c + 1) * ICON_CW]
+                    tiles.append(packed(rows))
+    assert len(tiles) == ICON_TILES * len(names)
+    return names, tiles
+
+
+def check_icon_ids(names):
+    """AWTO_ICON_<NAME> in RL6449_Project.h = the icons.txt order (the firmware picks tiles by it)"""
+    import re
+    t = HDR.read_text()
+    for i, n in enumerate(names):
+        m = re.search(rf"^#define AWTO_ICON_{n.upper()}\s+(\d+)", t, re.MULTILINE)
+        if not m or int(m.group(1)) != i:
+            raise SystemExit(f"AWTO_ICON_{n.upper()} in {HDR.name} must be {i} (icons.txt order)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--png", type=Path)
@@ -145,6 +195,19 @@ def main():
            f"static const uint8_t __code font_cw[{len(FONT_SPECS)}] = {{" + ", ".join(str(f[3]) for f in FONT_SPECS) + "};",
            f"static const uint8_t __code font_rh[{len(FONT_SPECS)}] = {{" + ", ".join(str(f[4]) for f in FONT_SPECS) + "};", ""]
     sizes = {name: emit_blob(out, name, tiles) for name, (tiles, _) in atlases.items()}
+    inames, itiles = icon_tiles(icon_grids())
+    check_icon_ids(inames)
+    first = len(atlases["spleen"][0])
+    out += [f"#define OSD_ICON_FIRST  {first}         /* icon tiles follow the font's (#265 m99) */",
+            f"#define OSD_ICON_N      {len(inames)}", f"#define OSD_ICON_TILES  {ICON_TILES}", f"#define OSD_ICON_CW     {ICON_CW}"]
+    data = b"".join(itiles)
+    blob = osd_vlc.encode(data)
+    assert osd_vlc.decode(blob) == data
+    out.append("#pragma place bank(8)  /* read by icon_blob() via movc: same bank (awto-ddc#149) */")
+    out.append(f"static const uint8_t __code font_blob_icons[{len(blob)}] = {{")
+    out += ["    " + ", ".join(f"0x{x:02X}" for x in blob[k:k + 16]) + "," for k in range(0, len(blob), 16)]
+    out += ["};", ""]
+    sizes["icons"] = len(blob)
     (ROOT / "awto/osd/font_data.inc").write_text("\n".join(out) + "\n")
     if args.png:
         spec = next(f for f in FONT_SPECS if f[0] == args.preview_font)

@@ -1456,6 +1456,18 @@ typedef char AwtoMonSizeCheck[(sizeof(StAwtoMon) == 21) ? 1 : -1];
 extern __xdata StAwtoMon g_stAwtoMon;
 extern void AwtoMonSample(void);
 extern void AwtoOsdDemo(unsigned char ucGroup);
+// OSD icons (#265 m99, docs/osd/icons.md): fw/rtdfw/awto/osd/icons.txt order (gen_font.py checks); part 0..1 small, 2..7 large (3 x 2)
+#define AWTO_ICON_DP                                            0
+#define AWTO_ICON_HDMI                                          1
+#define AWTO_ICON_WARNING                                       2
+#define AWTO_ICON_INFO                                          3
+#define AWTO_ICON_BRIGHT                                        4
+#define AWTO_ICON_SOUND                                         5
+#define AWTO_ICON_POWER                                         6
+#define AWTO_ICON_SMALL                                         0       // part of the 16 x 16 icon: 2 cells, 1 row
+#define AWTO_ICON_LARGE                                         2       // part of the 24 x 24 icon: 3 cells x 2 rows
+extern unsigned char osd_icon_tile(unsigned char ucIcon, unsigned char ucPart);
+extern unsigned char osd_icons_load(void);        // icon tiles into glyph SRAM (8 px fonts only); 0 = not loaded
 #define AWTO_TC_QC_OSD                                          0xB0    // test cmd: 0xB0 Realtek QC OSD test pattern on, 0xB1 off (#227)
 extern void AwtoQcOsd(unsigned char ucOn);
 extern __xdata BYTE g_ucAwtoOsdRot;                                                    // latched copy of AwtoOsdRot180() for the screen being drawn

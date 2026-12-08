@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1423	11	0x0e69	15
-const	_AwtoPutIniFlg_tName_10000_2961	7	0x06db	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1425	11	0x404b	18
+const	_AwtoPutIniFlg_tName_10000_2967	7	0x05f1	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1401	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1403	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -41,14 +41,14 @@ const	___str_123	7	0x0bf4	13
 const	___str_124	7	0x085e	13
 const	___str_125	7	0x05e4	13
 const	___str_126	7	0x0313	13
-const	___str_127	3	0x10e0	11
+const	___str_127	7	0x099b	13
 const	___str_128	3	0x111d	12
 const	___str_129	3	0x10eb	11
 const	___str_13	C	0x08bd	10
 const	___str_130	3	0x10f6	12
 const	___str_131	3	0x1102	12
 const	___str_132	3	0x110e	12
-const	___str_133	7	0x0d4d	33
+const	___str_133	3	0x3470	12
 const	___str_134	7	0x5344	44
 const	___str_135	7	0x5370	49
 const	___str_136	7	0x0925	44
@@ -58,11 +58,11 @@ const	___str_139	7	0x0e88	49
 const	___str_14	C	0x08c7	9
 const	___str_140	7	0x0fa5	49
 const	___str_141	7	0x3fca	49
-const	___str_142	7	0x02ef	12
+const	___str_142	7	0x9826	49
 const	___str_143	7	0x090a	27
 const	___str_144	7	0x41b1	27
 const	___str_145	7	0x549c	27
-const	___str_146	7	0x0320	11
+const	___str_146	7	0x04d5	27
 const	___str_147	7	0x032b	12
 const	___str_148	7	0x0337	14
 const	___str_149	7	0x0345	15
@@ -94,7 +94,7 @@ const	___str_171	7	0x049f	15
 const	___str_172	7	0x4120	46
 const	___str_173	7	0x0eb9	46
 const	___str_174	7	0x01e5	46
-const	___str_175	7	0x04e7	13
+const	___str_175	7	0xaaaf	46
 const	___str_176	7	0x04f4	20
 const	___str_177	7	0x0508	21
 const	___str_178	7	0x051d	18
@@ -111,7 +111,7 @@ const	___str_187	7	0x414e	28
 const	___str_188	7	0x0892	28
 const	___str_189	7	0x0213	28
 const	___str_19	C	0x08f6	7
-const	___str_190	7	0x05f1	17
+const	___str_190	7	0x5d5a	28
 const	___str_191	7	0x0602	13
 const	___str_192	7	0x060f	13
 const	___str_193	7	0x061c	13
@@ -130,7 +130,7 @@ const	___str_203	7	0x0720	26
 const	___str_204	7	0x073a	19
 const	___str_205	7	0x416a	26
 const	___str_206	7	0x06ec	26
-const	___str_207	7	0x076b	18
+const	___str_207	7	0x65be	37
 const	___str_208	7	0x077d	26
 const	___str_209	7	0x423e	26
 const	___str_21	7	0x07a6	14
@@ -160,7 +160,7 @@ const	___str_230	7	0x0f14	58
 const	___str_231	7	0x3e26	58
 const	___str_232	7	0x54b7	26
 const	___str_233	7	0x5d0f	45
-const	___str_234	7	0x0249	26
+const	___str_234	7	0x65e3	45
 const	___str_235	7	0x5cb5	32
 const	___str_236	7	0x0f4e	26
 const	___str_237	7	0x5cd5	58
@@ -168,9 +168,10 @@ const	___str_238	7	0x5429	27
 const	___str_239	7	0x5d3c	30
 const	___str_24	7	0x095d	15
 const	___str_240	7	0xaa3f	58
-const	___str_241	7	0x5d5a	27
+const	___str_241	7	0x6610	58
 const	___str_242	7	0x0263	19
 const	___str_243	7	0xaa79	26
+const	___str_244	7	0x0249	26
 const	___str_25	7	0x096c	10
 const	___str_26	7	0x0976	13
 const	___str_27	7	0x0983	12
@@ -249,11 +250,12 @@ const	___str_92	7	0x0d42	11
 const	___str_93	7	0x05cc	24
 const	___str_94	7	0x02fb	24
 const	___str_95	7	0x0c0b	24
-const	___str_96	7	0x0d6f	11
+const	___str_96	7	0xaadd	24
 const	___str_97	7	0x0d7a	11
 const	___str_98	7	0x0d85	11
 const	___str_99	7	0x0d90	14
 const	_caps	11	0x01ff	438
+const	_font_blob_icons	8	0x6d79	788
 const	_font_blob_spleen	6	0x08ad	1256
 const	_font_blob_spleen5	6	0x0e3a	884
 const	_font_blob_spleen6	6	0x1224	966
@@ -293,7 +295,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1425	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1427	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -332,7 +334,7 @@ const	_tAwtoPsSrc	7	0x1432	26
 const	_tAwtoPstId	5	0x02bc	11
 const	_tAwtoRbPage	2	0x00a8	90
 const	_tAwtoSdCed	C	0x0929	28
-const	_tAwtoSrcType	7	0x144c	11
+const	_tAwtoSrcType	C	0x0912	7
 const	_tAwtoStyle	C	0x08fd	12
 const	_tAwtoStyleB	C	0x23ff	12
 const	_tAwtoSyncCls	7	0x1457	491
@@ -877,6 +879,7 @@ fn	_AwtoSourceReset	5	0x49bb	102
 fn	_AwtoSourceRows	7	0x81f3	536
 fn	_AwtoSourceStep	7	0x840b	53
 fn	_AwtoSourceTake	3	0x895d	289
+fn	_AwtoSrcIcon	10	0x7ef9	170
 fn	_AwtoSrcItem	7	0x8440	13
 fn	_AwtoSrcItemPort	5	0x4a21	26
 fn	_AwtoSrcLog	7	0x844d	202
@@ -2491,7 +2494,7 @@ fn	_VfCopyCheck	6	0x058e	617
 fn	_VfCopyRecord_A	14	0x0457	440
 fn	_VfCopyRecord_B	13	0x0457	440
 fn	_VfCrcPage	6	0x26c3	119
-fn	_VfCrcRead	6	0x15ea	123
+fn	_VfCrcRead	6	0xa6a4	123
 fn	_VfFail	6	0x963d	17
 fn	_VfFeedEnd_A	14	0x060f	70
 fn	_VfFeedEnd_B	13	0x060f	70
@@ -2509,7 +2512,7 @@ fn	_VfGap_B	13	0x0687	58
 fn	_VfGuard	6	0xb402	314
 fn	_VfIssue_A	14	0x06c1	214
 fn	_VfIssue_B	13	0x06c1	214
-fn	_VfLedHold	6	0x1a84	126
+fn	_VfLedHold	6	0x15ea	126
 fn	_VfManOff	6	0x0d95	157
 fn	_VfMs_A	14	0x0797	44
 fn	_VfMs_B	13	0x0797	44
@@ -2589,6 +2592,7 @@ fn	_font_blob	6	0x32ba	278
 fn	_gamma_enable	6	0x9928	33
 fn	_hb_burst	13	0x5c83	307
 fn	_hb_osd_gap	13	0x5db6	100
+fn	_icon_blob	8	0x939d	297
 fn	_key_hold	5	0x4e77	60
 fn	_key_inject	5	0x4eb3	11
 fn	_main	C	0x15a5	74
@@ -2634,6 +2638,8 @@ fn	_nv_slot_check	12	0x9989	487
 fn	_osd_font_cw	6	0x9949	38
 fn	_osd_font_glyph	7	0x3901	48
 fn	_osd_font_load	6	0x996f	174
+fn	_osd_icon_tile	6	0xa722	21
+fn	_osd_icons_load	8	0x9f00	47
 fn	_osd_tc_b_keep	9	0x91da	28
 fn	_osd_tc_b_off	9	0x5fd9	98
 fn	_osd_tc_b_on	9	0x91f6	30
@@ -2882,8 +2888,12 @@ stub	0__set_get	0	0xa20a	8
 stub	10__AwtoPutClock	10	0x8e49	8
 stub	10__AwtoPutNumL	10	0x8e51	8
 stub	10__AwtoPutNumW	10	0x6f9e	8
+stub	10__AwtoSrcStyle	10	0x6f51	8
 stub	10__AwtoSyncAt	10	0x6fa6	8
 stub	10__AwtoWdtBite	10	0x8e5e	8
+stub	10__osd_icon_tile	10	0x6f41	8
+stub	10__osd_icons_load	10	0x6f49	8
+stub	10__osd_tc_cells	10	0x6f59	8
 stub	11__AwtoAudioTestStep	11	0x9a8c	8
 stub	11__AwtoDbgLinkStart	11	0x9aac	8
 stub	11__AwtoHtSync	11	0x9acc	8
@@ -3752,6 +3762,7 @@ stub	7__AwtoOsdRoll	7	0xa848	8
 stub	7__AwtoPutPassName	7	0xa7f0	8
 stub	7__AwtoPutReal	7	0x0d37	8
 stub	7__AwtoRbPrime	7	0xa828	8
+stub	7__AwtoSrcIcon	7	0x046e	8
 stub	7__AwtoSyncAt	7	0xa818	8
 stub	7__AwtoSyncConPoll	7	0xa800	8
 stub	7__AwtoSyncPushW	7	0xa838	8
@@ -3778,6 +3789,9 @@ stub	8__ScalerCecPollingMsgReceiving	8	0x9ef8	8
 stub	8__ScalerColorOutputGammaEnable	8	0x9f40	8
 stub	8__ScalerScalingSetScalingDownCoef	8	0x9ee0	8
 stub	8__UserInterfaceCecHighLevelFlow	8	0x9ef0	8
+stub	8__osd_tc_vlc_begin	8	0x9f90	8
+stub	8__osd_tc_vlc_end	8	0x9f2f	8
+stub	8__osd_tc_vlc_put	8	0x9ed0	8
 stub	8__set_get	8	0x9f38	8
 stub	9__AwtoBootReason	9	0x9437	8
 stub	9__AwtoCardTxt	9	0x937f	8
