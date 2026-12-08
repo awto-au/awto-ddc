@@ -34,6 +34,9 @@ void AwtoDiagInit(void)
     isr_g_stAwtoDiag.ucMagic1 = 'D';
     isr_g_stAwtoDiag.ucVersion = (_AWTO_DBGISR == _ON) ? 2 : 1;
     AwtoOsdOfsInit();
+#if(_AWTO_WDT == _ON)
+    AwtoMonCacheOn();                                  // #422 cache meter runs from boot (monitor.c)
+#endif
     AwtoDiagStage(1);
 }
 
@@ -56,6 +59,9 @@ void AwtoDiagMainPass(void)
         isr_g_stAwtoDiag.usLoopRate = isr_g_stAwtoDiag.usHeartbeat - usLastHb;
         usLastHb = isr_g_stAwtoDiag.usHeartbeat;
         usLastMs = usNow;
+#if(_AWTO_WDT == _ON)
+        AwtoMonCache();
+#endif
     }
 #if(_AWTO_WDT == _ON)
     if((unsigned int)(usNow - usLastMon) >= AWTO_MON_MS)       // monitor: one subtract + compare per pass, the sample every AWTO_MON_MS

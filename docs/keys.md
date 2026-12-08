@@ -51,6 +51,7 @@ No other combo. Removed (#132): MENU+DOWN (debug link toggle), MENU+DOWN held at
   - Card "RESET TO DEFAULTS, in N s" from `AWTO_KEY_RESET_WARN_MS` (8 s), redrawn at 9 s ("in 1 s"); 2 s = reading + reaction time. Release before 10 s cancels (card closes); an open menu is closed by the card.
   - After the reset the held key does nothing until released. Per-unit settings (unit 3 Rotate 180) go back to the default; `dev.py flash` re-applies them.
   - Replaces the HOLD (3 s) event (removed).
+  - Boot latch (#421, Dan 2026-12-09): a key (not POWER) already down at the first sample after boot is latched, no debounce wait: no press, no hold reset, until every key is up. Sync line `9B 01` "key down at boot". A stuck key / ladder no longer resets the settings at every boot. Sim: `key_sim_test.py --boot-key` (gate `keys`, extensive tier).
 - POWER always works: an open console closes first, then the monitor goes off / on.
 
 ## Key click (#229)
@@ -70,7 +71,6 @@ No other combo. Removed (#132): MENU+DOWN (debug link toggle), MENU+DOWN held at
 - Test: `scripts/key_sim_test.py` `band_edges`: every 5-bit code + each band's lo - 1 / lo / hi - 1 / hi + `FF`, both ladders, through the ADC cells with the GPIO page open; decoded rows and the debounced mask must equal the table (76 values).
 - ADC clock: `FF0D` bit 7 = 0 live = not on the M2PLL; the 350.8 MHz clock does not change it. Key timings run on `AwtoMs`. See `docs/monitoring.md`.
 - Power saving: the main loop keeps running, the ADC clock is switched to IOSC / 9 by `SysPower`; any key wakes (`AwtoKeyRoute`). Not yet checked on hardware.
-- Open (D1, `docs/monitoring.md`): a key stuck down from power-on resets every setting after 10 s, at every boot.
 
 ## Key decode without a human (Phase B)
 

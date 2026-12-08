@@ -2,7 +2,7 @@
 """Inventory of every interrupt-masked section of the linked firmware, and the gate that keeps it complete (docs/irq-masks.md, #281).
 
 usage: irq_masks.py --write [--tree DIR] [--map MAP]   regenerate docs/irq-masks.tsv from the tree's last build (hand columns kept by key)
-       irq_masks.py --check [--tree DIR] [--map MAP]   FAIL on a linked site missing from the TSV, a static worst case over its budget, no reason on a raised budget
+       irq_masks.py --check [--tree DIR] [--map MAP]   FAIL on a linked site missing from the TSV, a worst case over its budget (hw_us when measured, else static), no reason on a raised budget
        irq_masks.py --sim-merge tmp/logs/stall_sim.tsv  fill sim_us of the TSV from a stall_sim run
 Source: the SDCC listings (tmp/sdcc-port/asm_bank/*.rst): `clr bit`, `mov IE,#v`, `anl IE`, `mov bit,c` ... of IE / EIE. A section runs from the clear to the next
   enable of the same bit in the same function (none -> open: restored elsewhere). Length = longest forward path (back edges cut: a loop body counts once)
@@ -348,8 +348,10 @@ def judge(rows, old):
         cap = float(o["budget_us"]) if o.get("budget_us") else DEFAULT_BUDGET_US
         if o.get("budget_us") and not o.get("reason", "").strip():
             over.append(f"{r['function']} {r['bit']}: budget row without reason")
-        if float(r["static_us"]) > cap:
-            over.append(f"{r['function']} {r['bit']} {float(r['static_us']):.0f} us > {cap:.0f}")
+        hw = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", (o.get("hw_us") or "").split("(")[0])]
+        us, what = (max(hw), "hw") if hw else (float(r["static_us"]), "static")      # measured (range: its top) beats static (#309, Dan 2026-12-09)
+        if us > cap:
+            over.append(f"{r['function']} {r['bit']} {what} {us:.0f} us > {cap:.0f}")
     return missing, over
 
 

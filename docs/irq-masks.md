@@ -54,7 +54,7 @@
 - Stale flag: `AwtoPsTmdsClk` shows "escapes" (a CFG path to `ret` without a restore found); not confirmed in the source.
 
 ## Gate
-- `delay_audit.py --check` runs `irq_masks.py --check`: fails on a masked section not in `docs/irq-masks.tsv`, a static worst case over its budget, a raised `budget_us` without `reason`.
+- `delay_audit.py --check` runs `irq_masks.py --check`: fails on a masked section not in `docs/irq-masks.tsv`, a worst case over its budget (the measured `hw_us` when the row has one, else the static path; #309 Dan 2026-12-09), a raised `budget_us` without `reason`.
 - Default budget 100 us. Raised rows: PhySetDeferred 9000, PhyCTS 800, ScalerMcuInitial 400 (reasons in the TSV).
 - Tests: `tests/test_irq_masks.py`.
 - Refresh after a build: `python3 scripts/irq_masks.py --write`, then fill `action` for new rows.

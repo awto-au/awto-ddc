@@ -223,15 +223,18 @@ def adapter_name(bus: int) -> str:
 
 # Nominal time of one I2C message per adapter family, pause not included (values + sources: docs/monitor-gui.md "Job limits").
 # Unknown adapter: the slowest known (NVIDIA), so a limit is never short on a new bus.
-NOMINAL_MSG_S = {"nvidia": 0.025, "i915": 0.0005}
+NOMINAL_MSG_S = {"nvidia": 0.025, "i915": 0.0005, "amdgpu": 0.0038}
 
 
 def adapter_family(name: str) -> str:
-    """'nvidia' | 'i915' (gmbus DDC or DP AUX) | 'unknown', from an adapter name"""
+    """'nvidia' | 'i915' (gmbus DDC or DP AUX) | 'amdgpu' (DM DP AUX) | 'unknown', from an adapter name.
+    'AMDGPU DM i2c hw bus' (amdgpu DDC) is not measured: unknown (#425)."""
     if name.startswith(NVIDIA_ADAPTER_PREFIX):
         return "nvidia"
     if name.startswith(("i915 gmbus", "AUX ")):
         return "i915"
+    if name.startswith("AMDGPU DM aux"):
+        return "amdgpu"
     return "unknown"
 
 

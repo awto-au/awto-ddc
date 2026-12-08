@@ -246,6 +246,8 @@ def mon_text(arg: int, v: int) -> str:
         return f"CPU busy {v >> 24} %, worst pass {(((v >> 12) & 0xFFF) * 1000 // 16) / 1000:.3f} ms, headroom {v & 0xFFF}/s"
     if arg == 4:
         return f"up {uptime(v >> 8)}, stack {v & 0xFF:02X}"
+    if arg == 6:                                         # #422 cache meter, every 1 s: k reads/s << 16 | misses per 1000 reads
+        return f"cache miss {(v & 0xFFFF) // 10}.{(v & 0xFFFF) % 10} % of {v >> 16} k reads/s"
     return f"{arg:02X} {v:08X}"
 
 
@@ -379,6 +381,7 @@ JOIN_MS = 3
 MON_EV = 0xEA                                            # AWTO_SYNC_EV_MON: a joined monitor line shows its values only
 JOIN_PAIRS = {(MON_EV, MON_EV), (0xF5, 0xF6), (0xF7, 0xF8), (0xF8, 0xF9), (0xC7, 0xC8)}    # heartbeat rows (not an ADC move, arg 1), FBUF -> MCFG, DVF -> SCALE -> LIMIT, VFREQ -> PCLK (#359)
 MON_ADC = 1
+MON_OWN = (MON_ADC, 6)                                   # own row, never joined: ADC move, cache rate (AWTO_MON_EV_CACHE, #422)
 HOST_EV, HOSTFW_EV = 0xD7, 0xD8                          # AWTO_SYNC_EV_HOST / _HOSTFW
 START_WORD = "started"                                  # after an episode start row's text, as the console (#358)
 WRAP_TEXT = "relative time reset: counter wrap"          # a delta that is not known for certain (16-bit times only, Dan 2026-11-27)
@@ -388,7 +391,7 @@ S_PER_DAY = 86400
 
 def joins(a: tuple, b: tuple) -> bool:
     """b (id, arg, ms16, ...) shares a's row"""
-    if MON_ADC in ((a[1] if a[0] == MON_EV else None), (b[1] if b[0] == MON_EV else None)):
+    if any(x in MON_OWN for x in ((a[1] if a[0] == MON_EV else None), (b[1] if b[0] == MON_EV else None))):
         return False
     return (a[0], b[0]) in JOIN_PAIRS and (b[2] - a[2]) & 0xFFFF <= JOIN_MS
 

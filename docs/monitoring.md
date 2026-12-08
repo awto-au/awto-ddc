@@ -22,7 +22,7 @@ Register facts: `re/regmap` (keys below). Request: Dan 2026-11-19, issue #245.
 - Heartbeat = every `AWTO_MON_BEAT_K` = 30 samples (5 min) and at the first sample after boot / after the registry row goes On: rows 2..5. The uptime row differs every beat, so the repeat collapse of `AwtoSyncPush` never drops one.
 - Never filtered: a changed row is written every sample it changes; an A B A B flicker is collapsed by the existing explicit "the N lines above repeated" row, not dropped.
 - Power saving with the console open: values are stored, no row (a row redraws the open console; no OSD drawing in power saving).
-- Read-only: no register is written, no NVRAM / flash write, no OSD draw (rows reach the OSD only through the console that is open anyway).
+- Read-only except `FDB3 = 01` at boot (cache meter, #422): no other register write, no NVRAM / flash write, no OSD draw (rows reach the OSD only through the console that is open anyway).
 
 ## Cost (sim, 2026-11-19, image built from this commit, default 350.8 MHz clock)
 
@@ -47,7 +47,7 @@ Register facts: `re/regmap` (keys below). Request: Dan 2026-11-19, issue #245.
 | 4 | stack high-water | `g_ucAwtoStackHigh` | none | 0 | implemented (row 4) |
 | 5 | ADC A0..A3 raw | `FF09`..`FF0C` | none (result registers) | 4 reads | implemented (row 1, a move only). A0 / A1 = key ladders; A2 = pin 96, `a_adc2` in our `PINSHARE` (unused input); A3 = pin 97 = the DP HPD output (P4.2 push-pull): not an analog input here. All four stay in `g_stAwtoMon` (`./dev.py health`) |
 | 6 | IOSC trim counter (temperature proxy) | `06A4` + `06A5[7:4]` (12 bit) | none; the SDK reads both in its own trim code | 2 reads | implemented (row 2). Per-unit constants (units 1 / 2 / 3: about 1992 / 1960 / 1995..2000), no drift in 30 min at 350.8 MHz: a proxy until a warm / cold run says otherwise (`C-IOSC`) |
-| 7 | cache miss rate (load metric) | `FDB3` control, `FDB9..FDC4` ref / miss / restart counters (32 bit) | counters free-run once `pm_mtr_en` is set; reading is free | 12 reads + a config write at boot | not implemented: needs `FDB3[0]` set (a register write) and a check that the meter costs no speed at 350.8 MHz. Decision D2 |
+| 7 | cache miss rate (load metric) | `FDB3` PERFORMANCE_METER_CONTROL (`pm_mtr_en` bit 0, trg_type 0 = run while set; also starts the hit-data CRC `FDC5..FDC6`), `FDB9..FDBC` program reads, `FDBD..FDC0` misses, `FDC1..FDC4` memory restarts (32 bit each; regdb Cache Controller, meter block `FDB3..FDC6` = #236's range, the counters `FDB9..FDC4` this row's) | none (reads); counters free-run | `FDB3 = 01` once at boot (`AwtoDiagInit`), 8 reads + 2 divides per second | implemented (#422): row `EA 06` every 1 s (`AwtoMonCache`, own row, never joined): `cache miss X.Y % of N k reads/s` (misses per 1000 reads, last second). High byte re-read: a carry under the read is read again. Speed check: see #422 |
 | 8 | DDR PHY BIST flags | `A7E0..A7E3`, `AFE0..AFE3` (state dependent, not per-unit constants: `docs/register-audit.md`) | unknown (BIST block) | 8 reads once at boot | not implemented: the meaning is not decoded (`C-BIST`, #228) |
 | 9 | HDMI RX clock / stability flags | `71EF` / `72EF` (`no_clock[5]`, `freq_stable[6]` W1C, `freq_error_th`) | `freq_stable` is W1C: read with a plain byte read, never write | 1 read per port | not implemented: the input rows already carry cable / TMDS clock (`C6` rows); no character-error counter named in the regdb (`71A5` TMDS_CRCOB2 is a CRC byte, not a count). SCDC error counters `50..5A` are the source's registers (host side), not ours. Decision D3 |
 | 10 | DSS speed sensors | `A750..A757`, `AF50..AF57` | write sequence needed | - | left out: never ready in two attempts (`docs/temperature.md`) |
@@ -68,8 +68,8 @@ Register facts: `re/regmap` (keys below). Request: Dan 2026-11-19, issue #245.
 
 ## Decisions needed (Dan)
 
-- D1 Stuck-key guard (latch a key already down at boot): #421.
-- D2 Cache meter (`FDB3[0]` at boot, miss-rate row): #422.
+- D1 Stuck-key guard: built (#421, `docs/keys.md` boot latch).
+- D2 Cache meter: built (#422, row 7).
 - D3 HDMI RX error counter (regdb search first): #423.
 - D4 Results comment on #245 (public repo: text needs Dan's approval); this file is the draft.
 
