@@ -11,7 +11,7 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
     stage 4: test cmd 0x13 writes the scratch sector of a flash model: address guard, no erase before a clean pre-pass, flash mode ignores events, power LED;
     dual writer: own-bank refusal per copy, stale copy refused, power cut in either copy's run, self-reset + boot report).
   vflash_full (extensive): video_flash_sim d-a-full / d-b-full (#403: copy A, then copy B, rewrites the whole image except its own bank).
-  vfdual: vf_writer check (#403: copy zones, bank 14 = copy A only, no call out of a copy but into common, descriptors + main's CRCs, EDID sector).
+  vfdual: vf_writer check (#403: copy zones, bank 14 = copy A only, no call out of a copy but into common, descriptors + main's CRCs, EDID sector, no writer XDATA under the page window #427).
   conkeep: con_keep_sim (awto-ddc log-keep: console close / reopen / new episode / flood keep the ring lines on screen; a watchdog reset keeps the previous boot's lines).
   conwrap: con_wrap_sim (#162: console lines whole, a wide line on two rows; widest lines + map end, no watchdog bite).
   condelta (extensive): con_delta_sim (console real time + delta from 32-bit ms, red episode starts, joined rows; a 131 s gap after a host sync).
@@ -110,7 +110,7 @@ EXTENSIVE = {
     "sysm": "~10 s CPU (power / mode machine chain)",
     "sync": "~11 s CPU (sync-log sim boots)",
     "vflash": "~56 s CPU (flash-in-video: pre-validate, scratch / image writes, dual writer, armed runs 0x1B, device manifest last; simulated DDR on MCU_DC port B)",
-    "vfdual": "<1 s (dual writer: zones, bank 14 = copy A only, no call out of a copy, descriptors / CRCs, EDID in one sector)",
+    "vfdual": "<1 s (dual writer: zones, bank 14 = copy A only, no call out of a copy, descriptors / CRCs, EDID in one sector, page window free)",
     "dramlog": "~40 s CPU (DRAM log image: boot, two 34000-line fills = wrap + stamps above 65 s, watchdog reset keeps the history)",
     "osdfitsim": "~21 s CPU (24 OSD shots x 2 timings, fit guard watched; the static half osdfit is normal)",
     "edgesweep_full": "every registry row at min / min+1 / mid / max-1 / max + out of range (#214) (normal: brightness + backlight card, --quick)",
