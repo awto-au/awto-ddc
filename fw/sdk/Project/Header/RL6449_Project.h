@@ -235,7 +235,7 @@ typedef struct
     unsigned int usDelay5usIsr10;               // 10 x DELAY_5US_EXINT(), raw counts
     unsigned int usT3Wait64;                    // whole panel T3 wait (test included), Timer2 counts >> AWTO_DIAG_T3_SHIFT
     unsigned char ucTestCmd;                    // OSD test command, written over I2C, applied + cleared in main loop (#33)
-    unsigned char ucDbgPopup;                   // unused since #124 (the menu opens the console directly); kept: diag block layout
+    unsigned char ucDelayOvh;                   // empty snapshot pair of the delay cal, raw Timer2 counts (255 = more): masked-section lengths (#309)
     unsigned int usLoopRate;                    // main-loop passes in the last ~1 s (#34)
     unsigned char ucOsdOfsState;                // offsetof(StructOsdInfo, usOsdState): g_stOsdInfo layout moves with _DP_DEBUG_MSG (#37)
     unsigned char ucOsdOfsEvent;                // offsetof(StructOsdInfo, ucOsdEventMsg)

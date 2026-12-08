@@ -76,6 +76,7 @@ static void AwtoDiagDelayCal(void)
     AwtoDiagT2Snap(&s_stSnapB);
     EA = ucEa;
     ulOvh = AwtoDiagT2Diff(&s_stSnapA, &s_stSnapB, usRcap);
+    isr_g_stAwtoDiag.ucDelayOvh = (ulOvh > 0xFF) ? 0xFF : (unsigned char)ulOvh;
 
     AWTO_CAL_RUN(isr_g_stAwtoDiag.usDelay5us10, AWTO_X10(DELAY_5US()));
     AWTO_CAL_RUN(isr_g_stAwtoDiag.usDelayXus100, DELAY_XUS(100));

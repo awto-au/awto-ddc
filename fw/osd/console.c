@@ -442,7 +442,6 @@ void AwtoOsdDebugLines(void)
         return;
     }
     if(AwtoConLost() != 0) return;
-    isr_g_stAwtoDiag.ucDbgPopup = 0;
     if((d_s_ucConOpen != AWTO_CON_GPIO) || ((s_ucDbgAll == 0) && (s_ucConFirst + AWTO_VIEW_ROWS <= tAwtoPanelRow[2])))
     {
         return;                        // main page has no panel; below the view: the next refresh after a scroll
@@ -964,7 +963,6 @@ void AwtoOsdOfsInit(void)
 
 void AwtoOsdDebugLines(void)
 {
-    isr_g_stAwtoDiag.ucDbgPopup = 0;
 }
 
 void AwtoDiagConsole(BYTE ucOn)

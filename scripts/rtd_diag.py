@@ -89,7 +89,7 @@ def decode(b: bytes, be: bool = False) -> dict:
     d5, xms, d5us10 = b[26], *struct.unpack_from(e + "2H", b, 27)
     xus100, xusisr100, d5isr10, t3_64 = struct.unpack_from(e + "4H", b, 32)
     return {"xus100": xus100, "xusisr100": xusisr100, "d5isr10": d5isr10, "t3_64": t3_64, "magic_ok": (m0, m1) == (0x41, 0x44), "ver": ver, "stage": stage, "ts": ts, "hb": hb, "t2": t2,
-            "ex1": ex1, "d5": d5, "xms4": xms, "d5us10": d5us10, "rcap2h": b[31]}
+            "ex1": ex1, "d5": d5, "xms4": xms, "d5us10": d5us10, "rcap2h": b[31], "ovh": b[0x29]}
 
 
 def report(d: dict, prev: dict | None, dt: float | None) -> str:
@@ -114,7 +114,20 @@ def report(d: dict, prev: dict | None, dt: float | None) -> str:
                  "after 65 s uptime): use --watch or ./dev.py health")
     L.append(f"Timer2 ISR count {d['t2']}   main-loop count {d['hb']}   EXINT1 count {d['ex1']}")
     L += [f"delay cal {'ok  ' if ok else 'FAIL' if ok is False else '-   '} {name}: {detail}" for name, ok, detail in cal_eval(d)]
+    L += [f"EA masked {key}: {us:.2f} us" for key, us in masked_us(d)]
     return "\n".join(L)
+
+
+def masked_us(d: dict) -> list:
+    """EA-masked sections of fw/diag/delaycal.c (docs/irq-masks.tsv keys), us: one snapshot = the empty pair's counts (ovh: the diff spans
+    A's tail + B's head), a section = its body + 2 snapshots. [] before the cal ran, on an unknown reload or a saturated ovh (#309)."""
+    per = PERIOD.get(d["rcap2h"])
+    if not d["xms4"] or per is None or not d.get("ovh") or d["ovh"] == 0xFF:
+        return []
+    us = lambda counts: counts * 1000.0 / per
+    o, k = d["ovh"], "fw/diag/delaycal.c|AwtoDiagDelayCal|EA|clr|"
+    return [("fw/diag/delaycal.c|AwtoDiagT2Snap|EA|clr|1", us(o)), (k + "1", us(2 * o))] + \
+        [(k + str(n), us(d[f] + 2 * o)) for n, f in enumerate(("d5us10", "xus100", "xusisr100", "d5isr10"), 2)]
 
 
 def cal_eval(d: dict, sim: bool = False) -> list:

@@ -337,7 +337,7 @@ void AwtoWdtProbe(BYTE ucTimer)
 }
 
 // Main loop while AWTO_WDT_B_NEW: open the console (watchdog panel) once picture / no-signal state has settled AWTO_WDT_SHOW_MS.
-// Not through the info pop-up (ucDbgPopup): the pop-up repositions the OSD after the console opened (sim render, #131).
+// Not through the info pop-up: the pop-up repositions the OSD after the console opened (sim render, #131).
 static __xdata WORD s_usAwtoWdtSettled;         // 0 = not settled; else AwtoMs low word | 1 when it settled
 
 void AwtoWdtShow(void)

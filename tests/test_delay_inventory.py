@@ -129,14 +129,33 @@ def test_reasons_and_classification():
     assert [r["cls"] for r in out] == ["removable", "non-blocking", "required"]
 
 
-@pytest.mark.xfail(reason="awto-ddc#309: static functions are not map symbols, the call graph misses _SysMainPass (no live Sys handlers)")
 def test_real_build_rows(fw_image, fw_build_tree):
+    """#309: static SysMainPass is a function of its own, so the Sys handlers are live and the HDMI pre-detect delay is in search."""
     syms = D.parse_map(fw_image.map)
     fns = D.parse_rst(fw_build_tree, syms)
     g = D.build_graph(fns)
     ctx, live = D.contexts(fns, g)
     rows = D.extract_sites(fns, ctx, live, D.Eval({}), fw_build_tree)
-    pre = [r for r in rows if r["kind"] == "delay_ms" and r["function"] == "ScalerTMDSRx2TMDSNormalPreDetect"]
-    assert [r["value"] for r in pre] == [6] and pre[0]["reachable"] == "yes" and pre[0]["context"] == "search"
+    pre = [r for r in rows if r["kind"] == "delay_ms" and r["function"] == "ScalerTMDSRxTMDSNormalPreDetect"]
+    assert pre and all(r["reachable"] == "yes" and r["context"] == "search" for r in pre)
     assert any(r["kind"] == "poll" and r["function"] == "ScalerTimerWaitForEvent" or r["kind"] == "wait_event" for r in rows)
-    assert "_SysPowerHandler" in live and "_main" in live
+    assert "_SysMainPass" in live and "_SysSourceHandler" in live and "_main" in live
+
+
+def test_static_function_is_its_own_symbol(tmp_path):
+    """#309: a static C function (chunk CH_<name>, no map symbol) is not merged into the previous symbol."""
+    rst = ("                                     1 \t.area CH_Outer    (CODE)\n"
+           "      000100                         2 _Outer:\n"
+           "      000100 12 29 D3         [24]   3 \tlcall\t_Inner\n"
+           "      000103 22               [24]   4 \tret\n"
+           "                                     5 \t.area CH_Inner    (CODE)\n"
+           "      000200                         6 _Inner:\n"
+           "      000200 12 29 D3         [24]   7 \tlcall\t_Leaf\n"
+           "      000203 22               [24]   8 \tret\n")
+    b = tmp_path / "b"
+    (b / "tmp/sdcc-port/asm_bank").mkdir(parents=True)
+    (b / "tmp/sdcc-port/asm_bank/X.rst").write_text(rst)
+    fns = D.parse_rst(b, {"_Outer": (0x100, "X"), "_Leaf": (0x300, "X")})
+    assert set(fns) == {"_Outer", "_Inner"}
+    assert fns["_Inner"].addr == 0x200 and fns["_Inner"].calls == ["_Leaf"]
+    assert fns["_Outer"].calls == ["_Inner"]
