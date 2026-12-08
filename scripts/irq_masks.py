@@ -348,7 +348,8 @@ def judge(rows, old):
         cap = float(o["budget_us"]) if o.get("budget_us") else DEFAULT_BUDGET_US
         if o.get("budget_us") and not o.get("reason", "").strip():
             over.append(f"{r['function']} {r['bit']}: budget row without reason")
-        us, what = (float(o["hw_us"]), "hw") if o.get("hw_us") else (float(r["static_us"]), "static")    # measured beats static (#309, Dan 2026-12-09)
+        hw = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", (o.get("hw_us") or "").split("(")[0])]
+        us, what = (max(hw), "hw") if hw else (float(r["static_us"]), "static")      # measured (range: its top) beats static (#309, Dan 2026-12-09)
         if us > cap:
             over.append(f"{r['function']} {r['bit']} {what} {us:.0f} us > {cap:.0f}")
     return missing, over

@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1423	11	0x0e69	15
-const	_AwtoPutIniFlg_tName_10000_2961	7	0x06db	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1425	11	0x404b	18
+const	_AwtoPutIniFlg_tName_10000_2965	7	0x06db	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1401	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1403	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -162,15 +162,18 @@ const	___str_232	7	0x54b7	26
 const	___str_233	7	0x5d0f	45
 const	___str_234	7	0x0249	26
 const	___str_235	7	0x5cb5	32
-const	___str_236	7	0x0f4e	26
+const	___str_236	7	0x9826	45
 const	___str_237	7	0x5cd5	58
 const	___str_238	7	0x5429	27
 const	___str_239	7	0x5d3c	30
 const	___str_24	7	0x095d	15
 const	___str_240	7	0xaa3f	58
 const	___str_241	7	0x5d5a	27
-const	___str_242	7	0x0263	19
-const	___str_243	7	0xaa79	26
+const	___str_242	7	0xaaaf	30
+const	___str_243	7	0x65be	58
+const	___str_244	7	0xaacd	27
+const	___str_245	7	0x0263	19
+const	___str_246	7	0x0f4e	26
 const	___str_25	7	0x096c	10
 const	___str_26	7	0x0976	13
 const	___str_27	7	0x0983	12
@@ -293,7 +296,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1425	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1427	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -682,7 +685,7 @@ fn	_AwtoKeyMsgNote	5	0x58d8	76
 fn	_AwtoKeyNoOsd	5	0x4f61	35
 fn	_AwtoKeyOsdReset	6	0xa15f	37
 fn	_AwtoKeyOsdTimeout	5	0x4f84	74
-fn	_AwtoKeyPoll	5	0x4fce	301
+fn	_AwtoKeyPoll	5	0x0e3f	365
 fn	_AwtoKeyPress	5	0x50fb	38
 fn	_AwtoKeyResetCancel	5	0x5121	21
 fn	_AwtoKeyResetHold	5	0x5136	136
@@ -704,6 +707,9 @@ fn	_AwtoMemFlashReq	5	0x06fc	41
 fn	_AwtoMemForce	5	0x9c6d	135
 fn	_AwtoMenuForget	6	0xa7fe	17
 fn	_AwtoMinMs	0	0x7baa	22
+fn	_AwtoMonCache	9	0x1f79	513
+fn	_AwtoMonCacheOn	9	0x9224	15
+fn	_AwtoMonCnt	9	0x32e4	148
 fn	_AwtoMonMoved	9	0x68fc	74
 fn	_AwtoMonSample	9	0x6946	1691
 fn	_AwtoMs	C	0x1e54	127
@@ -814,7 +820,7 @@ fn	_AwtoPutKeyMsg	7	0x7092	85
 fn	_AwtoPutKeys	7	0x70e7	132
 fn	_AwtoPutMhz	7	0x716b	168
 fn	_AwtoPutMilli	7	0x7213	94
-fn	_AwtoPutMon	7	0xbfcf	757
+fn	_AwtoPutMon	7	0xbfcf	863
 fn	_AwtoPutNote	7	0x74a0	546
 fn	_AwtoPutNumL	7	0x76c2	200
 fn	_AwtoPutNumW	7	0xa870	24
@@ -2484,7 +2490,7 @@ fn	_UserInterfaceTimerEventProc	5	0x17a0	114
 fn	_UserInterfaceUncallFunction	6	0x47ec	9
 fn	_UserOsdHandler	5	0x15b2	82
 fn	_VfBoot	6	0x0407	377
-fn	_VfCall	6	0x9622	27
+fn	_VfCall	6	0x962a	27
 fn	_VfClockAdd	6	0x228f	92
 fn	_VfCopies	6	0x22eb	31
 fn	_VfCopyCheck	6	0x058e	617
@@ -2492,13 +2498,13 @@ fn	_VfCopyRecord_A	14	0x0457	440
 fn	_VfCopyRecord_B	13	0x0457	440
 fn	_VfCrcPage	6	0x26c3	119
 fn	_VfCrcRead	6	0x15ea	123
-fn	_VfFail	6	0x963d	17
+fn	_VfFail	6	0x9645	17
 fn	_VfFeedEnd_A	14	0x060f	70
 fn	_VfFeedEnd_B	13	0x060f	70
 fn	_VfFeed_A	14	0x0655	36
 fn	_VfFeed_B	13	0x0655	36
 fn	_VfFinish	6	0xb307	251
-fn	_VfFlashAt	6	0x964e	33
+fn	_VfFlashAt	6	0x9656	33
 fn	_VfFlashAt_A	14	0x0679	6
 fn	_VfFlashAt_B	13	0x0679	6
 fn	_VfFlashOff	6	0x07f7	17
@@ -2790,6 +2796,7 @@ stub	0__AwtoDlFlush	0	0xa242	8
 stub	0__AwtoFastScalerMeasureOk	0	0xa23a	8
 stub	0__AwtoGpioPoll	0	0xa24a	8
 stub	0__AwtoKeyPoll	0	0xa252	8
+stub	0__AwtoMonCache	0	0x3ecb	8
 stub	0__AwtoMonSample	0	0xa25a	8
 stub	0__AwtoMsg0	0	0xa0ba	8
 stub	0__AwtoPassFm	0	0xa30a	8
@@ -3616,6 +3623,7 @@ stub	6__AwtoKeyEnsure	6	0x11e6	8
 stub	6__AwtoMemFlashOff	6	0x960a	8
 stub	6__AwtoMemFlashReady	6	0x9612	8
 stub	6__AwtoMemFlashReq	6	0x961a	8
+stub	6__AwtoMonCacheOn	6	0x9622	8
 stub	6__AwtoOsdOrient	6	0xacbf	8
 stub	6__AwtoOsdPlaceScaleUp	6	0x395f	8
 stub	6__AwtoOsdRowCmds	6	0x4501	8
