@@ -17,7 +17,6 @@ info pclk	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:1188.000 ++ ct:AWTO_CT_HZ + 2
 info hdcp	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:2.2 ++ ct:AWTO_CT_SINK..AWTO_CT_SINK + 1	version + sink / repeater
 info hdcp off	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	ct:AWTO_CT_OFF	off
 info dp link	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:4 ++ ct:AWTO_CT_LANES ++ ct:AWTO_CT_RBR..AWTO_CT_RBR + 2	lanes + rate (an unknown rate prints 2 hex digits, shorter)
-info swing	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:3/3 3/3 3/3 3/3	4 lanes swing / pre-emphasis, one digit each
 info found by	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	ct:AWTO_CT_WHY..AWTO_CT_WHY + AWTO_SEL_WHYS - 1	AWTO_SEL_WHY_* labels
 card title	1	AWTO_CARD_COLS - 1	ct:AWTO_CT_AWTO	message card title
 card message	1	AWTO_CARD_COLS - 1	ct:AWTO_CT_NOSIGNAL..AWTO_CT_PANEL	message texts, centred

@@ -6,7 +6,7 @@
 #stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
 const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1425	11	0x404b	18
-const	_AwtoPutIniFlg_tName_10000_2967	7	0x05f1	17
+const	_AwtoPutIniFlg_tName_10000_2963	7	0x05f1	17
 const	_OperationFactoryTable	13	0x93ca	827
 const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1403	C	0x23a5	90
 const	___str_0	7	0x0072	27
@@ -1625,8 +1625,6 @@ fn	_ScalerDpExitIntSetting_EXINT0	11	0x230d	26
 fn	_ScalerDpFakeLinkTrainingSetting	0	0x44d9	15
 fn	_ScalerDpFirstActiveProc	6	0x397d	23
 fn	_ScalerDpGetLaneCount	7	0x2773	31
-fn	_ScalerDpGetLanePreEmpLv	7	0x2792	45
-fn	_ScalerDpGetLaneVoltageSwingLv	7	0x27bf	37
 fn	_ScalerDpGetLinkRate	7	0x27e4	24
 fn	_ScalerDpHDCPUnplugReset	0	0x44e8	15
 fn	_ScalerDpHotPlugHandler	0	0x44f7	353

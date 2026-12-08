@@ -1005,11 +1005,11 @@ static const __code BYTE tAwtoSrcType[] = {_D2_INPUT_PORT_TYPE, _D3_INPUT_PORT_T
 #define AWTO_SRC_STATE_COL  15                  // selector: port state column
 #define AWTO_SRC_ROW0       AWTO_CARD_ROW0
 #define AWTO_INFO_VAL_COL   13                  // info card: value column
-#define AWTO_INFO_VAL_W     15                  // widest info value: DP swing / pre-emphasis "3/3 3/3 3/3 3/3"
+#define AWTO_INFO_VAL_W     14                  // widest info value: found by "Auto, previous" / "Input selector"
 #define AWTO_INFO_COLS      (AWTO_INFO_VAL_COL + AWTO_INFO_VAL_W + 1)   // + the frame cell (scripts/osd_fit.py checks it)
 #define AWTO_INFO_ROWS_ACT  7                   // info card, ACTIVE: input, resolution, refresh, H freq, pixel clock, HDCP, found by
 #define AWTO_INFO_ROWS_IDLE 2                   // not ACTIVE: input, status
-#define AWTO_INFO_ROWS_DP   2                   // + DP link, swing / pre-emphasis
+#define AWTO_INFO_ROWS_DP   1                   // + DP link
 #define AWTO_MSG_ROWS       (AWTO_CARD_ROW0 + 3)                    // message card: message, second line, pad row
 static_assert((AWTO_INFO_COLS <= AWTO_MAPB_COLS) && (AWTO_CARD_COLS <= AWTO_MAPB_COLS));      // every map B card fits its room (#357)
 static_assert((AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_DP + 1 <= AWTO_MAPB_ROWS) && (AWTO_MSG_ROWS <= AWTO_MAPB_ROWS));
@@ -1046,7 +1046,7 @@ static_assert((AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_DP + 1 <= AW
 #define AWTO_CT_PCLK        24
 #define AWTO_CT_HDCP        25
 #define AWTO_CT_DPLINK      26
-#define AWTO_CT_SWING       27
+#define AWTO_CT_FREE27      27                  // empty slot: text ids are logged (ED lines), later ids keep their numbers
 #define AWTO_CT_STATUS      28
 #define AWTO_CT_HZ          29                  // + 1 kHz, + 2 MHz
 #define AWTO_CT_OFF         32
@@ -1076,7 +1076,7 @@ static_assert((AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_DP + 1 <= AW
 static const __code char tAwtoCardS[] =
     "Input\0Auto select\0DP-1\0HDMI-\0Input D\0no cable\0no signal\0ready\0ACTIVE\0"
     "AWTO\0No signal\0No cable\0Not supported\0Auto adjust\0Auto colour\0DDC/CI on \0Power saving\0Panel uniformity\0On\0Off\0"
-    "Information\0Resolution\0Refresh\0H frequency\0Pixel clock\0HDCP\0DP link\0Swing/pre\0Status\0"
+    "Information\0Resolution\0Refresh\0H frequency\0Pixel clock\0HDCP\0DP link\0\0Status\0"
     " Hz\0 kHz\0 MHz\0off\0 sink\0 repeater\0 lanes \0RBR\0HBR\0HBR2\0"
     "idle\0search\0scan\0stable\0measure\0timing ok\0display set\0active\0no signal\0no support\0sleep\0off\0fast path\0init\0"
     "HBR3\0Sync log\0no link\0TMDS \0Saving to memory\0Backlight\0disabled\0RESET TO DEFAULTS\0in \0 s\0"
@@ -2814,18 +2814,6 @@ static void AwtoInfoCard(void)
         else
         {
             AwtoPutHex2(ucV);
-        }
-        AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
-        AwtoInfoLabel(AWTO_CT_SWING);
-        for(ucV = _DP_LANE_0; ucV <= _DP_LANE_3; ucV++)  // voltage swing / pre-emphasis level per lane
-        {
-            if(ucV != _DP_LANE_0)
-            {
-                AwtoPutChar(' ');
-            }
-            AwtoPutNum(ScalerDpGetLaneVoltageSwingLv(ucPort, ucV), 1);
-            AwtoPutChar('/');
-            AwtoPutNum(ScalerDpGetLanePreEmpLv(ucPort, ucV), 1);
         }
         AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
     }
