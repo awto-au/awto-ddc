@@ -39,6 +39,7 @@ static __xdata WORD s_usKeyRep;                 // last REPEAT
 static __xdata BYTE s_pucKeyQ[AWTO_KEY_Q_N];    // injected keys
 static __xdata BYTE s_ucKeyQHead;
 static __xdata BYTE s_ucKeyQN;
+static __xdata BYTE s_ucKeySampled;             // 0 until the first sample after boot (startup clears XDATA)
 
 static BYTE AwtoKeyId(BYTE ucM)                 // single key mask -> id; AWTO_K_NONE for 0 or several
 {
@@ -521,6 +522,17 @@ void AwtoKeyPoll(void)                          // main loop, right after AwtoGp
         if(ucM == s_ucKeyRaw)
         {
             s_ucKeyMask = ucM;
+        }
+        if(s_ucKeySampled == 0)                 // #421: a key down at the first sample (stuck key / ladder) is latched, no reset hold every boot
+        {
+            s_ucKeySampled = 1;
+            if((ucM & ~AWTO_KM_POWER) != 0)
+            {
+                s_ucKeyMask = ucM;              // no debounce wait: latched from this sample on
+                s_ucKeyState = AWTO_KS_LATCH;
+                s_ucKeyFlags = AWTO_KF_LATCH;
+                AwtoSyncPush(AWTO_SYNC_EV_KEYBOOT, 1, ucM);
+            }
         }
         s_ucKeyRaw = ucM;
         AwtoKeyStep(usNow);

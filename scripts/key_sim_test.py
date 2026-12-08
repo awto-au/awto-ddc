@@ -290,6 +290,7 @@ def timer_restart(k, sel):
 
 
 RESET_WARN_S, RESET_S = 8, 10                                   # RL6449_Project.h AWTO_KEY_RESET_WARN_MS / AWTO_KEY_RESET_MS (#132 item 7)
+SYNC_EV_KEYBOOT = 0x9B                                          # RL6449_Project.h AWTO_SYNC_EV_KEYBOOT (#421)
 
 
 def hold_reset(k):
@@ -585,6 +586,26 @@ def take(k, frm, to, how):
             f"opens {k.delta(b, 'AwtoSourceOpen')}")
 
 
+def boot_latch(k):
+    """#421: MENU down from power-on (k.down before s.boot) is latched: past RESET_S no reset card, no reset, no menu; release = keys work."""
+    while k.s.bus.now() < RESET_S + 1:
+        k.wait(500)
+    k.check("boot key: one sync line 'key down at boot' (AWTO_SYNC_EV_KEYBOOT)", k.args.get("AwtoSyncPushW", []).count(SYNC_EV_KEYBOOT) == 1,
+            str(k.args.get("AwtoSyncPushW", []).count(SYNC_EV_KEYBOOT)))
+    k.check(f"boot key: MENU down from power-on, {k.s.bus.now():.1f} s: no reset card, no reset, no menu",
+            k.n("AwtoResetCard") == 0 and k.n("set_defaults") == 0 and k.n("menu_open") == 0 and k.menu() == 0,
+            f"cards {k.n('AwtoResetCard')} resets {k.n('set_defaults')} menu_open {k.n('menu_open')}")
+    k.adc()
+    k.wait(300)
+    b = k.snap()
+    k.tap("MENU")
+    k.check("boot key: released, the next MENU press opens the menu", k.delta(b, "menu_open") == 1, f"menu_open {k.delta(b, 'menu_open')}")
+    for _ in range(4):
+        if k.menu() == 0:
+            break
+        k.tap("MENU")
+
+
 def switches(k):
     """Dan 2026-11-12 "cannot switch to input with cable": the selector takes ANOTHER input, by the idle commit and by AUTO."""
     live_ports(k, ("D2", "D3"))
@@ -866,12 +887,20 @@ def main():
     ap.add_argument("--mode", default="1080p60")
     ap.add_argument("--shots", type=Path, help="write PNG renders of the screens here")
     ap.add_argument("--only", choices=("switch",), help="one section: switch = selector takes another input (idle commit / AUTO)")
+    ap.add_argument("--boot-key", action="store_true", help="#421: MENU down from power-on, latched until released (checked first)")
     a = ap.parse_args()
     say(f"key_sim_test {a.bin.name}")
     tap = A.AudioTap(lambda: s.bus.now())
     s = R.Session(a.bin, a.map, a.mode, devs=[tap])
-    s.boot()
-    k = Keys(s)
+    if a.boot_key:
+        k = Keys(s)                                             # watches before the boot: a boot-time reset is counted
+        k.m.stub("AwtoSyncPushW", k._watch("AwtoSyncPushW"))     # a BYTE value: the W entry of AwtoSyncPush
+        k.down("MENU")
+        s.boot()
+        boot_latch(k)
+    else:
+        s.boot()
+        k = Keys(s)
     k.audio = tap
     if a.shots:
         a.shots.mkdir(parents=True, exist_ok=True)

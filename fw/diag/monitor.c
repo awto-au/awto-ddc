@@ -3,7 +3,7 @@
 #if(_AWTO_WDT == _ON)
 
 // Health monitor (docs/monitoring.md): every AWTO_MON_MS (called from AwtoDiagMainPass) the slow values go into g_stAwtoMon and,
-// as decoded sync rows, a changed one at once and all of them every AWTO_MON_BEAT_K samples. Read-only: no register is written.
+// as decoded sync rows, a changed one at once and all of them every AWTO_MON_BEAT_K samples. Read-only except FDB3 (cache meter on) at boot.
 // Registry row monitor off = nothing sampled.
 __xdata StAwtoMon g_stAwtoMon;
 static __xdata BYTE s_ucMonBeat;                // samples since the last heartbeat (0 = this one is a heartbeat)
@@ -17,6 +17,57 @@ static __xdata BYTE s_ucMonStack;
 static BYTE AwtoMonMoved(BYTE ucA, BYTE ucB, BYTE ucStep)
 {
     return (((ucA > ucB) ? (ucA - ucB) : (ucB - ucA)) >= ucStep) ? 1 : 0;
+}
+
+// #422 cache meter (FDB3..FDC6, regdb Cache Controller): FDB9..FDBC program reads, FDBD..FDC0 misses, 32 bit, free-running from boot.
+static __xdata DWORD s_ulMonRef;
+static __xdata DWORD s_ulMonMiss;
+static __xdata BYTE s_ucMonCacheOk;             // 0 = no previous counts (boot, monitor switched on)
+
+void AwtoMonCacheOn(void)                       // boot (AwtoDiagInit): trg_type 0 = run while pm_mtr_en = 1
+{
+    AWTO_XFR(AWTO_R_PERFORMANCE_METER_CONTROL) = AWTO_F_PERFORMANCE_METER_CONTROL_PM_MTR_EN;
+}
+
+static DWORD AwtoMonCnt(WORD usReg)             // 32-bit counter, high byte first; read again if the high byte moved under the read
+{
+    BYTE ucH;
+    DWORD ulV;
+
+    do
+    {
+        ucH = AWTO_XFR(usReg);
+        ulV = ((DWORD)ucH << 24) | ((DWORD)AWTO_XFR(usReg + 1) << 16) | ((WORD)AWTO_XFR(usReg + 2) << 8) | AWTO_XFR(usReg + 3);
+    }
+    while(ucH != AWTO_XFR(usReg));
+    return ulV;
+}
+
+void AwtoMonCache(void)                         // every 1 s (AwtoDiagMainPass): one EA 06 row with the last second's miss rate
+{
+    DWORD ulRef;
+    DWORD ulMiss;
+    DWORD ulDr;
+    DWORD ulPm;
+
+    if(AWTO_SET(MONITOR) == 0)
+    {
+        s_ucMonCacheOk = 0;
+        return;
+    }
+    ulRef = AwtoMonCnt(AWTO_R_PERFORMANCE_METER_REF_COUNT_H);
+    ulMiss = AwtoMonCnt(AWTO_R_PERFORMANCE_METER_MISS_COUNT_H);
+    ulDr = ulRef - s_ulMonRef;                  // mod 2^32: a wrap between two samples is fine
+    ulPm = (ulDr >= 1000) ? ((ulMiss - s_ulMonMiss) / (ulDr / 1000)) : 0;
+    s_ulMonRef = ulRef;
+    s_ulMonMiss = ulMiss;
+    if((s_ucMonCacheOk == 0) || ((SysPowerGetPowerStatus() == _POWER_STATUS_SAVING) && (g_stAwtoGpio.ucOpen != 0)))
+    {
+        s_ucMonCacheOk = 1;                     // first sample: the reference counts, no row
+        return;
+    }
+    ulDr /= 1000;
+    AwtoSyncPush(AWTO_SYNC_EV_MON, AWTO_MON_EV_CACHE, (((ulDr > 0xFFFF) ? 0xFFFFUL : ulDr) << 16) | ((ulPm > 0xFFFF) ? 0xFFFFUL : ulPm));
 }
 
 void AwtoMonSample(void)

@@ -1594,7 +1594,7 @@ static void AwtoPutMon(BYTE ucArg);            // fmt mon: health monitor rows (
 // Joined rows: the next line shares the row when the pair is listed and came within AWTO_LN_JOIN_MS: pushes of one call, a console
 // line drawn per push between them (2 ms seen, sim boot, awto-ddc#354) x1.25. The live draw skips one call for the rest (AwtoConLogSync).
 #define AWTO_LN_JOIN_MS     3
-#define AWTO_LN_MON(a, x)   (((a) == AWTO_SYNC_EV_MON) && ((x) != AWTO_MON_EV_ADC))      // heartbeat rows (an ADC move keeps its own row)
+#define AWTO_LN_MON(a, x)   (((a) == AWTO_SYNC_EV_MON) && ((x) != AWTO_MON_EV_ADC) && ((x) != AWTO_MON_EV_CACHE))  // heartbeat rows (ADC move / cache rate: own row)
 #define AWTO_LN_PAIR(a, x, b, y)    ((AWTO_LN_MON(a, x) && AWTO_LN_MON(b, y)) || (((a) == AWTO_SYNC_EV_FBUF) && ((b) == AWTO_SYNC_EV_MCFG)) || \
                                      (((a) == AWTO_SYNC_EV_DVF) && ((b) == AWTO_SYNC_EV_SCALE)) || (((a) == AWTO_SYNC_EV_SCALE) && ((b) == AWTO_SYNC_EV_LIMIT)) || \
                                      (((a) == AWTO_SYNC_EV_VFREQ) && ((b) == AWTO_SYNC_EV_PCLK)))
@@ -3919,6 +3919,11 @@ static void AwtoPutMon(BYTE ucArg)              // fmt mon (fw/diag/monitor.c; h
     {
         AwtoPutStr("loop "); AwtoPutNum(s_ulAwtoLnV >> 16, 1);
         AwtoPutStr("/s, longest watchdog gap "); AwtoPutTenths(s_ulAwtoLnV & 0xFFFF); AwtoPutStr(" ms");
+    }
+    else if(ucArg == AWTO_MON_EV_CACHE)
+    {
+        AwtoPutStr("cache miss "); AwtoPutTenths(s_ulAwtoLnV & 0xFFFF);
+        AwtoPutStr(" % of "); AwtoPutNum(s_ulAwtoLnV >> 16, 1); AwtoPutStr(" k reads/s");
     }
     else if(ucArg == AWTO_MON_EV_HEAD)
     {

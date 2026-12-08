@@ -610,6 +610,7 @@ extern __xdata StAwtoKey g_stAwtoKey;
 #define AWTO_KEY_RESET_MS                                       10000   // any front key held: reset all settings to defaults (Dan 2026-11-18, #132 item 7)
 #define AWTO_KEY_RESET_WARN_MS                                  8000    // card + countdown from here: 2 s to read it and release (reaction ~1 s x 2)
 #define AWTO_KEY_RESET_STEP_MS                                  1000    // countdown step
+#define AWTO_SYNC_EV_KEYBOOT                                    0x9B    // #421 arg 1: a front key down at the first sample after boot, latched until released (value = key mask)
 #define AWTO_KEY_RATE_MS                                        100     // then one REPEAT per this: 10 steps / s, a 0..100 slider in 10 s; the SDK repeated every main pass
 #define AWTO_KEY_Q_N                                            4       // injected keys waiting for the next AwtoKeyPoll (one per host write; power of 2)
 extern void AwtoKeyPoll(void);
@@ -1425,6 +1426,7 @@ extern unsigned char AwtoMemFlashReady(void);    // 1 = flash-frame mode is the 
 #define AWTO_MON_EV_LOOP                                        3       // value = passes/s << 16 | longest watchdog poke gap, ms
 #define AWTO_MON_EV_HEAD                                        5       // paced loop only (AWTO_LOOP_PACING > 0), on the beat: value = busy % << 24 | worst busy pass (1/16 ms) << 12 | passes/s (12 bit each, clamped)
 #define AWTO_MON_EV_UP                                          4       // value = uptime s << 8 | stack high-water (SP)
+#define AWTO_MON_EV_CACHE                                       6       // #422 every 1 s, own row: value = program reads / s in k << 16 | misses per 1000 reads (cache meter FDB3..FDC4)
 #define AWTO_MON_MS                                             10000   // sample period: the values drift over minutes (IOSC trim constant 30 min at 350.8 MHz); a key ladder is held, not pulsed, to show
 #define AWTO_MON_BEAT_K                                         30      // heartbeat = every K samples (5 min): all rows again; between them only a changed row
 #define AWTO_MON_ADC_STEP                                       16      // an ADC row changed = a channel moved 2 codes (8 per code)
@@ -1455,6 +1457,8 @@ typedef struct                                  // 33 B, byte-only (LE = BE layo
 typedef char AwtoMonSizeCheck[(sizeof(StAwtoMon) == 21) ? 1 : -1];
 extern __xdata StAwtoMon g_stAwtoMon;
 extern void AwtoMonSample(void);
+extern void AwtoMonCacheOn(void);
+extern void AwtoMonCache(void);
 extern void AwtoOsdDemo(unsigned char ucGroup);
 #define AWTO_TC_QC_OSD                                          0xB0    // test cmd: 0xB0 Realtek QC OSD test pattern on, 0xB1 off (#227)
 extern void AwtoQcOsd(unsigned char ucOn);
