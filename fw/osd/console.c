@@ -1187,7 +1187,10 @@ void AwtoCardTimeout(void)
 {
     if(g_ucAwtoMapB != 0)
     {
-        osd_tc_b_off(AWTO_CARD_MAPB_TIMEOUT);   // the map B card goes, the console stays (#357)
+        if((isr_g_stAwtoDiag.ucHold & AWTO_HOLD_INFO) == 0)
+        {
+            osd_tc_b_off(AWTO_CARD_MAPB_TIMEOUT);   // the map B card goes, the console stays (#357)
+        }
         return;
     }
     if((GET_OSD_STATE() == _MENU_NONE) && (g_ucAwtoCardUp != 0) && (AwtoHoldBlocksDisable() == _FALSE))
@@ -1195,6 +1198,18 @@ void AwtoCardTimeout(void)
         AwtoSyncPush(AWTO_SYNC_EV_CARD, AWTO_CARD_CLOSE_TIMEOUT, (WORD)((WORD)AwtoMs() - s_usCardOpenMs));
     }
     OsdDispDisableOsd();
+}
+
+// Held info card (#28, test cmd 0x72) released by a front key or 0x27: the card goes (map B: the console stays)
+void AwtoInfoRelease(void)
+{
+    isr_g_stAwtoDiag.ucHold &= ~AWTO_HOLD_INFO;
+    if(g_ucAwtoMapB != 0)
+    {
+        osd_tc_b_off(AWTO_CARD_MAPB_GONE);
+        return;
+    }
+    OsdDispDisableOsd();                        // still blocked if another hold is set
 }
 
 static void AwtoCardShow(void)
@@ -2683,7 +2698,8 @@ void AwtoOsdSyncPoll(void)
         AwtoConLogSync();
         AwtoConTitlePoll();                     // #157 live title fields
     }
-    if((g_ucAwtoMapB != 0) && (s_usCardBLimMs != 0) && ((WORD)((WORD)AwtoMs() - s_usCardOpenMs) >= s_usCardBLimMs))
+    if((g_ucAwtoMapB != 0) && (s_usCardBLimMs != 0) && ((isr_g_stAwtoDiag.ucHold & AWTO_HOLD_INFO) == 0) &&
+       ((WORD)((WORD)AwtoMs() - s_usCardOpenMs) >= s_usCardBLimMs))
     {
         s_usCardBLimMs = 0;
         osd_tc_b_off(AWTO_CARD_MAPB_TIMEOUT);   // #357: the card's own time ran out; the console stays

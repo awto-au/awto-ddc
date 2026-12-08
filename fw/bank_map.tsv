@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1428	11	0x404b	19
-const	_AwtoPutIniFlg_tName_10000_2985	7	0x05f1	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1429	11	0x404b	19
+const	_AwtoPutIniFlg_tName_10000_2992	7	0x05f1	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1406	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1407	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -305,7 +305,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1430	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1431	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -538,7 +538,7 @@ fn	_AwtoCardOnCon	7	0x3e7c	35
 fn	_AwtoCardOpen	5	0x430a	20
 fn	_AwtoCardOpenW	9	0x8fc4	534
 fn	_AwtoCardShow	5	0x6676	45
-fn	_AwtoCardTimeout	7	0x9a2e	67
+fn	_AwtoCardTimeout	7	0x0e5c	89
 fn	_AwtoCardTxt	7	0x3a56	72
 fn	_AwtoClkField	7	0x3a9e	24
 fn	_AwtoClkMhz10	7	0x3ab6	163
@@ -678,6 +678,7 @@ fn	_AwtoInText	3	0x8870	179
 fn	_AwtoInfoCard	7	0x4e2e	947
 fn	_AwtoInfoLabel	7	0x51e1	17
 fn	_AwtoInfoLink	7	0x735b	251
+fn	_AwtoInfoRelease	7	0x0925	31
 fn	_AwtoInfoTenths	7	0x51f2	76
 fn	_AwtoInputSelect	3	0x8d1e	269
 fn	_AwtoKeyBusy	0	0x8a01	41
@@ -3518,6 +3519,7 @@ stub	5__AwtoFlashScreen	5	0xa2c1	8
 stub	5__AwtoGpioTestSet	5	0xa2c9	8
 stub	5__AwtoHpdPins	5	0xa369	8
 stub	5__AwtoInfoCard	5	0xa251	8
+stub	5__AwtoInfoRelease	5	0x033b	8
 stub	5__AwtoInputSelect	5	0xa2b1	8
 stub	5__AwtoKeyShow	5	0xa2d1	8
 stub	5__AwtoMenuForget	5	0xa341	8
@@ -3548,10 +3550,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x033b	8
-stub	5__AwtoVfPoll	5	0x6e4e	8
-stub	5__AwtoVfStart	5	0x6e56	8
-stub	5__AwtoVfWriteStart	5	0x66e2	8
+stub	5__AwtoVfArm	5	0x6e4e	8
+stub	5__AwtoVfPoll	5	0x6e56	8
+stub	5__AwtoVfStart	5	0x66e2	8
+stub	5__AwtoVfWriteStart	5	0x66ea	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__OsdFuncEnableOsd	5	0xa081	8

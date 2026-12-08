@@ -9,10 +9,11 @@ usage: osd_test.py <bus> --serial AWT2611000N --map tmp/fw/<image>.map ACTION [A
   --cmd: write the firmware test byte (isr_g_stAwtoDiag + 0x28, awto-ddc#33) instead: 1..4 = menu/right/left/exit key
     injected after the key scan, 0x10+n = event n (n<16; n>=16 at 0x70+n-16). Visuals someone is asked to look at stay up until cleared (#28):
       debug = 0x26           debug pop-up (console), held             clear    = 0x27  every held visual away
+      info-hold = 0x72       info card, held (its timeout does not close it; a front key or clear does)
       demo-log = 0x3A  console + 100 log lines 'line N test 1234567890...' 5ms apart (every third wraps)
       timed (old images): debug-6s = 0x20 (pop-up, _AWTO_INFO_POPUP_SEC, #34). Boot logo cmds 0x21 / 0x24 / 0x25: gone (#144).
     0x22/0x23 = message log on/off (wb-msgtable, #56). An image older than #28 ignores 0x26 / 0x27.
-    Held state: isr_g_stAwtoDiag + 0x2F (bit1 pop-up). Works for keys (the direct key write is overwritten).
+    Held state: isr_g_stAwtoDiag + 0x2F (bit1 pop-up, bit0 info card). Works for keys (the direct key write is overwritten).
 Log: ./tmp/logs/rtd_dbg_write.log
 """
 import argparse
@@ -28,7 +29,7 @@ from rtd_proto import OSD_EVENTS as EVENTS
 from rtd_proto import OSD_KEYS as KEYS
 from rtd_proto import event_cmd, osd_offsets_from_map
 
-CMD_ONLY = {"debug": 0x26, "debug-6s": 0x20,
+CMD_ONLY = {"debug": 0x26, "debug-6s": 0x20, "info-hold": 0x72,
             "clear": 0x27, "msglog-on": 0x22, "msglog-off": 0x23, "demo-log": 0x3A, "fff4-probe": 0x35, "a5-probe": 0x21, "stack-deep": 0x3F,
             "msg-on": 0x28, "msg-off": 0x29, "auto-search": 0x30, "defaults": 0x40,
             "keytest": 0x41, "keytest-off": 0x42, "gpio": 0x43, "gpio-off": 0x44, "probe": 0x45, "probe-off": 0x46, "scale1": 0x4A, "scale2": 0x4B, "scroll": 0x47, "scroll-reset": 0x48,

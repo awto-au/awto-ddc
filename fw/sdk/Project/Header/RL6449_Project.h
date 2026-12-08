@@ -240,7 +240,7 @@ typedef struct
     unsigned char ucOsdOfsState;                // offsetof(StructOsdInfo, usOsdState): g_stOsdInfo layout moves with _DP_DEBUG_MSG (#37)
     unsigned char ucOsdOfsEvent;                // offsetof(StructOsdInfo, ucOsdEventMsg)
     unsigned char ucOsdOfsKey;                  // offsetof(StructOsdInfo, ucOsdKeyMessage)
-    unsigned char ucHold;                       // #28 held test visuals: bit1 debug pop-up / console (0x26); 0x27 clears; bit0 free
+    unsigned char ucHold;                       // #28 held test visuals: bit1 debug pop-up / console (0x26), bit0 info card (0x72); 0x27 clears
 } StAwtoDiag;
 typedef char AwtoDiagSizeCheck[(sizeof(StAwtoDiag) == 48) ? 1 : -1];
 #ifdef _AWTO_DIAG_DEFINER
@@ -540,6 +540,9 @@ extern void AwtoDiagStage(unsigned char ucStage);
 extern void AwtoDiagMainPass(void);
 extern void AwtoDiagTestCmd(void);                     // fw/test/testcmd.c
 #define AWTO_HOLD_POPUP                                         0x02    // isr_g_stAwtoDiag.ucHold: debug pop-up held (#28)
+#define AWTO_HOLD_INFO                                          0x01    // isr_g_stAwtoDiag.ucHold: info card held (#28, test cmd 0x72); a front key or 0x27 closes it
+#define AWTO_TC_INFO_HOLD                                       0x72    // test cmd: the info card, held: its timeout does not close it (Dan 2026-12-09, #357)
+extern void AwtoInfoRelease(void);
 extern bit AwtoHoldBlocksDisable(void);
 extern void AwtoOsdDebugLines(void);
 extern void AwtoOsdOfsInit(void);

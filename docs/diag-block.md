@@ -27,7 +27,7 @@
 | 0x29 | 1 | delay cal: empty snapshot pair (one `AwtoDiagT2Snap`), raw Timer2 counts, 255 = more; host: EA-masked section lengths (#309) |
 | 0x2A | 2 | main-loop passes in the last ~1 s (u16, target byte order) |
 | 0x2C | 3 | `g_stOsdInfo` byte offsets of `usOsdState`, `ucOsdEventMsg`, `ucOsdKeyMessage` (`offsetof`, set at boot by `AwtoOsdOfsInit`; #37). `_DP_DEBUG_MSG` on = 4, 6, 7; off = 3, 5, 6; 0 = image without the report. Host: `rtd_proto.osd_offsets_from_diag` |
-| 0x2F | 1 | `ucHold`: #28 held test visuals, bit1 debug pop-up / console (test cmd 0x26); 0x27 clears |
+| 0x2F | 1 | `ucHold`: #28 held test visuals, bit1 debug pop-up / console (test cmd 0x26), bit0 info card (0x72); 0x27 clears |
 
 ## Stages (temporal order; timestamp 0 before Timer2 runs)
 1 BOOT start of main | 2 GPIO init done (inside `ScalerMcuInitial`) | 3 `ScalerMcuInitial` done | 4 pin-share done | 5 main loop first pass | 6 panel power on | 7 DPTx link start | 8 DPTx link done.

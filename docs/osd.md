@@ -123,6 +123,7 @@ Never write bare "vendor": say which one.
   - 0x01..0x05 = key messages menu (AUTO) / UP / DOWN / exit (MENU) / SOURCE, injected.
   - 0x10+n = OSD event n.
   - 0x20 / 0x26 = debug pop-up (console), 0x27 = clear holds.
+  - 0x72 = info card held (`osd info-hold`): its timeout does not close it; a front key closes it and then acts, 0x27 closes it (#28, #357).
   - 0x21 / 0x24 / 0x25: free (were the boot logo, removed in #144).
   - 0x41 / 0x42 key test, 0x43 / 0x44 GPIO panel.
   - 0x28 / 0x29 = debug messages on / off (NVRAM, #74).
