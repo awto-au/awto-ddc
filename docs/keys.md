@@ -51,7 +51,7 @@ No other combo. Removed (#132): MENU+DOWN (debug link toggle), MENU+DOWN held at
   - Card "RESET TO DEFAULTS, in N s" from `AWTO_KEY_RESET_WARN_MS` (8 s), redrawn at 9 s ("in 1 s"); 2 s = reading + reaction time. Release before 10 s cancels (card closes); an open menu is closed by the card.
   - After the reset the held key does nothing until released. Per-unit settings (unit 3 Rotate 180) go back to the default; `dev.py flash` re-applies them.
   - Replaces the HOLD (3 s) event (removed).
-  - Boot latch (#421, Dan 2026-12-09): a key (not POWER) already down at the first sample after boot is latched, no debounce wait: no press, no hold reset, until every key is up. Sync line `9B 01` "key down at boot". A stuck key / ladder no longer resets the settings at every boot. Sim: `key_sim_test.py --boot-key` (normal gate `keys`).
+  - Boot latch (#421, Dan 2026-12-09): a key (not POWER) already down at the first sample after boot is latched, no debounce wait: no press, no hold reset, until every key is up. Sync line `9B 01` "key down at boot". A stuck key / ladder no longer resets the settings at every boot. Sim: `key_sim_test.py --boot-key` (gate `keys`, extensive tier).
 - POWER always works: an open console closes first, then the monitor goes off / on.
 
 ## Key click (#229)

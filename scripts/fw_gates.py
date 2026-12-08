@@ -247,7 +247,7 @@ def gates(b: Path, m: Path, ref, tree):
         if " _AwtoWaitPump" in mt:                 # #216: Get-VCP answered inside a blocking wait, Set left to the main loop
             g["pump"] = [*PY, f"{s}/pump_sim.py", b, "--map", m]
     out = ROOT / "tmp/fw_gates" / b.stem             # own PNG/json dir per image (gates run in parallel)
-    g["keys"] = [*PY, f"{s}/key_sim_test.py", b, m, "--only", "switch", "--boot-key"]    # NORMAL: boot-key latch (#421) + the selector takes another input; keys_full = every screen (extensive)
+    g["keys"] = [*PY, f"{s}/key_sim_test.py", b, m, "--only", "switch", "--boot-key"]    # extensive tier (quick variant): boot-key latch (#421) + the selector takes another input; keys_full = every screen
     g["keys_full"] = [*PY, f"{s}/key_sim_test.py", b, m]
     t0 = sibling(b, "t0ev")                                                           # the Timer0 event cases need the test hooks (-D _AWTO_T0EV_TEST)
     wb = t0 if t0.is_file() and t0 != b else b
