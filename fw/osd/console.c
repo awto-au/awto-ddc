@@ -128,7 +128,7 @@ static void AwtoTextOpen(BYTE ucCols, BYTE ucLines, BYTE ucView, bit bTitleBar) 
 
 static void AwtoTextShow(void)
 {
-    OsdFuncEnableOsd();                // not osd_tc_show: that would flag the settings menu as open
+    AwtoOsdShow();                     // not osd_tc_show: that would flag the settings menu as open
 }
 
 // Stack canary hit (AwtoStackCheck, fw/diag/wdt.c): a small red box, nothing else drawn after it.

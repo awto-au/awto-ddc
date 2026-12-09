@@ -61,6 +61,36 @@ static void icon_blob(const uint8_t __code *b)
 uint8_t __xdata osd_cw = 8, osd_rh = 18;       /* cell width / row height of the loaded font */
 static uint8_t __xdata osd_icons_in;            /* icon tiles in glyph SRAM since the last font load (#265 m99) */
 
+/* Font cache (#443): glyphs at a fixed base (SRAM top) survive map changes. osd_font_in = (font + 1) | 0x80 turned 180,
+ * 0 = unknown; every other glyph SRAM writer calls osd_font_lost (list: docs/osd/glyph-load.md "Font cache"). */
+#define OSD_SRAM_WORDS      12288u          /* OSD SRAM words (docs/osd/limits.md) */
+#define OSD_TILE_WORDS      9u              /* one 1-bit 12 x 18 tile */
+#define OSD_FONT_AT         (OSD_SRAM_WORDS - OSD_TILE_WORDS * (OSD_ICON_FIRST + OSD_ICON_N * OSD_ICON_TILES))
+#define OSD_FONT_ROT180     0x80
+static uint8_t __xdata osd_font_in;
+static uint8_t __xdata osd_font_fixed;          /* the open map ends below OSD_FONT_AT: glyphs sit there */
+extern uint8_t osd_tc_rot180(void);
+
+void osd_font_lost(void)
+{
+    osd_font_in = 0;
+    osd_icons_in = 0;
+}
+
+uint16_t osd_font_at(uint16_t map_end)          /* glyph base for a map ending at map_end (OsdFuncApplyMap) */
+{
+#if defined(_AWTO_OSD_HWTEST) || defined(_AWTO_PROBES)
+    osd_font_fixed = 0;                         /* host-addressed SRAM writes in these builds: no cache */
+#else
+    osd_font_fixed = (map_end <= OSD_FONT_AT);
+#endif
+    if (osd_font_fixed == 0) {
+        osd_font_lost();
+        return map_end;
+    }
+    return OSD_FONT_AT;
+}
+
 uint8_t osd_icon_tile(uint8_t icon, uint8_t part)   /* glyph id: part 0..1 small 16 x 16, 2..7 large 24 x 24 (3 x 2, row-major) */
 {
     return (uint8_t)(OSD_ICON_FIRST + icon * OSD_ICON_TILES + part);
@@ -85,11 +115,19 @@ uint8_t osd_font_cw(uint8_t font)             /* cell width of a font before it 
 
 void osd_font_load(uint8_t font)
 {
+    uint8_t key;
+
     if (font >= OSD_FONT_N)
         font = 0;
-    osd_icons_in = 0;
+    key = (uint8_t)(font + 1) | (osd_tc_rot180() ? OSD_FONT_ROT180 : 0);
     osd_cw = font_cw[font];
     osd_rh = font_rh[font];
+    if (key == osd_font_in) {                   /* already in glyph SRAM: row heights only (the map was rewritten) */
+        osd_tc_rowh(osd_rh);
+        return;
+    }
+    osd_icons_in = 0;
+    osd_font_in = osd_font_fixed ? key : 0;
     switch (font) {
     case 1: FONT_LOAD_TAMZEN break;
     case 2: FONT_LOAD_SPLEEN6 break;

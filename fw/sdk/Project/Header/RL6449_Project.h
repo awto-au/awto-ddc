@@ -1559,6 +1559,11 @@ extern void AwtoOsdDemo(unsigned char ucGroup);
 #define AWTO_ICON_LARGE                                         2       // part of the 24 x 24 icon: 3 cells x 2 rows
 extern unsigned char osd_icon_tile(unsigned char ucIcon, unsigned char ucPart);
 extern unsigned char osd_icons_load(void);        // icon tiles into glyph SRAM (8 px fonts only); 0 = not loaded
+extern void osd_font_lost(void);                   // font cache (#443): a glyph SRAM writer other than osd_font_load ran
+extern unsigned int osd_font_at(unsigned int usMapEnd);   // glyph base for a map ending at usMapEnd: the fixed cache base, or usMapEnd (cache off)
+extern unsigned char osd_tc_rot180(void);          // text layer drawn turned 180 (glyphs load turned)
+extern __xdata unsigned int g_usAwtoWinOn;         // text-layer windows 0..15 on (fw/osd/text_layer.c, #443)
+extern void AwtoOsdShow(void);                      // text layer on: OsdFuncEnableOsd + OSD double buffer on (#443)
 #define AWTO_TC_QC_OSD                                          0xB0    // test cmd: 0xB0 Realtek QC OSD test pattern on, 0xB1 off (#227)
 extern void AwtoQcOsd(unsigned char ucOn);
 extern __xdata BYTE g_ucAwtoOsdRot;                                                    // latched copy of AwtoOsdRot180() for the screen being drawn

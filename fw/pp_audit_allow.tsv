@@ -58,3 +58,5 @@ nodef	fw/sdk/Project/Header/RL6449_Project.h	_AWTO_T0EV_TEST	ours: dev.py build 
 nodef	fw/test/video_flash.c	VF_HOST	ours: host model / cycle probe builds only (tests/video_flash_model.c, video_flash_cyc.c), never defined in the firmware
 nodef	fw/test/vf_engine.inc	AWTO_VF_PP_PROBE	ours: dev.py build -D AWTO_VF_PP_PROBE=1|3|4 = test only: one-byte FF6F page-engine probe in the scratch engine run (#415)
 nodef	fw/test/vf_engine.inc	AWTO_VF_PP_OFF	ours: dev.py build -D AWTO_VF_PP_OFF = test only: writer copies on the FF7B byte path in scratch runs too (#415 timing reference)
+nodef	fw/rtdfw/awto/osd/font.c	_AWTO_OSD_HWTEST	ours: dev.py build -D _AWTO_OSD_HWTEST (host-addressed OSD SRAM writes: font cache off, #443)
+nodef	fw/rtdfw/awto/osd/font.c	_AWTO_PROBES	ours: dev.py build -D _AWTO_PROBES (OSD SRAM probe writes: font cache off, #443)

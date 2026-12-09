@@ -17,6 +17,7 @@
 // Update Note  :
 //----------------------------------------------------------------------------------------------------
 #include "RL6449_Series_OSDLibInternalInclude.h"
+extern void osd_font_lost(void);                  // awto: fw/rtdfw/awto/osd/font.c, the text-layer font cache (#443)
 
 //****************************************************************************
 // DEFINITIONS / MACROS
@@ -62,6 +63,8 @@ void ScalerOsdHardwareCompression(BYTE *pucArray, WORD usVLCTableSize, BYTE ucBa
 {
     BYTE ucVlcType = 0x00;
     BYTE ucFFF1Backup = MCU_FFF1_SCA_WR_INTRVL;
+
+    osd_font_lost();                            // awto: glyph SRAM overwritten, the text-layer font cache is void (#443)
 
     if(enumOsdRotateType == _OSD_ROTATE_DEGREE_90)
     {

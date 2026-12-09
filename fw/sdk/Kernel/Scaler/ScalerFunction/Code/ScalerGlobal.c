@@ -155,7 +155,8 @@ void ScalerGlobalOsdInitial(void)
     ScalerOsdWriteAllByte(_OSD_SRAM, 0x00, 0x00, 0x00, 0x00);
 
     ScalerOsdVerticalStartSelect(_OSD_VSYNC_SELECT_DVS);
-    ScalerOsdGlobalDoubleBuffer(_DISABLE);
+    ScalerOsdGlobalDoubleBuffer(_DISABLE);      // awto: off while hidden; the text layer turns it on while it shows (AwtoOsdShow, #443)
+    osd_font_lost();                            // awto: power on / wake: glyph SRAM retention over power saving unproven (#443)
 
 #if(_OSD_POSITION_OFFSET_CORRECTION == _ON)
     ScalerOsdPositionOffsetCorrection();

@@ -4,7 +4,15 @@
 - Global enable `0x93[7]` db_enable (reset 1). Fields marked RW4 (delays, font delays, highlight colours, rotation, `osd_en`, 24x36) latch at Vsync rising; reads show the pending value immediately.
 - Window position / size words latch at Vsync with the global double buffer on; the `win_en` byte (`ADR3` HSB) is never double buffered.
 - SRAM words (map, glyphs) never latch: a write is visible at once; use pop-on ([tiles-fonts.md](tiles-fonts.md)) for tear-free maps.
+- `overlay_port_en` (`0x6C[0]`), `fontx2_en` (FRAME_CTRL_18) and the window colour / enable bytes are plain RW: immediate, never latched [regdb].
 - Our screens: `AwtoOsdScreenBegin()` switches the global double buffer off, so window moves apply immediately (tearing possible, no waiting).
+- Text layer (cards, console, selector, awto menu; #443): double buffer on only while shown.
+  - `AwtoOsdShow()` = overlay on + `db_enable` on; `OsdFuncDisableOsd()` turns it off. Writes while hidden are live, so the show needs no latch wait.
+  - While shown: position (`ScalerOsdPosition` skips its DEN_STOP wait with `db_enable` on), delays and window coordinates latch together at the next Vsync.
+  - A window switched on while shown (`osd_tc_bar` / `osd_tc_win_draw`, tracked in `g_usAwtoWinOn`, cleared by `OsdFuncCloseWindow`): `win_en` is immediate, its coordinates would latch, so that one write runs with the double buffer off.
+  - `osd_tc_b_show` keeps its DEN_STOP: `fontx2_en` is plain RW and B's delays latch, so the wait puts both in the same frame.
+  - `OsdFuncSetPosition` no longer waits DVS.
+- Why the SDK runs with it off: `ScalerGlobalOsdInitial` disables it with no comment (same in pre-strip-209 and the QC OSD) [sdk-hypothesis]: an overlay enable (plain RW) right after latched position writes would show stale positions for a part frame. Hidden-off / shown-on avoids that case.
 - Our screen helpers address with `ScalerOsdAddrSet(_OSD_SRAM, _OSD_BYTEALL, addr, _OSD_WITHOUT_DB)`.
 
 ## Write timing

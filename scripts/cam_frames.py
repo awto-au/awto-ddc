@@ -5,6 +5,7 @@ usage (via ./dev.py camframes):
   capture --unit N [--action reset|sleepwake] [--pre S] [--post S] [--main]   record clip(s) + trigger, then analyse
   runs    --unit N [--action A] [--n 5] [--main]                              capture n times, medians at the end
   analyse CLIP.mkv [--roi x0,y0,x1,y1] [--sheet PNG]                          events + frame counts of one clip
+  snap    [--out PNG] [--sub 0|1]                                             one still of unit 3 (remote visual checks)
 Camera login: env AWTO_CAM_USER / AWTO_CAM_PASS, else the `camera` section of ~/.config/awto/secrets.yaml. Never logged.
 Counts are frames inside the video (stream PTS); host and camera clocks are not synchronised.
 Log: tmp/logs/cam_frames.log
@@ -361,6 +362,27 @@ def stop_recording(p: subprocess.Popen) -> None:
         log("ffmpeg did not stop in 5 s: killed")
 
 
+def snap(out: Path, sub: int) -> int:
+    """One decoded frame PRE_ROLL_S into the stream (past the first IDR, so not a grey partial frame)."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = ["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-rtsp_transport", "tcp", "-i", rtsp_url(sub),
+           "-ss", f"{PRE_ROLL_S:.1f}", "-frames:v", "1", str(out)]
+    limit = START_WAIT_S + PRE_ROLL_S                    # RTSP setup bound + the IDR wait
+    for attempt in range(1, START_TRIES + 1):
+        out.unlink(missing_ok=True)
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=limit, check=False)
+        except subprocess.TimeoutExpired:
+            log(f"snap try {attempt}: no frame in {limit:.0f} s, retry")
+            continue
+        if r.returncode == 0 and out.exists():
+            log(f"snap subtype={sub} -> {out}")
+            return 0
+        log(f"snap try {attempt}: ffmpeg rc={r.returncode} {r.stderr.strip()[-120:]}")
+    log(f"snap: no frame in {START_TRIES} tries")
+    return 1
+
+
 def run_dev(*args: str) -> int:
     r = subprocess.run([sys.executable, str(ROOT / "dev.py"), *args], cwd=ROOT, capture_output=True, text=True, check=False)
     log(f"dev.py {' '.join(args)} rc={r.returncode}")
@@ -435,7 +457,12 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("clips", nargs="+")
     a.add_argument("--roi", default=",".join(map(str, ROI_BG)))
     a.add_argument("--sheet")
+    sn = sub.add_parser("snap")
+    sn.add_argument("--out", default=str(ROOT / "tmp" / "cam" / f"snap-{datetime.now().strftime('%Y%m%d-%H%M%S')}.png"))
+    sn.add_argument("--sub", type=int, default=0, choices=(0, 1), help="0 = main stream (full resolution), 1 = sub stream")
     args = ap.parse_args(argv)
+    if args.cmd == "snap":
+        return snap(Path(args.out), args.sub)
     roi = tuple(float(v) for v in args.roi.split(","))
     if args.cmd == "analyse":
         for c in args.clips:

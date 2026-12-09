@@ -113,7 +113,7 @@ void OsdFuncApplyMap(BYTE ucWidth, BYTE ucHeight, BYTE ucColor, BYTE ucCellW)   
     g_ucAwtoMapBAsk = 0;
     g_ucAwtoMapBRow = ucHeight + 1;
     g_usFontSelectStart = ucHeight + 1 + ((g_ucAwtoMapBHas != 0) ? AWTO_MAPB_WORDS : 0);
-    g_usFontTableStart = g_usFontSelectStart + (WORD)(ucWidth * ucHeight);
+    g_usFontTableStart = osd_font_at(g_usFontSelectStart + (WORD)(ucWidth * ucHeight));    // awto: glyphs at a fixed base, kept across maps (#443)
     ScalerOsdSramBaseAddressSet(_OSD_A, 0, g_usFontSelectStart, g_usFontTableStart);
 
     // Character Command initial
@@ -222,11 +222,7 @@ void OsdFuncSetPosition(EnumOsdPositionType enumOsdPositionType, WORD usX, WORD 
 
     ScalerOsdPosition(enumOsdPositionType, usX, usY);
 #endif
-
-    if(ScalerOsdGetGlobalDoubleBuffer() == _ENABLE)  // only the OSD double buffer defers the position to DVS; off, it is live at once (#436)
-    {
-        ScalerTimerWaitForEvent(_EVENT_DVS);
-    }
+    // awto: no DVS wait: the OSD double buffer is on only while the overlay shows, the delays latch together at Vsync (#443)
 }
 
 //--------------------------------------------------
@@ -261,6 +257,7 @@ void OsdFuncBlending(BYTE ucType)
 void OsdFuncCloseWindow(EnumOsdWindowsType enumWinIndex)
 {
     ScalerOsdWindowDisable(enumWinIndex);
+    g_usAwtoWinOn &= (enumWinIndex < 16) ? (WORD)~((WORD)1 << enumWinIndex) : 0;     // awto: text-layer window mask (#443)
 }
 
 //--------------------------------------------------
@@ -271,6 +268,7 @@ void OsdFuncCloseWindow(EnumOsdWindowsType enumWinIndex)
 void OsdFuncDisableOsd(void)
 {
     ScalerOsdDisableOsd();
+    ScalerSetBit(AWTO_R_OSD_MISC_PORT, ~AWTO_F_OSD_MISC_PORT_DB_ENABLE, 0x00);    // awto: hidden = writes live at once, so the show needs no latch wait (#443)
 #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)
     if(ScalerAudioGetInternalAudioGenEnable() == _ENABLE)
         SysAudioInternalGenTestProc(_OFF);

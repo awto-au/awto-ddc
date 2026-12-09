@@ -51,3 +51,16 @@
 ## SRAM extent
 - 12288 words, both memories: marker written to `0x0000, 0x0800, 0x0FFF, 0x1000, 0x1FFF, 0x2000, 0x2FFF` reads back from M1 and M2; `0x3000` does not; `0x3FFF..0x7FFF` read changing junk [hw] unit 3, 2026-11-16 (`AwtoOsdSramProbe`, #226). Needs `0x3A02[0]` on at the time (see below).
 - Display fetch across word 8192: [tiles-fonts.md](tiles-fonts.md).
+
+## Font cache (#443)
+- Text-layer glyphs load once to a fixed base at the SRAM top: `OSD_FONT_AT` = 12288 - 9 x (95 font tiles + 7 icons x 8 tiles) = word 10929 (`fw/rtdfw/awto/osd/font.c`). Maps grow from below; a map that would reach the base clears the cache and loads after the map, as before.
+- Key `osd_font_in` = (font + 1) | 0x80 when loaded turned 180; 0 = unknown (XDATA cleared at boot). Icons: `osd_icons_in`.
+- Writers that call `osd_font_lost()` (anything that writes glyph SRAM or resets the OSD):
+  - `ScalerOsdHardwareVLC` / `ScalerOsdHardwareCompression` (SDK VLC: factory menu, factory one-piece icon).
+  - `AwtoOsdScreenBegin` (savers, QC OSD, flash-in-video screen, apps / games, test-command HW screens).
+  - `ScalerGlobalOsdInitial` (boot, power-on, wake from power saving: `SysPower.c`); covers SRAM retention over power saving, which regdb does not document.
+  - `osd_font_at()` when the map reaches the base.
+  - Font change in settings (`settings_glue.c`) reloads through `osd_font_load` with a new key.
+- Cache off: `_AWTO_OSD_HWTEST` / `_AWTO_PROBES` builds (host-addressed SRAM writes).
+- Not covered: host ISP writes to the OSD data port; send a font-changing command or reset after such a poke.
+- The SDK menu font loader `OsdFontVLCLoadFont` is not in the tree (Realtek menu stripped).

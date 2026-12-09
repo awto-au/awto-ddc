@@ -44,6 +44,11 @@ void AwtoOsdBlend(void)
 // Mirror modes: no OSD mirror in hardware; the OSD stays upright.
 static BYTE s_ucAwtoOsdRot = _OSD_ROTATE_DEGREE_0;
 
+BYTE osd_tc_rot180(void)                         // glyphs load turned: part of the font cache key (#443)
+{
+    return (s_ucAwtoOsdRot == _OSD_ROTATE_DEGREE_180);
+}
+
 static void AwtoOsdOrient(BYTE ucRows)
 {
     BYTE ucWant = _OSD_ROTATE_DEGREE_0;
@@ -153,7 +158,8 @@ void osd_tc_b_open(BYTE ucChars, BYTE ucLines)
     ScalerSetByte(AWTO_R_FRAME_CTRL_29, ScalerGetByte(AWTO_R_FRAME_CTRL_26));
 }
 
-// Tear guard for plain-RW OSD writes: only while the overlay shows (P0_6C overlay_port_en is RW, immediate) (#436)
+// Tear guard for plain-RW OSD writes: only while the overlay shows (P0_6C overlay_port_en is RW, immediate) (#436).
+// fontx2_en (FRAME_CTRL_18) is plain RW; B's delays (RW4) latch at the Vsync after DEN_STOP: both apply in the same frame (#443).
 static void osd_tc_tear_guard(BYTE ucEvent)
 {
     if(ScalerOsdGetOsdEnable() == _ENABLE)
@@ -338,8 +344,44 @@ WORD osd_tc_cells_at(BYTE ucRow, BYTE ucCell, BYTE ucN, BYTE ucStyle, BYTE __xda
     return g_usFontSelectStart + (WORD)ucRow * g_ucOsdWidth + ucCell;
 }
 
+// OSD global double buffer (P0_93 db_enable): on while the text layer shows, off while hidden (OsdFuncDisableOsd), so writes
+// while hidden are live and the show needs no latch wait; while shown, delays + window coordinates latch together at Vsync (#443).
+__xdata WORD g_usAwtoWinOn;                      // windows 0..15 enabled by osd_tc_bar / _win_draw (cleared by OsdFuncCloseWindow)
+
+void AwtoOsdShow(void)
+{
+    OsdFuncEnableOsd();
+    ScalerSetBit(AWTO_R_OSD_MISC_PORT, ~AWTO_F_OSD_MISC_PORT_DB_ENABLE, AWTO_F_OSD_MISC_PORT_DB_ENABLE);
+}
+
+// A window switched on while shown: win_en is plain RW, its coordinates RW4 (regdb); latched they would show it at its old
+// place for a part frame. That one write goes live (double buffer off around it), as before #443. Returns 1 = turn it back on.
+static BYTE osd_tc_win_live(BYTE ucWin)
+{
+    WORD usBit = (ucWin < 16) ? ((WORD)1 << ucWin) : 0;
+    BYTE ucLive = 0;
+
+    if(((g_usAwtoWinOn & usBit) == 0) && (ScalerGetBit(AWTO_R_OSD_MISC_PORT, AWTO_F_OSD_MISC_PORT_DB_ENABLE) != 0))
+    {
+        ScalerSetBit(AWTO_R_OSD_MISC_PORT, ~AWTO_F_OSD_MISC_PORT_DB_ENABLE, 0x00);
+        ucLive = 1;
+    }
+    g_usAwtoWinOn |= usBit;
+    return ucLive;
+}
+
+static void osd_tc_win_done(BYTE ucLive)
+{
+    if(ucLive != 0)
+    {
+        ScalerSetBit(AWTO_R_OSD_MISC_PORT, ~AWTO_F_OSD_MISC_PORT_DB_ENABLE, AWTO_F_OSD_MISC_PORT_DB_ENABLE);
+    }
+}
+
 void osd_tc_bar(BYTE ucWin, WORD usX0, WORD usY0, WORD usX1, WORD usY1, BYTE ucColour)
 {
+    BYTE ucLive;
+
     if(usX1 <= usX0)                                 // end == start: the window runs to the line end (1 % backlight bar)
     {
         usX1 = usX0 + AWTO_OSD_WIN_MIN_PX - 1;
@@ -360,11 +402,15 @@ void osd_tc_bar(BYTE ucWin, WORD usX0, WORD usY0, WORD usX1, WORD usY1, BYTE ucC
         usY0 = usH - usY1;
         usY1 = usT;
     }
+    ucLive = osd_tc_win_live(ucWin);
     OsdWindowDrawing(ucWin, usX0, usY0, usX1, usY1, (ucColour == 0) ? AWTO_BAR_SURFACE : AWTO_BAR_ACCENT);
+    osd_tc_win_done(ucLive);
 }
 
 void osd_tc_win_draw(BYTE ucWin, WORD usX0, WORD usY0, WORD usX1, WORD usY1)     // g_stOsdWindow as the caller set it (#226 demo): no minimum width, mirrored for Rotate 180 like osd_tc_bar
 {
+    BYTE ucLive;
+
     if(s_ucAwtoOsdRot == _OSD_ROTATE_DEGREE_180)
     {
         WORD usW = (WORD)g_ucOsdWidth * osd_cw - 1;
@@ -377,15 +423,17 @@ void osd_tc_win_draw(BYTE ucWin, WORD usX0, WORD usY0, WORD usX1, WORD usY1)    
         usY0 = usH - usY1;
         usY1 = usT;
     }
+    ucLive = osd_tc_win_live(ucWin);
     SET_OSD_WINDOW_NUMBER(ucWin);
     SET_OSD_WINDOW_ENABLE(_ENABLE);
     SET_OSD_WINDOW_BLEND_ENABLE(_ENABLE);
     ScalerOsdDrawWindow(usX0, usY0, usX1, usY1);     // no DVS wait, as OsdWindowDrawing (#436)
+    osd_tc_win_done(ucLive);
 }
 
 void osd_tc_bar_off(BYTE ucWin)
 {
-    ScalerOsdWindowDisable((EnumOsdWindowsType)ucWin);
+    OsdFuncCloseWindow((EnumOsdWindowsType)ucWin);
 }
 
 // VLC font download, docs/osd/glyph-load.md: value map -> 0x3A0F..0x3A16, 0x3A17[0] = 1, destination word address,
@@ -507,9 +555,13 @@ void osd_tc_place_top_right(WORD usRight, WORD usTop, BYTE ucBig)
 void osd_tc_show(BYTE ucOn)
 {
     g_ucAwtoMenuOn = (ucOn != 0);
-    if(ucOn != 0)
+    if((ucOn != 0) && (g_ucOsdWidth == 0))     // full-screen users (osd_tc_close, no map): double buffer stays off
     {
         OsdFuncEnableOsd();
+    }
+    else if(ucOn != 0)
+    {
+        AwtoOsdShow();
     }
     else
     {

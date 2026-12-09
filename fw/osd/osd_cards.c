@@ -97,7 +97,7 @@ void AwtoCardShow(void)
         AwtoSyncPush(AWTO_SYNC_EV_CARD, AWTO_CARD_MAPB_OPEN, 0);
         return;
     }
-    OsdFuncEnableOsd();                         // not osd_tc_show: that would flag the awto menu as open; no DEN_STOP: appearing mid-frame is one part frame (#436)
+    AwtoOsdShow();                              // not osd_tc_show: that would flag the awto menu as open; no DEN_STOP: appearing mid-frame is one part frame (#436)
 }
 
 static void AwtoCardCentre(BYTE ucLine, BYTE ucStyle)   // the composed text, centred on the row

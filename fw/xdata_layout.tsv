@@ -10,7 +10,6 @@ ScalerCec	0xd700	922	83
 RL6449_Series_TMDSRx2	0xd700	1005	80
 ScalerDisplayDPTx	0xd700	1085	78
 nv_gate	0xd700	1163	78
-text_layer	0xd700	1241	67
 ScalerMeasure	0xd700	1308	66
 ScalerCommonTimerFunction	0xd700	1374	64
 awto_nvram_nvram	0xd700	1438	64
@@ -22,7 +21,6 @@ awto_settings_vcp	0xd700	1744	52
 awto_arith_arith	0xd700	1796	50
 ScalerSync	0xd700	1846	48
 monitor	0xd700	1894	43
-awto_osd_font	0xd700	1937	41
 qc_osd	0xd700	1978	39
 ScalerDPRx1_INT_SeptPhy	0xd700	2017	37
 freq	0xd700	2054	34
@@ -147,5 +145,7 @@ video_flash_buf	0xe780	2443	256
 inputs	0xe780	2699	232
 hostnote	0xe780	2931	198
 ScalerDPRx1_SeptPhy	0xe780	3129	48
+text_layer	0xe780	3177	71
+awto_osd_font	0xe780	3248	43
 RL6449_Series_DPRx1	0xe780	3299	92
 SysJudge	0xe780	3391	13

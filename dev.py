@@ -1536,7 +1536,7 @@ def cmd_ontime(extra: list[str]) -> int:
     return _py("ontime_matrix.py", *extra)
 
 
-@command("bench camera: frames from a unit restart to a good LCD picture; capture | runs | analyse (scripts/cam_frames.py; login in AWTO_CAM_USER / AWTO_CAM_PASS)",
+@command("bench camera: frames from a unit restart to a good LCD picture; capture | runs | analyse | snap (one still of unit 3) (scripts/cam_frames.py; login in AWTO_CAM_USER / AWTO_CAM_PASS)",
          args="capture|runs --unit N [--action reset|sleepwake] [--n 5] [--main] | analyse CLIP [--sheet PNG]", kind="action")
 def cmd_camframes(extra: list[str]) -> int:
     return _py("cam_frames.py", *extra)
