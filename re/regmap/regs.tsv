@@ -390,7 +390,7 @@ key	page	addr	regdb_name	regdb_status	regdb_reset	regdb_fields	access	sdk_name	s
 0546	05	46	CAP_M1_BL4_ADDR_H	documented	0x00	cap_four_addr[7:0]RW4	RW4	P5_46_CAP_M1_BL4_ADDR_H	defined	0			28	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x14 l:00x13 r:00x1									
 0547	05	47	CAP_M1_BL4_ADDR_M	documented	0x00	cap_four_addr[7:0]RW4	RW4	P5_47_CAP_M1_BL4_ADDR_M	defined	0			28	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x14 l:00x13 r:00x1									
 0548	05	48	CAP_M1_BL4_ADDR_L	documented	0x00	cap_four_addr[7:0]RW4	RW4	P5_48_CAP_M1_BL4_ADDR_L	defined	0			28	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x14 l:00x13 r:00x1									
-0549	05	49	CAP_M1_ROTATION	documented	0x00	rotation_ini_sel[3]RW;rotation_style[2]RW;rotation_db_en[1]RW;rotation_cw180_en[0]RW	RW	P5_49_CAP_M1_ROTATION	used	7			28	2	00	03		1	1	2026-11-05	2026-11-19	3	i:00x13,03x1 l:00x11,03x2 r:00x1									
+0549	05	49	CAP_M1_ROTATION	documented	0x00	rotation_ini_sel[3]RW;rotation_style[2]RW;rotation_db_en[1]RW;rotation_cw180_en[0]RW	RW	P5_49_CAP_M1_ROTATION	used	8			28	2	00	03		1	1	2026-11-05	2026-11-19	3	i:00x13,03x1 l:00x11,03x2 r:00x1									
 054A	05	4A	CAP_M1_DUMMY01	blank-reserved	0x00			P5_4A_CAP_M1_DUMMY01	defined	0			28	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x14 l:00x13 r:00x1									
 054B	05	4B	CAP_M1_DUMMY02	blank-reserved	0x00			P5_4B_CAP_M1_DUMMY02	defined	0			28	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x14 l:00x13 r:00x1									
 054C	05	4C	CAP_M1_DUMMY03	blank-reserved	0x00			P5_4C_CAP_M1_DUMMY03	defined	0			28	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x14 l:00x13 r:00x1									
@@ -3491,7 +3491,7 @@ key	page	addr	regdb_name	regdb_status	regdb_reset	regdb_fields	access	sdk_name	s
 4546	45	46	CAP_M2_BL4_ADDR_H	documented	0x00	cap_four_addr[7:0]RW4	RW4	P45_46_CAP_M2_BL4_ADDR_H	defined	0			27	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x13 l:00x13 r:00x1									
 4547	45	47	CAP_M2_BL4_ADDR_M	documented	0x00	cap_four_addr[7:0]RW4	RW4	P45_47_CAP_M2_BL4_ADDR_M	defined	0			27	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x13 l:00x13 r:00x1									
 4548	45	48	CAP_M2_BL4_ADDR_L	documented	0x00	cap_four_addr[7:0]RW4	RW4	P45_48_CAP_M2_BL4_ADDR_L	defined	0			27	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x13 l:00x13 r:00x1									
-4549	45	49	CAP_M2_ROTATION	documented	0x00	rotation_ini_sel[3]RW;rotation_style[2]RW;rotation_db_en[1]RW;rotation_cw180_en[0]RW	RW	P45_49_CAP_M2_ROTATION	used	7			27	2	00	03		1	0	2026-11-05	2026-11-19	3	i:00x13 l:00x11,03x2 r:00x1									
+4549	45	49	CAP_M2_ROTATION	documented	0x00	rotation_ini_sel[3]RW;rotation_style[2]RW;rotation_db_en[1]RW;rotation_cw180_en[0]RW	RW	P45_49_CAP_M2_ROTATION	used	8			27	2	00	03		1	0	2026-11-05	2026-11-19	3	i:00x13 l:00x11,03x2 r:00x1									
 454A	45	4A	CAP_M2_DUMMY01	blank-reserved	0x00			P45_4A_CAP_M2_DUMMY01	defined	0			27	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x13 l:00x13 r:00x1									
 454B	45	4B	CAP_M2_DUMMY02	blank-reserved	0x00			P45_4B_CAP_M2_DUMMY02	defined	0			27	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x13 l:00x13 r:00x1									
 454C	45	4C	CAP_M2_DUMMY03	blank-reserved	0x00			P45_4C_CAP_M2_DUMMY03	defined	0			27	1	00	00	00	0	0	2026-11-05	2026-11-19	3	i:00x13 l:00x13 r:00x1									
