@@ -53,7 +53,10 @@ def hook(m, names):
         return f
 
     for n in names:
-        m.stub(n, on_entry(n))
+        if "_" + n in m.sym:
+            m.stub(n, on_entry(n))
+        else:
+            say(f"{n}: not in the map (macro, inlined or dead), not measured")
     return stats
 
 

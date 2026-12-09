@@ -104,7 +104,7 @@ static_assert((AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_PORTS + 1 <=
 #define AWTO_BAR_SURFACE    0                   // osd_tc_bar colours = awto-rtdfw osd.h AWTO_BAR_SURFACE / AWTO_BAR_ACCENT
 #define AWTO_BAR_ACCENT     1
 
-// Fixed texts: one table, read only by AwtoCardTxt (a constant read through a pointer sits in its reader's bank, awto-sdcc#39).
+// Fixed texts: one table, read only by AwtoCardTxtN (a constant read through a pointer sits in its reader's bank, awto-sdcc#39).
 #define AWTO_CT_INPUT       0
 #define AWTO_CT_AUTO        1
 #define AWTO_CT_DP          2
@@ -216,7 +216,8 @@ void AwtoFieldEnd(BYTE ucRow, BYTE ucCol, BYTE ucStyle);
 BYTE AwtoRowHash(BYTE ucFrom, BYTE ucTo);
 extern __xdata DWORD s_ulAwtoT;
 void AwtoPutClock(void);
-void AwtoCardTxt(BYTE ucI);
+void AwtoCardTxtN(BYTE ucI, BYTE ucN);
+#define AwtoCardTxt(i)      AwtoCardTxtN((i), 0)
 BYTE AwtoSrcPort(BYTE ucI);
 void AwtoPortName(BYTE ucPort);
 void AwtoPortNameFull(BYTE ucPort);

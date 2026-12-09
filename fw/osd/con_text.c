@@ -221,7 +221,8 @@ static const __code char tAwtoCardS[] =
     "DisplayPort \0DP\0HDMI \0HDMI\0"
     ;
 
-void AwtoCardTxt(BYTE ucI)               // appends text ucI to the composed row (AwtoPut*)
+// Appends text ucI to the composed row; ucN != 0: then "<n> (" text ucI + 1 "<n>)" (port name pair: one table walk)
+void AwtoCardTxtN(BYTE ucI, BYTE ucN)
 {
     const __code char *pc = tAwtoCardS;
 
@@ -232,9 +233,25 @@ void AwtoCardTxt(BYTE ucI)               // appends text ucI to the composed row
             ucI--;
         }
     }
-    while(*pc != 0)
+    for(;;)
     {
-        AwtoPutChar(*pc++);
+        while(*pc != 0)
+        {
+            AwtoPutChar(*pc++);
+        }
+        if(ucN == 0)
+        {
+            return;
+        }
+        AwtoPutNum(ucN, 1);
+        if(ucI != 0)
+        {
+            AwtoPutChar(')');
+            return;
+        }
+        AwtoPutStr(" (");
+        ucI = 1;                                // second text of the pair
+        pc++;
     }
 }
 
@@ -287,12 +304,7 @@ void AwtoPortNameFull(BYTE ucPort)
         if((AwtoSrcPort(ucI) == ucPort) && ((ucT == _PORT_DP) || (ucT == _PORT_HDMI)))
         {
             ucN = (ucT == _PORT_DP) ? ucDp : ucHdmi;
-            AwtoCardTxt((ucT == _PORT_DP) ? AWTO_CT_DPFULL : AWTO_CT_HDMIFULL);
-            AwtoPutNum(ucN, 1);
-            AwtoPutStr(" (");
-            AwtoCardTxt((ucT == _PORT_DP) ? AWTO_CT_DPFULL + 1 : AWTO_CT_HDMIFULL + 1);
-            AwtoPutNum(ucN, 1);
-            AwtoPutChar(')');
+            AwtoCardTxtN((ucT == _PORT_DP) ? AWTO_CT_DPFULL : AWTO_CT_HDMIFULL, ucN);
             return;
         }
     }

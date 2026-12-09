@@ -558,7 +558,7 @@ fn	_AwtoCardOpen	5	0x430a	20
 fn	_AwtoCardOpenW	9	0x8fc4	534
 fn	_AwtoCardShow	5	0x6676	45
 fn	_AwtoCardTimeout	7	0x0e5c	89
-fn	_AwtoCardTxt	7	0x3a56	72
+fn	_AwtoCardTxtN	7	0x0a0a	159
 fn	_AwtoClkField	7	0x3a9e	24
 fn	_AwtoClkMhz10	7	0x3ab6	163
 fn	_AwtoConAutoClose	7	0x3b59	174
@@ -3561,7 +3561,7 @@ stub	5__AwtoBootConsole	5	0xa221	8
 stub	5__AwtoCardOnCon	5	0xa261	8
 stub	5__AwtoCardOpenW	5	0xa229	8
 stub	5__AwtoCardTimeout	5	0xa139	8
-stub	5__AwtoCardTxt	5	0xa231	8
+stub	5__AwtoCardTxtN	5	0x6e4e	8
 stub	5__AwtoConLogSync	5	0xa239	8
 stub	5__AwtoConLost	5	0xa241	8
 stub	5__AwtoConMode	5	0x6e56	8
@@ -3604,7 +3604,7 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x6e4e	8
+stub	5__AwtoVfArm	5	0xa231	8
 stub	5__AwtoVfPoll	5	0x94af	8
 stub	5__AwtoVfStart	5	0x47d4	8
 stub	5__AwtoVfWriteStart	5	0x66e2	8
@@ -3866,7 +3866,7 @@ stub	8__osd_tc_vlc_end	8	0x9f2f	8
 stub	8__osd_tc_vlc_put	8	0x9ed0	8
 stub	8__set_get	8	0x9f38	8
 stub	9__AwtoBootReason	9	0x9437	8
-stub	9__AwtoCardTxt	9	0x937f	8
+stub	9__AwtoCardTxtN	9	0x3396	8
 stub	9__AwtoConLogInit	9	0x9387	8
 stub	9__AwtoConTitleBar	9	0x938f	8
 stub	9__AwtoGpioConSet	9	0x93cf	8

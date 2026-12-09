@@ -1774,7 +1774,7 @@ osd_cards:AwtoCardOpen
 osd_cards:AwtoCardOpenW
 osd_cards:AwtoCardShow
 osd_cards:AwtoCardTimeout
-con_text:AwtoCardTxt
+con_text:AwtoCardTxtN
 console_log:AwtoConLogEnd
 console_log:AwtoConLogEvent
 console_log:AwtoConLogInit
