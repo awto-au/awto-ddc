@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include "UserCommonInclude.h"
+#include "ScalerCommonMcuInclude.h"                 // DELAY_XUS (DVC ramp poll)
 #include "../rtdfw/awto/include/dataport.h"   // the SDK data port calls are macros for dp_wr / dp_rmw (fw/awto/boundary.py)
 
 // fw/audio = the one owner of the speaker path (#229): amp pins + ear tests (docs/audio.md), then the tone player below.
@@ -121,8 +122,11 @@ void AwtoAudioTestStep(BYTE ucHi, BYTE ucLo)
 #define AWTO_PS_GAP_MS                          4       // amp muted while the audio PLL divider changes (the pitch step was a click): by ear, not measured; Dan 2026-11-18 "a bit clicky at the change of sounds"
 #define AWTO_DVC_STEP_1DB                       0x00    // DVC_EN dvc_down_db / dvc_up_db = 00: +-1 dB per step (gain * 7/8 down, 9/8 up)
 #define AWTO_DVC_ZC_SAMPLES                     1       // DVC_ZC_WIN: samples a step waits for a zero crossing before it applies anyway
-#define AWTO_DVC_RAMP_POLL_MS                   1       // DVC_GAIN_DONE poll period = ScalerTimerDelayXms granularity
-#define AWTO_DVC_RAMP_POLLS                     2       // ramp down 68 steps (ln 8191 / ln 8/7) x 1 sample / 48 kHz = 1.4 ms, x1.25 = 1.8 ms -> 2 polls of 1 ms
+#define AWTO_DVC_RAMP_POLL_US                   50      // DVC_GAIN_DONE poll period (DELAY_XUS); a ScalerTimerDelayXms(1) ends at the next tick (0..1 ms)
+// Ramp down: 68 steps (ln 8191 / ln 8/7) x 1 sample; the generator path's sample rate is not known (#430). Bound until unit 3 measures it:
+// 68 samples at 8 kHz = 8.5 ms x 1.25 = 10.6 ms -> 11 ms. Expiry: E5 07 with the gain read, the gate closes anyway.
+#define AWTO_DVC_RAMP_LIMIT_US                  11000
+#define AWTO_DVC_RAMP_POLLS                     (AWTO_DVC_RAMP_LIMIT_US / AWTO_DVC_RAMP_POLL_US)
 #define AWTO_PS_MS_HALF                         0x8000  // WORD ms difference below this = the time has passed
 #define AWTO_PS_SCAPR_SLC                       0x80    // SCAPR bit 7 = S1 div 2, as the SDK 48 kHz code 0xA0
 #define AWTO_PS_EV_CAL                          0x83
@@ -145,16 +149,14 @@ static __xdata WORD s_usPsGateAt;               // AwtoMs low word at which the 
 static __xdata BYTE s_ucPsFlags;                // AWTO_PS_F_*
 static __xdata BYTE s_ucPsToneSc;               // held tone's S code (calibration, key click)
 
-static WORD PsBase(void)
-{
-    // generator's HDMI audio block: the input's on HDMI, D2's on DP (ScalerAudioInternalAudioGenPort)
-    return (ScalerAudioInternalAudioGenPort(SysSourceGetInputPort()) == _D3_INPUT_PORT) ? AWTO_R_P72_HDMI_AP : AWTO_R_P71_HDMI_AP;
-}
+#define PsBase()    AWTO_R_P71_HDMI_AP          // the tone generator's HDMI audio block: D2's for every input (_AUDIO_GEN_INPUT_PORT, #430)
 
 // Short DVC ramp (hardware, steps at zero crossings) so the MUTE pin only ever switches a zero signal; the SDK mute / unmute rewrites these fields.
+static __xdata BYTE s_ucDvcTimed;              // the first ramp down of this boot logged its time (E5 08)
+
 static void DvcRamp(WORD usGain)
 {
-    BYTE ucPolls = 0;
+    WORD usPolls = 0;
 
     ScalerSetBit(AWTO_R_DVC_EN, (BYTE)~(AWTO_F_DVC_EN_DVC_DOWN_DB | AWTO_F_DVC_EN_DVC_UP_DB), AWTO_DVC_STEP_1DB);
     ScalerSetBit(AWTO_R_DVC_ZC_WIN_CTRL_0, (BYTE)~AWTO_F_DVC_ZC_WIN_CTRL_0_DVC_ZC_WIN, HIBYTE(AWTO_DVC_ZC_SAMPLES));
@@ -166,15 +168,21 @@ static void DvcRamp(WORD usGain)
         return;
     }
     s_ucPsFlags &= (BYTE)~AWTO_PS_F_DVC_UP;
-    do
+    do                                          // one period first: DONE may still read the previous target right after the write
     {
-        ScalerTimerDelayXms(AWTO_DVC_RAMP_POLL_MS);
-        ucPolls++;
+        DELAY_XUS(AWTO_DVC_RAMP_POLL_US);
+        usPolls++;
     }
-    while((ScalerGetBit(AWTO_R_DVC_GAIN_DONE, AWTO_F_DVC_GAIN_DONE_DVC_DONE) == 0) && (ucPolls < AWTO_DVC_RAMP_POLLS));
+    while((ScalerGetBit(AWTO_R_DVC_GAIN_DONE, AWTO_F_DVC_GAIN_DONE_DVC_DONE) == 0) && (usPolls < AWTO_DVC_RAMP_POLLS));
     if(ScalerGetBit(AWTO_R_DVC_GAIN_DONE, AWTO_F_DVC_GAIN_DONE_DVC_DONE) == 0)
     {
-        AwtoSyncPush(AWTO_SYNC_EV_AUDIO, AWTO_AUDIO_EV_DVC_SLOW, 0);   // gate closes anyway
+        AwtoSyncPush(AWTO_SYNC_EV_AUDIO, AWTO_AUDIO_EV_DVC_SLOW,
+                     ((WORD)(ScalerGetByte(AWTO_R_P08_DVC_GAIN_READ_MSB) & AWTO_F_P08_DVC_GAIN_READ_MSB_DVC_GAIN_READ) << 8) | ScalerGetByte(AWTO_R_P08_DVC_GAIN_READ_LSB));
+    }
+    else if(s_ucDvcTimed == 0)
+    {
+        s_ucDvcTimed = 1;
+        AwtoSyncPush(AWTO_SYNC_EV_AUDIO, AWTO_AUDIO_EV_DVC_TIME, (DWORD)usPolls * AWTO_DVC_RAMP_POLL_US);
     }
 }
 

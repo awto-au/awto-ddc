@@ -46,7 +46,7 @@ Unit 3 (FRC, rotate 180), `stage:display setting` 278..311 ms (the spread = fram
 | 11-12 | `ScalerFRCControl` | 2 IVS "FRC run in single frame buffer" | 2 x 16.6 | frame wait | SDK-lit | candidate: 2 -> 1 (issue) |
 | 13 | `ScalerFRCControl` | DVS "double buffer" | 16.0 | frame wait | SDK | no: DB apply |
 | 14-15 | `ScalerDPLLFineTuneFrameSyncFrameBuffer` | 2 DVS | 16.6 + 16.3 | frame wait | SDK | needs the fine tune design (issue) |
-| 16 | `ScalerMDomainControl` :"IVS wait 1" | IVS | 13.0 | frame wait | SDK | no |
+| 16 | `ScalerMDomainControl` :"config done, waiting for IVS" (was "IVS wait 1") | IVS | 13.0 | frame wait | SDK | no |
 | 17-18 | `ScalerRotationReset` | 2 IVS (rotation CW180 reset) | 16.6 + 16.7 | frame wait | SDK-lit | candidate: 2 -> 1 (issue); rotate 180 only |
 | 19 | `ScalerMDomainControl` | IVS before the memory check | 16.3 | frame wait | SDK | no: the memory check reads the status after it |
 | 20 | `ScalerMeasureUpdateOnlineMeasureResult` | `DelayXms(2)` | 2.0 | blind SDK | SDK | tiny |

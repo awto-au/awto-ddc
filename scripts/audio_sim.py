@@ -126,7 +126,7 @@ def write_wav(path: Path, events, t0: float, t1: float, rate: int = WAV_RATE, mo
 ORDER = {
     "amp_mute_s": 0.002,    # AWTO_AMP_MUTE_MS: P7.3 high must have held this long before P7.4 low / a generator change
     "amp_wake_s": 0.020,    # AWTO_AMP_WAKE_MS: P7.4 high must have held this long before P7.3 low
-    "dvc_ramp_s": 0.001,    # AWTO_DVC_RAMP_POLL_MS: a gain write of 0 holds at least one DONE poll before P7.3 high (the sim reads DONE set; real wait <= 2 polls)
+    "dvc_ramp_s": 0.00005,  # AWTO_DVC_RAMP_POLL_US: a gain write of 0 holds at least one DONE poll before P7.3 high (the sim reads DONE set; real wait <= AWTO_DVC_RAMP_LIMIT_US)
 }
 
 

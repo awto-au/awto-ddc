@@ -63,6 +63,9 @@
 #define AWTO_R_DVC_ZC_WIN_CTRL_0                        0x08A3
 #define AWTO_F_DVC_ZC_WIN_CTRL_0_DVC_ZC_WIN             0x0F
 #define AWTO_R_DVC_ZC_WIN_CTRL_1                        0x08A4
+#define AWTO_R_P08_DVC_GAIN_READ_MSB                    0x08A7
+#define AWTO_F_P08_DVC_GAIN_READ_MSB_DVC_GAIN_READ      0x3F
+#define AWTO_R_P08_DVC_GAIN_READ_LSB                    0x08A8
 #define AWTO_R_DVC_GAIN_DONE                            0x08A9
 #define AWTO_F_DVC_GAIN_DONE_DVC_DONE                   0x80
 #define AWTO_R_MCU_DC_CMD_A                             0x3700
@@ -156,7 +159,6 @@
 #define AWTO_I_PORT_PAGE72_HDMI_SCDC_20                 32
 #define AWTO_F_PORT_PAGE72_HDMI_SCDC_20_SCRAM_EN        0x01
 #define AWTO_F_PORT_PAGE72_HDMI_SCDC_20_TMDS_CLK_RATIO  0x02
-#define AWTO_R_P72_HDMI_AP                              0x72C9
 #define AWTO_R_P88_PLL_CTRL3_2                          0x881D
 #define AWTO_R_P88_PLL_SSC1_3                           0x8826
 #define AWTO_R_P88_PLL_SSC1_4                           0x8827

@@ -96,9 +96,8 @@ void ScalerAudioADCInitial(void);
 #endif
 
 #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)
-void ScalerAudioInternalAudioGenSwitch(bit bOn, BYTE ucInputPort);
-bit ScalerAudioGetInternalAudioGenEnable(BYTE ucInputPort);
-BYTE ScalerAudioInternalAudioGenPort(BYTE ucInputPort);
+void ScalerAudioInternalAudioGenSwitch(bit bOn);
+bit ScalerAudioGetInternalAudioGenEnable(void);
 #endif
 
 //****************************************************************************
@@ -1168,30 +1167,20 @@ void ScalerAudioADCInitial(void)
 #endif
 
 #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)
-// awto: the generator lives in an HDMI audio block only (no DP generator in the regdb); DP / other inputs use D2's.
-// Caller routes the DVC input to this port while the tone plays (SysAudioInternalGenTestProc).
-BYTE ScalerAudioInternalAudioGenPort(BYTE ucInputPort)
-{
-    return (ucInputPort == _D3_INPUT_PORT) ? _D3_INPUT_PORT : _D2_INPUT_PORT;
-}
+// awto: one generator, D2's HDMI audio block, for every input (no DP generator in the regdb; Dan 2026-12-09, #430).
+// Caller routes the DVC input to _AUDIO_GEN_INPUT_PORT while the tone plays (SysAudioInternalGenTestProc).
+#if(_D2_HDMI_SUPPORT != _ON)
+#error "tone generator: D2's HDMI audio block (_AUDIO_GEN_INPUT_PORT)"
+#endif
 
 //--------------------------------------------------
 // Description  : Auido Speaker Testing Process
 // Input Value  : Enable or Disable
 // Output Value : None
 //--------------------------------------------------
-void ScalerAudioInternalAudioGenSwitch(bit bOn, BYTE ucInputPort)
+void ScalerAudioInternalAudioGenSwitch(bit bOn)
 {
-#if(_D3_HDMI_SUPPORT == _ON)
-    if(ScalerAudioInternalAudioGenPort(ucInputPort) == _D3_INPUT_PORT)
-    {
-        ScalerAudioHdmiInternalAudioGenSwitch(_AUDIO_HDMI_D3, bOn);
-        return;
-    }
-#endif
-#if(_D2_HDMI_SUPPORT == _ON)
     ScalerAudioHdmiInternalAudioGenSwitch(_AUDIO_HDMI_D2, bOn);
-#endif
 }
 
 //--------------------------------------------------
@@ -1199,19 +1188,9 @@ void ScalerAudioInternalAudioGenSwitch(bit bOn, BYTE ucInputPort)
 // Input Value  : None
 // Output Value : _ENABLE or _DISABLE
 //--------------------------------------------------
-bit ScalerAudioGetInternalAudioGenEnable(BYTE ucInputPort)
+bit ScalerAudioGetInternalAudioGenEnable(void)
 {
-#if(_D3_HDMI_SUPPORT == _ON)
-    if(ScalerAudioInternalAudioGenPort(ucInputPort) == _D3_INPUT_PORT)
-    {
-        return ScalerAudioHdmiGetInternalAudioGenEnable(_AUDIO_HDMI_D3);
-    }
-#endif
-#if(_D2_HDMI_SUPPORT == _ON)
     return ScalerAudioHdmiGetInternalAudioGenEnable(_AUDIO_HDMI_D2);
-#else
-    return _DISABLE;
-#endif
 }
 
 #endif // End of #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)

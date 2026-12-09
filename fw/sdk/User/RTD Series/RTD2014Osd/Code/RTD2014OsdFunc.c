@@ -269,7 +269,7 @@ void OsdFuncDisableOsd(void)
 {
     ScalerOsdDisableOsd();
 #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)
-    if(ScalerAudioGetInternalAudioGenEnable(SysSourceGetInputPort()) == _ENABLE)
+    if(ScalerAudioGetInternalAudioGenEnable() == _ENABLE)
         SysAudioInternalGenTestProc(_OFF);
 #endif
 }

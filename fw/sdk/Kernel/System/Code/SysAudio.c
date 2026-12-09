@@ -85,7 +85,7 @@ void SysAudioInternalGenTestProc(bit bOn);
 void SysAudioHandler(void)
 {
 #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)
-    if(ScalerAudioGetInternalAudioGenEnable(SysSourceGetInputPort()) == _ENABLE)
+    if(ScalerAudioGetInternalAudioGenEnable() == _ENABLE)
     {
         return;
     }
@@ -589,9 +589,9 @@ void SysAudioInternalGenTestProc(bit bOn)
 
         ScalerAudioWatchDogProc(_OFF, ScalerAudioGetDigitalAudioPortMapping());
 
-        // awto: DVC input from the generator's HDMI block, also on DP (else the DP stream played under the tone pattern)
-        ScalerAudioSourceInputSwitch(_DIGITAL_AUDIO, ScalerAudioInternalAudioGenPort(SysSourceGetInputPort()));
-        ScalerAudioInternalAudioGenSwitch(_ON, SysSourceGetInputPort());
+        // awto: DVC input from the generator's HDMI block (D2), every input (else a DP stream played under the tone pattern, #430)
+        ScalerAudioSourceInputSwitch(_DIGITAL_AUDIO, _AUDIO_GEN_INPUT_PORT);
+        ScalerAudioInternalAudioGenSwitch(_ON);
     }
     else
     {
@@ -602,8 +602,8 @@ void SysAudioInternalGenTestProc(bit bOn)
         {
             ScalerAudioMuteProc(_ON, UserInterfaceGetAudioVolume());
         }
-        ScalerAudioInternalAudioGenSwitch(_OFF, SysSourceGetInputPort());
-        if(ScalerAudioInternalAudioGenPort(SysSourceGetInputPort()) != SysSourceGetInputPort())
+        ScalerAudioInternalAudioGenSwitch(_OFF);
+        if(SysSourceGetInputPort() != _AUDIO_GEN_INPUT_PORT)
         {
             ScalerAudioSourceInputSwitch(UserInterfaceGetAudioSource(), SysSourceGetInputPort());   // DVC input back to the input port
         }

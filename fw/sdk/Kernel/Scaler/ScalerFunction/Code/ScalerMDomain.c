@@ -292,22 +292,28 @@ bit ScalerMDomainControl(void)
         case _FREE_RUN_MEMORY:
         case _MN_FRAME_SYNC_MEMORY:
 
+            AwtoMsub(AWTO_MSUB_SETTINGS);               // awto #216: memory settings, capture window (since step 1)
             // Adjust IVS/IHS for Position Range
             ScalerIDomainVgipAdjustIHVDelay();
+            AwtoMsub(AWTO_MSUB_IHV);
 
             // Set display Format
             ScalerMDomainSetDisplayFormat(GET_MEMORY_SELECT());
+            AwtoMsub(AWTO_MSUB_FORMAT);
 
             // Initial M Domain Block
             ScalerMemoryInitial();
+            AwtoMsub(AWTO_MSUB_MEMINIT);
 
             // Measure Input Active Region
             ScalerMeasureSetInputRegionCount(_ACTIVE_REGION_TYPE);
             g_ulInputActiveRegionBackUp = ScalerMeasureGetInputRegionCountResult(_WAIT);
+            AwtoMsub(AWTO_MSUB_REGION);
 
             // Set FIFO freq.
             AwtoFreqUpdate();
             ScalerMemorySetFIFOFreq(_FIFO_FREQ_FRAME_BUFFER_SEL);
+            AwtoMsub(AWTO_MSUB_FIFO);
 
 #if(_DISPLAY_ROTATION_SUPPORT == _ON)
             // Get Rotation status
@@ -332,6 +338,7 @@ bit ScalerMDomainControl(void)
                 // Set FRC control
                 ScalerFRCControl(&stFIFOScaling);
             }
+            AwtoMsub(AWTO_MSUB_FRC);
 
             if(GET_MEMORY_SELECT() == _FRAME_SYNC_MEMORY)
             {
@@ -343,6 +350,7 @@ bit ScalerMDomainControl(void)
                 ScalerDPLLFineTuneFrameSyncFrameBuffer();
             }
 #endif
+            AwtoMsub(AWTO_MSUB_FINETUNE);               // 0 ms on free-run memory (no fine tune)
 
             break;
 
@@ -364,12 +372,14 @@ bit ScalerMDomainControl(void)
         // Enable double buffer
     AwtoMeasEvent(7, 0, 0);
         ScalerMDomainControlDBApply();
+        AwtoMsub(AWTO_MSUB_DB);
     }
 
     // Enable Spread Spectrum
     //ScalerPLLSetDPLLSSC(_DCLK_SPREAD_SPEED, _DCLK_SPREAD_RANGE);
     AwtoMeasEvent(8, 0, 0);
     ScalerPLLSetDPLLSSC(GET_DCLK_SPREAD_SPEED_VALUE(), GET_DCLK_SPREAD_RANGE_VALUE());
+    AwtoMsub(AWTO_MSUB_SSC);
 
 #if(_URGENT_EVENT_CHECK_MODE == _ON)
     if((ScalerSyncCheckUrgentEvent() == _TRUE))

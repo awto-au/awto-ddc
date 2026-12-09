@@ -106,7 +106,7 @@ All values are the trace of `trace_vendor_2160p60.tsv.gz`; function names are Da
 - Tone DVC ramp (Dan 2026-11-19; `DvcRamp` in `fw/audio/audio.c`): MUTE only switches a zero signal. Tones use their own ramp fields; the SDK mute / unmute rewrites them (`ScalerAudioDVCVolumeAdjustType` / `SetMuteZCDTimeout`), user volume and the SDK mute path are unchanged.
   - `AWTO_DVC_STEP_1DB` 0: `DVC_EN` dvc_down_db / dvc_up_db = 00, gain x 7/8 down, x 9/8 up per step [spec: regdb]. 1/8 dB (the SDK default) needs ~512 steps = 10.7 ms at best; 1 dB needs ~68.
   - `AWTO_DVC_ZC_SAMPLES` 1: `DVC_ZC_WIN` = samples a step waits for a zero crossing before it applies anyway. Down ramp worst case: 68 steps (ln 8191 / ln 8/7, from -6 dB) x 1 sample / 48 kHz = 1.4 ms [calc; 48 kHz generator rate: guess].
-  - `AWTO_DVC_RAMP_POLL_MS` 1 x `AWTO_DVC_RAMP_POLLS` 2: bounded wait on `DVC_GAIN_DONE` bit 7. 2 ms = 1.4 ms x 1.25 rounded up to the 1 ms timer step. On expiry the gate closes anyway and the console logs `audio tone:DVC ramp to 0 not done in time` (sync E5 07).
+  - Bounded wait on `DVC_GAIN_DONE` bit 7: polls every `AWTO_DVC_RAMP_POLL_US` 50 us (DELAY_XUS), limit `AWTO_DVC_RAMP_LIMIT_US` 11 ms = 68 samples at 8 kHz x 1.25 until unit 3 measures the real ramp (#430). The old 2 x `ScalerTimerDelayXms(1)` bound was 1..2 ms (a 1 ms delay ends at the next tick) against a 1.4 ms ramp at an assumed 48 kHz: the gate closed early on every beep (`E5 07` twice per alert, 2026-12-09). On expiry `E5 07` logs the DVC gain read and the gate closes anyway; the first ramp of each boot logs its time (`E5 08`, us).
   - Ramp up is not waited for (hardware, behind the call); the next ramp down starts from wherever it is. A skipped ramp (DVC already down, flag `AWTO_PS_F_DVC_UP`) costs no wait.
   - Sim: `audio_sim.order_violations` rule 5 (MUTE changes only with DVC gain 0, high after a gain-0 write); the sim reads DONE set, so it only proves the order and the one-poll minimum, not the real ramp time.
   - Up ramp from gain 0 with a multiplicative step: the databook does not say how the hardware leaves 0 [?]; listen test.
@@ -115,7 +115,8 @@ All values are the trace of `trace_vendor_2160p60.tsv.gz`; function names are Da
 ## Tone generator port (alert, key click, ear test)
 - Generator = HDMI audio block `AFCR audio_test_enable` (P71 D2 / P72 D3); the regdb has no DP audio generator [spec].
 - Stock SDK `ScalerAudioInternalAudioGenSwitch` has empty D0 / D1 cases: on DP the generator never started and `MUX_DA_DVC_IN` (0x6F01) stayed 01 = D1, so the "alert" played the DP stream under the gate / pitch pattern (unit 3 on DP since 2026-11-28; read 0x6F01 = 01 live 2026-12-09) [hw].
-- Now: `ScalerAudioInternalAudioGenPort` = D3 on D3, else D2; `SysAudioInternalGenTestProc` routes the DVC input there while the tone plays and back to the input port after.
+- Now: one generator, D2's (`_AUDIO_GEN_INPUT_PORT`, also on a D3 input; Dan 2026-12-09, #430). `SysAudioInternalGenTestProc` routes the DVC input to D2 while the tone plays and back to the input port after; `PsBase` (fw/audio/audio.c) = P71.
+- D3 input: not heard on hardware (unit 3 has no D3 cable, #298).
 
 ## Our volume mapping (`AwtoAudioGain`, fw/settings/settings_glue.c)
 - Registry `volume` 0..100 % -> DVC_GAIN (14 bit, linear, 0x3FFF = 0 dB, 1/16384 steps [spec]).

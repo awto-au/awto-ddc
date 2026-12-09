@@ -56,9 +56,9 @@ extern void ScalerAudioADCInitial(void);
 #endif
 
 #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)
-extern void ScalerAudioInternalAudioGenSwitch(bit bOn, BYTE ucInputPort);
-extern bit ScalerAudioGetInternalAudioGenEnable(BYTE ucInputPort);
-extern BYTE ScalerAudioInternalAudioGenPort(BYTE ucInputPort);
+#define _AUDIO_GEN_INPUT_PORT                       _D2_INPUT_PORT      // awto: the one tone generator's HDMI audio block (#430)
+extern void ScalerAudioInternalAudioGenSwitch(bit bOn);
+extern bit ScalerAudioGetInternalAudioGenEnable(void);
 #endif
 
 #endif // End of #if(_AUDIO_SUPPORT == _ON)

@@ -317,7 +317,7 @@ static void AwtoDdcRequest(volatile __xdata BYTE *pucR, BYTE *pucRx, BYTE ucLen)
         pucTx[6] = 0x00;
         pucTx[7] = 0x01;
         pucTx[8] = 0x00;
-        pucTx[9] = ScalerAudioGetInternalAudioGenEnable(SysSourceGetInputPort());
+        pucTx[9] = ScalerAudioGetInternalAudioGenEnable();
         AwtoDdcReply(pucR, pucTx);
         return;
     }
