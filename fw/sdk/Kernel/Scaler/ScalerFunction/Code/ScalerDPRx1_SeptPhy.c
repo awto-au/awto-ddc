@@ -3792,9 +3792,8 @@ void ScalerDpRx1PhyInitial(void)
 #define AWTO_DPS_DPF                        4       // display format block reset: 2 frames
 #define AWTO_DPS_PE1                        5       // stream clock tracking, initial codes: 1 frame per phase-error check, up to 10
 #define AWTO_DPS_PE2                        6       // final codes, same
-#define AWTO_DPS_VBLK                       7       // display format started: vertical blanking within 1 frame
-#define AWTO_DPS_PG                         8       // 1 frame for the pixel generator
-#define AWTO_DPS_FIFO                       9       // FIFO flags cleared: 2 frames
+#define AWTO_DPS_VBLK                       7       // display format started: MN_MEAS re-armed, done = 1st vertical BS + 1 frame
+#define AWTO_DPS_FIFO                       8       // FIFO flags cleared: 2 frames
 #define AWTO_DPS_PE_TRIES                   10      // SDK: phase-error checks per loop
 #define AWTO_DPS_FIFO_TRIES                 2       // SDK: vsync delay adjusts after a FIFO fail
 // Not stepped for 1.25x the longest wait (2 frames at 23 Hz, _DP_TWO_FRAME_TIME_MAX): nobody drives the scan, restart.
@@ -3868,6 +3867,15 @@ static void AwtoDpsPeClear(void)
 
     // Clear PE Flag
     ScalerSetBit(PB8_B7_MN_SCLKG_TRK_VS_NLOCK, ~_BIT7, _BIT7);
+}
+
+// SDK: vblank poll, then 1 frame for the pixel generator. The vblk bit (B901) is a level (~0.5 ms at 4K60), missed
+// by a per-pass read; MN_MEAS meas_done latches at the 2nd vertical BS after the arm: the same point (#438).
+static void AwtoDpsVblkArm(void)
+{
+    ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
+    ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, _BIT7);
+    AwtoDpsGo(AWTO_DPS_VBLK, AWTO_DP_TWO_FRAMES() * 5 / 4);
 }
 
 static BYTE AwtoDpsFail(void)
@@ -4162,13 +4170,13 @@ BYTE ScalerDpRx1ScanInputPort(void)
             AWTO_SW_MARK(36);
             AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 7);
             s_ucAwtoDpsN = 0;
-            AwtoDpsGo(AWTO_DPS_VBLK, AWTO_DP_ONE_FRAME() * 5 / 4);
+            AwtoDpsVblkArm();
 
             return _SOURCE_NONE;
 
         case AWTO_DPS_VBLK:
 
-            if(ScalerGetBit(PB9_01_DP_VBID, _BIT0) == 0x00)
+            if(ScalerGetBit(PB8_58_MN_MEAS_CTRL, _BIT6) == 0x00)
             {
                 if(AwtoDpsAge() <= s_usAwtoDpsMs)
                 {
@@ -4176,18 +4184,7 @@ BYTE ScalerDpRx1ScanInputPort(void)
                 }
                 AwtoDpsLog(AWTO_DPS_LOG_VBLK, AwtoDpsAge());     // SDK: went on too
             }
-
-            // Delay for PG Stable
-            AwtoDpsGo(AWTO_DPS_PG, AWTO_DP_ONE_FRAME());
-
-            return _SOURCE_NONE;
-
-        case AWTO_DPS_PG:
-
-            if(AwtoDpsAge() < s_usAwtoDpsMs)
-            {
-                return _SOURCE_NONE;
-            }
+            ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
 
             ScalerDpRx1FifoCheck(_DP_FIFO_DELAY_CHECK);
             AwtoDpsGo(AWTO_DPS_FIFO, AWTO_DP_TWO_FRAMES());
@@ -4230,7 +4227,7 @@ BYTE ScalerDpRx1ScanInputPort(void)
 
             if(ScalerDpRx1AdjustVsyncDelay() == _TRUE)
             {
-                AwtoDpsGo(AWTO_DPS_VBLK, AWTO_DP_ONE_FRAME() * 5 / 4);
+                AwtoDpsVblkArm();
             }
             else
             {

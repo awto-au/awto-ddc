@@ -640,6 +640,7 @@ fn	_AwtoDpsGo	2	0x8976	51
 fn	_AwtoDpsLog	2	0x89a9	91
 fn	_AwtoDpsPeClear	2	0x8a04	23
 fn	_AwtoDpsStart	2	0xa8ed	192
+fn	_AwtoDpsVblkArm	2	0xae88	62
 fn	_AwtoEdidPoll	0	0x8c95	389
 fn	_AwtoFastNear	0	0x8549	44
 fn	_AwtoFastSameBytes	0	0x8575	50
@@ -3543,6 +3544,7 @@ stub	4__AwtoDpsGo	4	0x9e74	8
 stub	4__AwtoDpsLog	4	0x794f	8
 stub	4__AwtoDpsPeClear	4	0x7957	8
 stub	4__AwtoDpsStart	4	0x795f	8
+stub	4__AwtoDpsVblkArm	4	0x796f	8
 stub	4__AwtoMsg0	4	0x9e3c	8
 stub	4__AwtoRbPrime	4	0x9ebc	8
 stub	4__ScalerDisplayDPTx1AuxRead	4	0x9e9c	8
