@@ -15,19 +15,12 @@ def test_family_by_driver_and_adapter(monkeypatch):
         assert i2cbus.ddc_rate_family(17) == fam, name
 
 
-def test_fast_bus_amdgpu_off_by_default(monkeypatch):
-    _bus(monkeypatch, "AMDGPU DM i2c hw bus 3", "amdgpu")
-    monkeypatch.setattr(i2cbus, "_rate_tool", lambda *a, **k: (_ for _ in ()).throw(AssertionError("module loaded without opt-in")))
-    with i2cbus.fast_bus(17) as khz:
-        assert khz == 100
-
-
 def test_fast_bus_loads_the_family_module(monkeypatch):
     _bus(monkeypatch, "AMDGPU DM i2c hw bus 3", "amdgpu")
     calls = []
     monkeypatch.setattr(i2cbus, "_rate_tool", lambda fam, *a, timeout: calls.append((fam, *a)) or 0)
     monkeypatch.setattr(i2cbus, "rate_khz", lambda: i2cbus.FAST_KHZ["amdgpu"])
-    with i2cbus.fast_bus(17, opt_in=True) as khz:
+    with i2cbus.fast_bus(17) as khz:
         assert khz == i2cbus.FAST_KHZ["amdgpu"]
     assert calls == [("amdgpu", "load", i2cbus.FAST_KHZ["amdgpu"], "--adapter", 17), ("amdgpu", "unload")]
 
@@ -39,6 +32,6 @@ def test_fast_bus_aux_stays_100(monkeypatch):
         assert khz == 100
 
 
-def test_dev_flash_passes_fast_ddc():
+def test_dev_flash_slow_ddc_keeps_100():
     src = (i2cbus.ROOT / "dev.py").read_text()
-    assert 'fast_ddc = _flag(extra, "--fast-ddc")' in src and "fast_bus(bus, opt_in=fast_ddc)" in src
+    assert 'slow_ddc = _flag(extra, "--slow-ddc")' in src and "attempt == 3 or slow_ddc else i2cbus.fast_bus(bus)" in src
