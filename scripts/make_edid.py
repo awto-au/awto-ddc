@@ -52,9 +52,10 @@ def dtd(clk10k, ha, hb, hfp, hsw, va, vb, vfp, vsw, hpol, vpol):
         0, 0, f])
 
 
-# 3840x2160 @60.000 Hz = CTA VIC 97 exactly: 594.00 MHz, htotal 4400 (fp176 sw88 bp296), vtotal 2250
-# (fp8 sw10 bp72), +H +V. Works on our firmware since the ~bit fix (wb-vfreq, #26); PC use, no 59.94 broadcast rates.
-DTD_4K = dtd(59400, 3840, 560, 176, 88, 2160, 90, 8, 10, 1, 1)
+# 3840x2160 @60.000 Hz IT timing: VIC 97 totals (594.00 MHz, 4400x2250, active start 384) but H sync 80 (VIC 97: 88), so
+# drm_match_cea_mode finds no VIC -> amdgpu HDMI sends full-range RGB on Broadcast RGB Automatic (#435). Same Mutter mode id
+# (3840x2160@60.000) as VIC 97 and the preferred mode wins it. Sync widths are not used by the HDMI mode path.
+DTD_4K = dtd(59400, 3840, 560, 176, 80, 2160, 90, 8, 10, 1, 1)
 # VIC 16 exact: 148.5 MHz, htotal 2200 (88/44/148), vtotal 1125 (4/5/36), +H +V
 DTD_1080 = dtd(14850, 1920, 280, 88, 44, 1080, 45, 4, 5, 1, 1)
 
