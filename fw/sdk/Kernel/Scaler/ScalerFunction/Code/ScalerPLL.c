@@ -21,6 +21,8 @@
 
 #include "ScalerFunctionInclude.h"
 
+static __xdata BYTE s_ucAwtoTrimSt;             // awto #216: AwtoTrimTask state (end of file)
+
 //****************************************************************************
 // DEFINITIONS / MACROS
 //****************************************************************************
@@ -2250,6 +2252,7 @@ void ScalerDPLLFineTuneFrameSyncFrameBuffer(void)
 #if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
     if(GET_AIO_MODERN_STANDBY_MODE() == _FALSE)
 #endif
+    if(s_ucAwtoTrimSt != AWTO_TRIM_RUN)         // awto: the background task (AwtoTrimTask) counted these DVS events
     {
         ScalerTimerWaitForEvent(_EVENT_DVS);
         ScalerTimerWaitForEvent(_EVENT_DVS);
@@ -2547,6 +2550,143 @@ void ScalerDPLLFineTuneFrameSyncFrameBuffer(void)
 #endif
 
 #endif
+}
+
+//--------------------------------------------------
+// awto #216: the frame-buffer DCLK fine tune after the picture is on (Dan 2026-12-09): AwtoTrimArm in the set-up,
+// AwtoTrimTask each main-loop pass counts DVS events (no waits), then measures + trims once. Same timing as the last trim:
+// its offset again at arm, no measure; first set-up since boot: in line. All log the last line + buffer status 2 frames later.
+//--------------------------------------------------
+static __xdata BYTE s_ucAwtoTrimHow;            // AWTO_TRIM_HOW_*: 0 measured here, 1 stored trim reused, 2 measured in the set-up
+static __xdata BYTE s_ucAwtoTrimHave;           // a set-up since boot armed a trim
+static __xdata WORD s_usAwtoTrimT;              // (WORD)AwtoMs() at ACTIVE, then at the trim
+static __xdata WORD s_usAwtoTrimMs;             // ACTIVE to the trim done
+static __xdata WORD s_usAwtoTrimOfs;            // offset register after the trim (P1_C4[4:0] << 8 | P1_C5)
+static __xdata DWORD s_ulAwtoTrimDclk;          // GET_D_CLK_FREQ() after the trim
+static __xdata WORD s_pusAwtoTrimKey[AWTO_TRIM_KEY_N];     // input H / V total, H width, V height, V freq, offset register: before the trim
+static __xdata DWORD s_ulAwtoTrimKeyDclk;       // GET_D_CLK_FREQ() before the trim; 0 = nothing stored
+static __xdata WORD s_pusAwtoTrimNow[AWTO_TRIM_KEY_N];
+
+static WORD AwtoTrimOfsReg(void)
+{
+    return ((WORD)(ScalerGetByte(P1_C4_DCLK_FINE_TUNE_OFFSET_MSB) & AWTO_TRIM_OFS_MSB) << 8) | ScalerGetByte(P1_C5_DCLK_FINE_TUNE_OFFSET_LSB);
+}
+
+static BYTE AwtoTrimSame(void)                  // 1 = the set-up's timing is the stored one; the new key stored either way
+{
+    BYTE ucI;
+    BYTE ucSame = (s_ulAwtoTrimKeyDclk == GET_D_CLK_FREQ()) ? 1 : 0;
+
+    s_pusAwtoTrimNow[0] = g_stInputTimingData.usHTotal;
+    s_pusAwtoTrimNow[1] = g_stInputTimingData.usVTotal;
+    s_pusAwtoTrimNow[2] = g_stInputTimingData.usHWidth;
+    s_pusAwtoTrimNow[3] = g_stInputTimingData.usVHeight;
+    s_pusAwtoTrimNow[4] = g_stInputTimingData.usVFreq;
+    s_pusAwtoTrimNow[5] = AwtoTrimOfsReg();
+    for(ucI = 0; ucI < AWTO_TRIM_KEY_N; ucI++)
+    {
+        if(s_pusAwtoTrimKey[ucI] != s_pusAwtoTrimNow[ucI])
+        {
+            ucSame = 0;
+        }
+        s_pusAwtoTrimKey[ucI] = s_pusAwtoTrimNow[ucI];
+    }
+    s_ulAwtoTrimKeyDclk = GET_D_CLK_FREQ();
+    return ucSame;
+}
+
+void AwtoTrimStop(void)                         // a new set-up: a pending trim is for the old one
+{
+    s_ucAwtoTrimSt = AWTO_TRIM_IDLE;
+}
+
+void AwtoTrimArm(void)                          // the set-up's fine tune point (frame sync memory)
+{
+#if((_DPLL_STRUCT_TYPE == _DPLL_STRUCT_M_N) || ((_DPLL_STRUCT_TYPE == _DPLL_STRUCT_M_N_CASCADE_N_F) && (_PANEL_STYLE != _PANEL_VBO)))
+    if((GET_MEMORY_SELECT() != _FRAME_SYNC_MEMORY) || (GET_INTERLACED_MODE() == _TRUE))
+    {
+        ScalerDPLLFineTuneFrameSyncFrameBuffer();   // MN / interlaced: the SDK's in-line fine tune (more DVS events)
+        return;
+    }
+    s_ucAwtoTrimHow = AwtoTrimSame();
+    if(s_ucAwtoTrimHow != 0)
+    {
+        ScalerPLLSetDPLLOffset(s_usAwtoTrimOfs & AWTO_TRIM_OFS_VAL);
+        SET_D_CLK_FREQ(s_ulAwtoTrimDclk);
+    }
+    else if(s_ucAwtoTrimHave == 0)
+    {
+        // first set-up since boot: in line, as the SDK (untrimmed it failed its memory check with a FIFO overflow, then NO SUPPORT; #216)
+        ScalerDPLLFineTuneFrameSyncFrameBuffer();
+        s_usAwtoTrimOfs = AwtoTrimOfsReg();
+        s_ulAwtoTrimDclk = GET_D_CLK_FREQ();
+        s_ucAwtoTrimHow = AWTO_TRIM_HOW_INLINE;
+    }
+    s_ucAwtoTrimHave = 1;
+    s_ucAwtoTrimSt = AWTO_TRIM_ARMED;
+#else
+    ScalerDPLLFineTuneFrameSyncFrameBuffer();
+#endif
+}
+
+void AwtoTrimTask(BYTE ucActive)                 // main loop: one step per pass, never waits; ucActive = mode state ACTIVE
+{
+    WORD usLast;
+
+    if(s_ucAwtoTrimSt == AWTO_TRIM_IDLE)
+    {
+        return;
+    }
+    if((ucActive == 0) || (ScalerGetBit(P0_28_VIDEO_DISPLAY_CONTROL_REG, _BIT0) == 0x00) || (GET_DPLL_POWER_STATUS() == _FALSE))
+    {
+        if(s_ucAwtoTrimSt != AWTO_TRIM_ARMED)
+        {
+            s_ucAwtoTrimSt = AWTO_TRIM_IDLE;    // left ACTIVE mid-way: the next set-up arms again
+            s_ulAwtoTrimKeyDclk = 0;            // and measures: this trim never finished
+        }
+        return;
+    }
+    if(s_ucAwtoTrimSt == AWTO_TRIM_ARMED)
+    {
+        s_usAwtoTrimT = (WORD)AwtoMs();
+        ScalerTimerClrEventStatus(_EVENT_DVS);
+        s_ucAwtoTrimSt = (s_ucAwtoTrimHow != 0) ? AWTO_TRIM_CHECK : AWTO_TRIM_DVS;
+        if(s_ucAwtoTrimHow != 0)
+        {
+            s_usAwtoTrimMs = 0;
+            ScalerSetByte(P0_02_STATUS0, 0xFF); // the check reads what the trimmed clock did (write one clear, as the set-up)
+        }
+        return;
+    }
+    if(ScalerTimerGetEventStatus(_EVENT_DVS) != _EVENT_DVS)
+    {
+        return;
+    }
+    ScalerTimerClrEventStatus(_EVENT_DVS);
+    s_ucAwtoTrimSt++;
+    if(s_ucAwtoTrimSt == AWTO_TRIM_DVS + AWTO_TRIM_DVS_N)
+    {
+        s_ucAwtoTrimSt = AWTO_TRIM_RUN;
+        ScalerDPLLFineTuneFrameSyncFrameBuffer();
+        s_usAwtoTrimOfs = AwtoTrimOfsReg();
+        s_ulAwtoTrimDclk = GET_D_CLK_FREQ();
+        s_usAwtoTrimMs = (WORD)AwtoMs() - s_usAwtoTrimT;
+        s_usAwtoTrimT = (WORD)AwtoMs();
+        ScalerSetByte(P0_02_STATUS0, 0xFF);
+        ScalerTimerClrEventStatus(_EVENT_DVS);
+        s_ucAwtoTrimSt = AWTO_TRIM_CHECK;
+    }
+    else if(s_ucAwtoTrimSt == AWTO_TRIM_CHECK + AWTO_TRIM_CHECK_DVS)
+    {
+        ScalerSetBit(P0_43_FS_DELAY_FINE_TUNE, ~_BIT5, 0x00);   // as the fine tune: frame sync DVtotal pops first, then the last line
+        ScalerSetBit(P0_44_LAST_LINE_H, ~_BIT7, _BIT7);
+        GET_DVTOTAL_LASTLINE(usLast);
+        ScalerSetBit(P0_44_LAST_LINE_H, ~_BIT7, 0x00);
+        GET_DVTOTAL_LASTLINE(usLast);
+        AwtoTrimLog(s_ucAwtoTrimHow, s_usAwtoTrimMs, s_usAwtoTrimOfs & AWTO_TRIM_OFS_VAL);
+        AwtoTrimCheckLog(s_ucAwtoTrimHow, (WORD)AwtoMs() - s_usAwtoTrimT, usLast << _D_DOMAIN_PATH, AWTO_MEAS_P0_02_0C());
+        s_ucAwtoTrimSt = AWTO_TRIM_IDLE;
+    }
 }
 #endif // End of #if(_FRC_SUPPORT == _ON)
 
