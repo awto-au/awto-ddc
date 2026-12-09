@@ -24,3 +24,26 @@ def test_edid_rgb_only(port):
     hdmi_vsdb = e.find(bytes([0x03, 0x0C, 0x00]), 128)
     if port.startswith("hdmi"):
         assert hdmi_vsdb > 0 and e[hdmi_vsdb + 5] & 0x08 == 0   # no DC_Y444
+
+
+def _dtd(d):
+    """DTD bytes -> (clock kHz, hact, hsync_start, hsync_end, htotal, vact, vsync_start, vsync_end, vtotal, flags)."""
+    clk = (d[0] | d[1] << 8) * 10
+    ha, hb = d[2] | (d[4] >> 4) << 8, d[3] | (d[4] & 15) << 8
+    va, vb = d[5] | (d[7] >> 4) << 8, d[6] | (d[7] & 15) << 8
+    hfp, hsw = d[8] | (d[11] >> 6) << 8, d[9] | ((d[11] >> 4) & 3) << 8
+    vfp, vsw = (d[10] >> 4) | ((d[11] >> 2) & 3) << 4, (d[10] & 15) | (d[11] & 3) << 4
+    return clk, ha, ha + hfp, ha + hfp + hsw, ha + hb, va, va + vfp, va + vfp + vsw, va + vb, d[17] & 6
+
+
+VIC97 = (594000, 3840, 4016, 4104, 4400, 2160, 2168, 2178, 2250, 6)   # CTA-861 VIC 97 (= VIC 107 timing), +H +V
+
+
+@pytest.mark.parametrize("port", ["dp", "hdmi", "hdmi-d3"])
+def test_dtd1_is_it_timing(port):
+    """#435: DTD1 has VIC 97's clock / totals / active start (same 60.000 Hz Mutter id) but not its sync timing, so drm_match_cea_mode
+    (exact hsync_start / hsync_end / ... + flags) returns 0 and amdgpu HDMI picks full-range RGB."""
+    t = _dtd(build(port, "AWT26110001")[54:72])
+    assert (t[0], t[1], t[4], t[5], t[8], t[9]) == (VIC97[0], VIC97[1], VIC97[4], VIC97[5], VIC97[8], VIC97[9])
+    assert t[4] - t[2] == VIC97[4] - VIC97[2] == 384 and t[6:8] == VIC97[6:8]   # sync start + active start (sync + back porch) kept
+    assert t != VIC97
