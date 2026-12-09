@@ -95,6 +95,12 @@ static bit AwtoRxPreDetect(BYTE ucPort, BYTE ucType)
 
 static bit AwtoRxRescan(BYTE ucPort, BYTE ucType)  // held port: receiver set up again by the SDK's own pre-detect + scan
 {
+#if(_DP_SUPPORT == _ON)
+    if((ucType == _SOURCE_DP) && (AwtoDpScanBusy() != 0))     // #438: DP scan in flight: one step per pass, no stable check mid-set-up
+    {
+        return (ScalerDpScanInputPort(ucPort) == ucType);
+    }
+#endif
     if(AwtoRxStable(ucPort, ucType) == _TRUE)
     {
         return _TRUE;
@@ -160,9 +166,10 @@ static void AwtoWakeRelease(BYTE ucWhy)         // to the SDK search; the panel 
                       (ucWhy == 2) ? AWTO_SYS_BY_HOLD : ((ucWhy == 4) ? AWTO_SYS_BY_HOLD_TRIES : AWTO_SYS_BY_HOLD_AUTO));
 }
 
+static void AwtoWakeRescan(void);
+
 void AwtoWakePoll(void)                         // every pass while held
 {
-    BYTE ucI;
     WORD usNow;
 
     if(GET_MODE_STATE() != _MODE_STATUS_ACTIVE)
@@ -175,6 +182,12 @@ void AwtoWakePoll(void)                         // every pass while held
     usNow = ((WORD)AwtoMs());
     if((WORD)(usNow - s_usAwtoHoldMs) < AWTO_HOLD_CHECK_MS)
     {
+#if(_DP_SUPPORT == _ON)
+        if((s_pstAwtoSwCache[g_ucAwtoHold - _D1_INPUT_PORT].ucSourceType == _SOURCE_DP) && (AwtoDpScanBusy() != 0))
+        {                                       // #438: a DP scan in flight is stepped every pass, not every 10 ms
+            AwtoWakeRescan();
+        }
+#endif
         return;
     }
     s_usAwtoHoldMs += AWTO_HOLD_CHECK_MS;
@@ -196,7 +209,13 @@ void AwtoWakePoll(void)                         // every pass while held
         AwtoWakeRelease(9);                     // (idle ports have no clock detection: their freq-detect IRQ is off, #60)
         return;
     }
-    ucI = g_ucAwtoHold - _D1_INPUT_PORT;
+    AwtoWakeRescan();
+}
+
+static void AwtoWakeRescan(void)                // held port: rescan; receiver back = the fast path
+{
+    BYTE ucI = g_ucAwtoHold - _D1_INPUT_PORT;
+
     if(AwtoRxRescan(g_ucAwtoHold, s_pstAwtoSwCache[ucI].ucSourceType) == _FALSE)
     {
         return;
@@ -318,7 +337,7 @@ void AwtoSwFastPoll(void)                       // once per main-loop pass: fini
         s_usAwtoWokeMs = ((WORD)AwtoMs());
         g_ucAwtoWakePending = 0;
 #endif
-        ScalerGlobalFirstActiveProc(GET_SOURCE_TYPE(g_ucSearchIndex), SysSourceGetInputPort());
+        AwtoFastScalerFirstActive(GET_SOURCE_TYPE(g_ucSearchIndex), SysSourceGetInputPort());     // watchdog armed at the first clear
         AwtoSyncSettle();
         UserCommonInterfaceOsdActiveProc();     // NVRAM search port, DDC/CI (debug slave) to the new port, info pop-up, unblank
         s_ucAwtoFastWatch = 1;

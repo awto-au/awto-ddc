@@ -868,7 +868,7 @@ extern void AwtoFreqUpdate(void);
 #endif
 #define AWTO_XB(a)                                              (*(volatile __xdata unsigned char *)(a))
 extern void AwtoInputSelect(unsigned char ucPort, unsigned char ucWhy);
-// awto: dead-port guard hook, called from AWTO_SW_FAST_POLL (#84); fw/ddcci/ddcci.c. Switch-log arg 1 = port with no cable refused (VCP 0x60, menu row, selector),
+// awto: dead-port guard hook, called from SysMainPass (#84); fw/ddcci/ddcci.c. Switch-log arg 1 = port with no cable refused (VCP 0x60, menu row, selector),
 // 3 = fixed port without cable in NOSIGNAL / PS while another port is cabled -> auto search, normal, SEARCH
 #define AWTO_SW_EV_DEADPORT                                     0xB8
 extern unsigned char AwtoPortCable(unsigned char ucPort);
@@ -1106,6 +1106,23 @@ extern void AwtoDpFrameClear(void);
 #define AWTO_DP_FRAME_SET(n)
 #define AWTO_DP_FRAME_CLEAR()
 #endif
+// #438 DP Rx1 scan = state machine, one step per main-loop pass (ScalerDPRx1_SeptPhy.c). One MN_MEAS window (frames N, N + 1)
+// feeds display format, interlace check and stream clock (one block, B858..B85C, regdb).
+typedef struct
+{
+    unsigned long ulN;                          // V BS-to-BS of frame N, crystal clocks (21 bits)
+    unsigned long ulN1;                         // frame N + 1
+    unsigned long ulPCode;                      // stream clock tracking: final P code (part A -> part B)
+    unsigned int usHln;                         // H BS-to-BS, 1/2 link clocks (frame N + 1)
+    unsigned char ucVbidN;                      // VB-ID 2 ms after frame N / at frame N + 1
+    unsigned char ucVbidN1;
+} StAwtoDpMeas;
+extern __xdata StAwtoDpMeas g_stAwtoDpMeas;
+extern unsigned char AwtoDpScanBusy(void);
+extern void AwtoDpScanSettle(void);
+#define AWTO_DPS_LOG_MEAS                                       0x3A    // sync F2 rows: MN_MEAS not done (expired)
+#define AWTO_DPS_LOG_VBLK                                       0x3B    // frame edge after the display format start not seen (expired, scan goes on)
+#define AWTO_DPS_LOG_STALE                                      0x3C    // scan not stepped: restarted
 #ifndef _AWTO_TMDS_MODE_MEM
 #define _AWTO_TMDS_MODE_MEM                                     _ON     // #78: per port RAM bit "worked at 1:40 last": the PHY set-up tries it first (RL6449_Series_TMDSRx2/3.c)
 #endif
@@ -1791,7 +1808,7 @@ extern void AwtoSyncFreq(void);
 #define AWTO_PSTG_FM_ARG                                          0x45    // 96 arg: flash-mode summary, value = slow test-cmd passes << 16 | longest ms (#416)
 #define AWTO_PSTG_NOTE_MS                                         4       // shorter segments cost one compare; from here the longest pass per state is tracked
 #define AWTO_PSTG_STATES                                          4       // INITIAL, SEARCH, DISPLAY SETTING, ACTIVE (AWTO_SYS_INITIAL + n)
-#define AWTO_PSTG_MAIN                                            0       // stage ids: names in sync.tsv (table 19), max 31
+#define AWTO_PSTG_MAIN                                            0       // stage ids: names in AWTO_PSTG_NAMES, below AWTO_PSTG_WORD0
 #define AWTO_PSTG_SWPOLL                                          1
 #define AWTO_PSTG_DIAG                                            2
 #define AWTO_PSTG_GPIO                                            3
@@ -1829,8 +1846,10 @@ extern void AwtoSyncFreq(void);
 #define AWTO_PSTG_CON_FRAME                                     35
 #define AWTO_PSTG_CON_SURF                                      36
 #define AWTO_PSTG_CON_TBAR                                      37
+#define AWTO_PSTG_FASTSW                                        38      // main-loop stages after PNL1: AwtoSwFastPoll (fast switch / wake finish, #438)
+#define AWTO_PSTG_WAKE                                          39      // AWTO_WAKE_POLL + AWTO_DEAD_PORT_POLL (held-port rescan, fast go)
 #define AWTO_PSTG_WORD0                                         40      // names[40..]: slow pass stage, took, ms in, (#, longest, boot passes:, stage
-#define AWTO_PSTG_NAMES                                         "-\0" "sw poll\0" "diag pass\0" "GPIO poll\0" "key poll\0" "test cmd\0" "system machine\0" "panel tick\0" "audio / ALS\0" "timer events\0" "source handler\0" "machine work\0" "DP rx\0" "TMDS rx\0" "HDCP 2\0" "set loop\0" "panel tick 2\0" "OSD handler\0" "DDC/CI poll\0" "DDC/CI handler\0" "colour handler\0" "debug\0" "console: menu close, OSD off\0" "console: text open\0" "console: title bar\0" "console: log backfill\0" "console: panel tick\0" "console: show\0" "console: map apply\0" "console: OSD orient\0" "console: palette\0" "console: font load\0" "console: panel tick (open)\0" "console: place corner\0" "console: viewport\0" "console: frame window\0" "console: surface window\0" "console: title window\0" "\0" "\0" "slow pass stage \0" " took \0" "ms in \0" " (#\0" " longest \0" "boot passes:\0" "stage \0"
+#define AWTO_PSTG_NAMES                                         "-\0" "sw poll\0" "diag pass\0" "GPIO poll\0" "key poll\0" "test cmd\0" "system machine\0" "panel tick\0" "audio / ALS\0" "timer events\0" "source handler\0" "machine work\0" "DP rx\0" "TMDS rx\0" "HDCP 2\0" "set loop\0" "panel tick 2\0" "OSD handler\0" "DDC/CI poll\0" "DDC/CI handler\0" "colour handler\0" "debug\0" "console: menu close, OSD off\0" "console: text open\0" "console: title bar\0" "console: log backfill\0" "console: panel tick\0" "console: show\0" "console: map apply\0" "console: OSD orient\0" "console: palette\0" "console: font load\0" "console: panel tick (open)\0" "console: place corner\0" "console: viewport\0" "console: frame window\0" "console: surface window\0" "console: title window\0" "fast switch\0" "wake / dead port\0" "slow pass stage \0" " took \0" "ms in \0" " (#\0" " longest \0" "boot passes:\0" "stage \0"
 extern __xdata unsigned int g_usAwtoPsLast;     // usT2Isr at the previous stamp (main only)
 extern __xdata unsigned int g_usAwtoPsT0;       // usT2Isr at the pass start
 extern void AwtoPassStamp(unsigned char ucId);
@@ -2098,14 +2117,15 @@ extern void AwtoWakePoll(void);
 #define AWTO_WAKE_POLL()
 #endif
 #if(_AWTO_SW_MARKS == _ON)
-#define AWTO_SW_FAST_POLL()                                     { AwtoSwFastPoll(); AWTO_WAKE_POLL(); AWTO_DEAD_PORT_POLL(); }    // also runs the post-unblank flag watch
+#define AWTO_SW_FAST_POLL()                                     AwtoSwFastPoll()      // also runs the post-unblank flag watch
 #else
-#define AWTO_SW_FAST_POLL()                                     { if(g_ucAwtoFastPending != 0) { AwtoSwFastPoll(); } AWTO_WAKE_POLL(); AWTO_DEAD_PORT_POLL(); }
+#define AWTO_SW_FAST_POLL()                                     { if(g_ucAwtoFastPending != 0) { AwtoSwFastPoll(); } }
 #endif
 #define AWTO_FAST_SCALER_BYTES                                  48      // >= sizeof(StAwtoFastScaler), checked at compile time
 extern void AwtoFastScalerSave(unsigned char __xdata *pucBuf);
 extern unsigned char AwtoFastScalerMatch(unsigned char __xdata *pucBuf);
 extern void AwtoFastScalerClearStatus(unsigned char ucFirst);
+extern void AwtoFastScalerFirstActive(unsigned char ucSourceType, unsigned char ucPort);
 extern unsigned char AwtoFastScalerApply(unsigned char __xdata *pucBuf, unsigned char ucSourceType, unsigned char ucPort);
 extern unsigned char AwtoFastScalerMeasureOk(void);
 extern unsigned char AwtoFastScalerStatus(void);
@@ -2117,7 +2137,8 @@ extern unsigned char g_pucSourceSearchPriority[];
 #define AwtoSwCacheStore()
 #define AwtoSwFastPoll()
 #define AWTO_CON_LIVE()                                         ((g_ucAwtoPanelOwn == 0) && (g_ucAwtoSysOwn == 0))
-#define AWTO_SW_FAST_POLL()                                     AWTO_DEAD_PORT_POLL()
+#define AWTO_SW_FAST_POLL()
+#define AWTO_WAKE_POLL()
 #undef _AWTO_WAKE_HOLD
 #define _AWTO_WAKE_HOLD                                         _OFF
 #endif

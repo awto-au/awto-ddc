@@ -67,7 +67,7 @@ void SysMainStartUserCode(BYTE ucBankAddress);
 // FUNCTION DEFINITIONS
 //****************************************************************************
 //--------------------------------------------------
-// Description  : One main-loop pass. Its own function (banked): the 22 stage stamps (AWTO_PSTG, #311) do not fit main() in common.
+// Description  : One main-loop pass. Its own function (banked): the 24 stage stamps (AWTO_PSTG, #311) do not fit main() in common.
 // Input Value  : None
 // Output Value : None
 //--------------------------------------------------
@@ -106,6 +106,10 @@ static void SysMainPass(void)
     UserCommonInterfacePanelPowerTick();    // #162 panel machine: right after the power switch (PHY needs power NORMAL)
     AWTO_PSTG(AWTO_PSTG_PNL1);
     AWTO_SW_FAST_POLL();
+    AWTO_PSTG(AWTO_PSTG_FASTSW);
+    AWTO_WAKE_POLL();
+    AWTO_DEAD_PORT_POLL();
+    AWTO_PSTG(AWTO_PSTG_WAKE);
     AWTO_LP(2);
     AWTO_SW_MARK(2);
     AWTO_PS_POLL_SITE();

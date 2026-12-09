@@ -414,6 +414,9 @@ F2	34	pms	scan fail:DP video info (%)	error
 F2	35	pms	scan fail:DP display format (%)	error
 F2	36	pms	scan fail:DP stream clock (%)	error
 F2	37	pms	scan fail:DP FIFO delay (%)	error
+F2	3A	pms	scan wait expired:DP frame measure not done in 2 frames x 1.25 (%)	error
+F2	3B	pms	scan wait expired:DP 2nd vertical BS after the display format start not seen in 2 frames x 1.25, went on (%)	warning
+F2	3C	pms	scan restart:DP scan not stepped (%)	warning
 F2	FF	-	scan lines stop for this episode	warning
 F3	*	visit	search %	timing
 F4	00	n	format:DVI, RGB, % bit	timing
