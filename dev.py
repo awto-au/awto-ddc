@@ -61,6 +61,7 @@ REPO = _repo_root()
 sys.path.insert(0, str(REPO / "scripts"))
 import disk_guard
 import flash_registry
+import host_pixel_format
 import i2cbus
 import unit_ops
 
@@ -1802,6 +1803,8 @@ def cmd_video_flash(extra: list[str]) -> int:
     isp_verify = _flag(extra, "--isp-verify")     # off by default: the firmware's per-sector read-back CRC32 is the verify (Dan 2026-12-02)
     if extra[:1] == ["check"]:
         return _py("video_flash_check.py", *extra)
+    if extra[:1] in (["send"], ["fw"], ["write"], ["image"]) and (why := host_pixel_format.frame_refusal(_conn(u))):
+        raise SystemExit(f"video-flash refused, nothing sent: {why}")
     if extra[:1] in (["write"], ["isp-read"], ["image"]):
         _py("host_dpms.py", "on")                 # #397: a blanked host shows no frame (and NVIDIA may drop the link)
     if extra[:1] == ["isp-read"]:
