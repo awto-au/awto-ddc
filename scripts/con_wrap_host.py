@@ -4,9 +4,9 @@
 usage: con_wrap_host.py [--src FILE] [--txt0 N] [--width N]
 - Compiles fw/osd/conwrap.c with the host cc (-D__xdata=) into tmp/conwrap_host/<hash>.so and calls it through ctypes.
 - Checks it against the contract (docs: the comment above the function) over every row length 0..width, text column = AWTO_LOG_TXT0
-  (read from fw/osd/console.c), with: no space, one space at every position, several spaces, spaces only inside the time column,
+  (read from fw/osd/console.h), with: no space, one space at every position, several spaces, spaces only inside the time column,
   a space as the last cell, and a long-line corpus (the widest ring lines, gen_awto_sync.py worst case) of the real row width.
-- The simulator gates (con_wrap_sim.py) stay the integration check that console.c draws what this function decides.
+- The simulator gates (con_wrap_sim.py) stay the integration check that console_log.c draws what this function decides.
 Log: tmp/logs/con_wrap_host.log. Exit 1 on any FAIL. ~0.1 s (the .so is cached by source hash).
 """
 import argparse
@@ -30,7 +30,7 @@ def say(s: str) -> None:
 
 
 def c_int(name: str) -> int:
-    return int(re.search(rf"^#define {name}\s+(\d+)", (ROOT / "fw/osd/console.c").read_text(), re.MULTILINE).group(1))
+    return int(re.search(rf"^#define {name}\s+(\d+)", (ROOT / "fw/osd/console.h").read_text(), re.MULTILINE).group(1))
 
 
 def load(src: Path):
@@ -63,7 +63,7 @@ def main() -> int:
     ap.add_argument("--width", type=int)
     a = ap.parse_args()
     t0_ = time.process_time()
-    t0 = a.txt0 if a.txt0 is not None else 1 + c_int("AWTO_LOG_TIME_W")      # console.c: AWTO_LOG_TXT0 = 1 + AWTO_LOG_TIME_W
+    t0 = a.txt0 if a.txt0 is not None else 1 + c_int("AWTO_LOG_TIME_W")      # console.h: AWTO_LOG_TXT0 = 1 + AWTO_LOG_TIME_W
     width = a.width or (c_int("AWTO_CON_COLS") - 2)   # AWTO_LOG_W_MAIN = T_MAXCOLS - 1 = COLS - 2
     f = load(a.src)
     drop = ctypes.c_ubyte(0)

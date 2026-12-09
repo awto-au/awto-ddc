@@ -6,9 +6,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import con_src
 import osd_fit as F
 
-SRC = (ROOT / F.CONSOLE).read_text()
+SRC = con_src.text(ROOT)
 D = F.defines([SRC, (ROOT / F.HEADER).read_text()])
 CT = F.card_texts(SRC)
 ROWS = F.load_rows(ROOT / F.TSV)

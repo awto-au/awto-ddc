@@ -23,6 +23,7 @@ from _log import log_line as _log_line
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import itertools
 
+import con_src
 import numpy as np
 import osd_model as M
 import osd_render as R
@@ -33,11 +34,11 @@ from PIL import Image
 
 LOG = ROOT / "tmp/logs/boot_sim.log"
 def _con_int(name: str) -> int:
-    m = re.search(rf"^#define {name}\s+(\d+)", (ROOT / "fw/osd/console.c").read_text(), re.MULTILINE)
+    m = re.search(rf"^#define {name}\s+(\d+)", con_src.text(ROOT), re.MULTILINE)
     return int(m.group(1))
 
 
-CON_COLS, CON_MAP_ROWS = _con_int("AWTO_CON_COLS"), _con_int("AWTO_CON_ROWS") + 1   # fw/osd/console.c (+ pad row)
+CON_COLS, CON_MAP_ROWS = _con_int("AWTO_CON_COLS"), _con_int("AWTO_CON_ROWS") + 1   # fw/osd/console.h (+ pad row)
 SET_ID_CONSOLE_MODE, CON_ALWAYS = 110, 2     # registry id 110 console_mode, value Always
 AFTER_MS = 300                        # after ACTIVE: the console has had display setting + active proc behind it
 BUDGET_INSTR = 160_000_000            # sim boot to ACTIVE takes ~75 M instructions (boot1); x2 margin; expiry = FAIL

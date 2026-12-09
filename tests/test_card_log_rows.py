@@ -1,4 +1,4 @@
-"""#266 pop-up log rows: sync.tsv ED args are the AWTO_CT_* text ids of console.c."""
+"""#266 pop-up log rows: sync.tsv ED args are the AWTO_CT_* text ids of fw/osd/console.h."""
 from __future__ import annotations
 
 import re
@@ -11,7 +11,7 @@ CT = {"input selector": "INPUT", "information": "INFO", "backlight": "BACKLIGHT"
 
 
 def test_args_match_console_defines():
-    src = (ROOT / "fw/osd/console.c").read_text()
+    src = (ROOT / "fw/osd/console.h").read_text()
     ids = {m.group(1): int(m.group(2)) for m in re.finditer(r"^#define AWTO_CT_(\w+)\s+(\d+)", src, re.MULTILINE)}
     seen = set()
     for ln in (ROOT / "fw/awto/sync.tsv").read_text().splitlines():

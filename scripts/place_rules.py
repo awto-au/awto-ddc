@@ -36,12 +36,19 @@ def normalise_text(text: str) -> tuple[str, int]:
     return "\n".join(out), n
 
 
+STR = re.compile(r"\b___str_(\d+)\b")
+
+
 def normalise(path: Path) -> int:
-    """In place; returns the number of placed sections. No placed section: the file is not touched."""
+    """In place; returns the number of placed sections. No placed section: the file is not touched.
+    String literals `___str_<n>` (numbered per module) become `___str_<module>_<n>`: sdcc_bank keys chunks by name."""
     t = Path(path).read_text(errors="replace")
-    if "PLACE_" not in t and ".area BANK" not in t:
+    s = STR.sub(lambda m: f"___str_{Path(path).stem}_{m.group(1)}", t)
+    if "PLACE_" not in s and ".area BANK" not in s:
+        if s != t:
+            Path(path).write_text(s)
         return 0
-    new, n = normalise_text(t)
-    if n:
+    new, n = normalise_text(s)
+    if n or s != t:
         Path(path).write_text(new)
     return n

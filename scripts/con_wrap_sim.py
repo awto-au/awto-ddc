@@ -23,6 +23,7 @@ from pathlib import Path
 from _log import log_line as _log_line
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import con_src
 import ddc_sim as D
 import fw_sim as S
 import osd_model as M
@@ -32,8 +33,8 @@ import sync_log as SL
 from _repo import ROOT
 
 LOG = ROOT / "tmp/logs/con_wrap_sim.log"
-LOG_COL = 1            # fw/osd/console.c AWTO_LOG_COL (main page)
-_CON = (ROOT / "fw/osd/console.c").read_text()
+LOG_COL = 1            # fw/osd/console.h AWTO_LOG_COL (main page)
+_CON = con_src.text(ROOT)
 TXT0 = 1 + int(re.search(r"^#define AWTO_LOG_TIME_W\s+(\d+)", _CON, re.MULTILINE).group(1))   # AWTO_LOG_TXT0: continuation rows start here
 ROW_W = int(re.search(r"^#define AWTO_CON_COLS\s+(\d+)", _CON, re.MULTILINE).group(1)) - 2   # AWTO_LOG_W_MAIN = T_MAXCOLS - 1 = COLS - 2 cells
 POWER_KEY, K_SOURCE = 0x3E, 0x05
@@ -55,7 +56,7 @@ def say(s: str):
     _log_line(s, LOG)
 
 
-HID = re.compile(r" \(\d+ lines not shown\)")    # the episode start row drawn first (fw/osd/console.c s_usLnHid)
+HID = re.compile(r" \(\d+ lines not shown\)")    # the episode start row drawn first (fw/osd/console_log.c s_usLnHid)
 
 
 def norm(s: str) -> str:
@@ -215,14 +216,14 @@ def main() -> int:
     ap.add_argument("--map", type=Path)
     ap.add_argument("--scope", choices=("inject", "all"), default="all",
                     help="inject (NORMAL tier): boot, the cold-boot console, then the widest lines injected into the ring + map end + demo burst; all: also the real power off / on / saving / wake phases 2-5")
-    ap.add_argument("--tree", type=Path, help="worktree: AWTO_LOG_TXT0 from fw/osd/console.c")
+    ap.add_argument("--tree", type=Path, help="worktree: AWTO_LOG_TXT0 from fw/osd/console.h")
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/len/con_wrap")
     a = ap.parse_args()
     global TXT0
     if a.tree:
         sys.path.insert(0, str(a.tree / "scripts"))
         import gen_awto_sync as G
-        TXT0 = G.c_int("AWTO_LOG_TXT0", a.tree / "fw/osd/console.c")
+        TXT0 = G.c_int("AWTO_LOG_TXT0", a.tree / con_src.HEADER)
     mapp = a.map or a.bin.with_suffix(".map")
     say(f"=== con_wrap_sim {a.bin.name} (text column {TXT0}) ===")
     s = Sim(a.bin, mapp)

@@ -9,11 +9,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import con_src
 import gen_awto_sync as G
 import sync_classes as C
 import sync_log as SL
 
-CON = (ROOT / "fw/osd/console.c").read_text()
+CON = con_src.text(ROOT)
 TL = (ROOT / "fw/osd/text_layer.c").read_text()
 HDR = (ROOT / "fw/sdk/Project/Header/RL6449_Project.h").read_text()
 STYLE_COLOURS = {"AWTO_T_STYLE_TEXT": "AWTO_PAL_DIAG_TEXT", "AWTO_T_STYLE_ALERT": "AWTO_PAL_DIAG_ALERT", "AWTO_T_STYLE_WARN": "AWTO_PAL_DIAG_WARN",
@@ -56,12 +57,12 @@ def test_generated_table_follows_the_class_column(tmp_path):
     tsv.write_text("30\t01\t-\tplain\n30\t02\t-\tbad\terror\n30\t03\t-\tslow\ttiming\n30\t04\t-\tsaved\tflash\n")
     blk = G.cls_block(G.rows(tsv), C.load())
     assert ("static const __code BYTE tAwtoSyncCls[4] = {\n    AWTO_T_STYLE_TEXT, AWTO_T_STYLE_ALERT, AWTO_T_STYLE_TIMING, AWTO_T_STYLE_BOOT};") in blk
-    assert "static BYTE AwtoSyncClsOf(WORD usRow)" in blk
+    assert "\nBYTE AwtoSyncClsOf(WORD usRow)" in blk
 
 
 def test_generated_blocks_are_current():
     r = G.rows()
-    assert G.cls_block(r, C.load()) in (ROOT / "fw/osd/console.c").read_text()
+    assert G.cls_block(r, C.load()) in (ROOT / "fw/osd/console_txt.c").read_text()
 
 
 def test_style_palette_constants():

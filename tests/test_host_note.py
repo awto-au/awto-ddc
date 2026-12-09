@@ -62,7 +62,7 @@ def test_decode_prints_the_note_line():
 def test_note_fits_two_console_rows():
     """a full note slot wraps once at most (the console wraps a line to two rows; time columns 22 cells since awto-ddc#354)"""
     h = G.HEADER
-    w, t0 = G.c_int("AWTO_LOG_W_MAIN", G.DBGPOP), G.c_int("AWTO_LOG_TXT0", G.DBGPOP)
+    w, t0 = G.c_int("AWTO_LOG_W_MAIN", G.CONH), G.c_int("AWTO_LOG_TXT0", G.CONH)
     assert G.c_int("AWTO_NOTE_CHARS", h) + t0 <= w + (w - t0)
 
 

@@ -553,7 +553,7 @@ extern void AwtoOsdOfsInit(void);
 #define AWTO_CLK_PLL                                            1
 #define AWTO_CLK_SPI                                            2
 extern unsigned char __code tFONT1_ICON_INFORMATION[];          // awto mark main-menu icon: fw/osd/mark_icon.c (osd_icon_encode.py)
-// #39 key test screen + press log (fw/keys/keytest.c, fw/osd/console.c): read over debug slave 0x35 at map symbol _g_stAwtoKey
+// #39 key test screen + press log (fw/keys/keytest.c, fw/osd/con_panels.c): read over debug slave 0x35 at map symbol _g_stAwtoKey
 // (host: scripts/rtd_keywatch.py --log). Bytes only, so the layout is the same in LE and BE images.
 #define AWTO_KEY_LOG_N                                          16      // press-log entries (ring, newest at index (ucCount - 1) % 16)
 #define AWTO_KEY_REFRESH_MS                                     80      // screen redraw period: 100 ms (10 Hz floor) / 1.25
@@ -645,6 +645,10 @@ extern void AwtoOsdKeyLines(void);
 #define AWTO_IN_UP                                              42
 #define AWTO_IN_AUTO                                            43
 #define AWTO_IN_POWER                                           11
+#define AWTO_TXT_DESCHDR                                        44      // AwtoTxt (fw/osd/gpio_txt.c): DESCRIPTION
+#define AWTO_TXT_LOGHDR                                         45      // AwtoTxt (fw/osd/gpio_txt.c): EVENT LOG
+#define AWTO_TXT_MS                                             46      // AwtoTxt (fw/osd/gpio_txt.c): MS
+#define AWTO_TXT_MARK                                           47      // AwtoTxt (fw/osd/gpio_txt.c): -----
 // GENERATED-END awto_inputs
 #define AWTO_GPIO_LOG_N                                         32
 #define AWTO_GPIO_REFRESH_MS                                    20
@@ -1243,6 +1247,7 @@ extern void AwtoWaitLog(unsigned char ucKind, unsigned int usArg, unsigned int u
 // #139 sync / power-on log (fw/log/sync.c): ring of stage events per episode (power on, switch, wake), on the console /
 // selector and over I2C at map symbol _g_stAwtoSync (host: scripts/sync_log.py, rtd_diag.py --sync). Bytes only (LE = BE layout).
 // GENERATED-BEGIN awto_port_cnt
+#define AWTO_PS_N                                               16       // selector signal rows (fw/awto/portsig.tsv)
 #define AWTO_PS_CNT_N                                           1       // inputs whose rising edges are counted (fw/awto/portsig.tsv cnt rows)
 #define AWTO_PS_COUNT(i, v)                                     { if((v) != 0) { if(i == 28) { g_pucAwtoInCnt[0]++; } } }
 // GENERATED-END awto_port_cnt
@@ -1328,7 +1333,7 @@ typedef char tAwtoVfResPin[(AWTO_VFRES_ADDR == 0xF531) ? 1 : -1];     // pinned:
 extern __xdata unsigned char g_ucAwtoPostFlash;    // != 0: this boot came after a flash; the console holds AWTO_CON_FLASH_HOLD_MS
 extern void AwtoPostFlashCheck(void);
 extern unsigned char AwtoConMode(void);             // console_mode as the console acts on it (Off -> Until signal after a flash)
-extern void AwtoConVfRow(void);                     // fw/osd/console.c: latch the writer progress row (#416)
+extern void AwtoConVfRow(void);                     // fw/osd/console_log.c: latch the writer progress row (#416)
 extern __xdata __at(AWTO_SYNC_ADDR) StAwtoSync g_stAwtoSync;
 extern __xdata StAwtoSyncEv g_stAwtoSyncPin;  // #150: this boot's reason line, kept out of the ring
 // Entry access (8 B ring entry view): AWTO_SYNC_ENT(n) = the entry n lines back (tail / ring, n <= 16 in the DRAM log), AwtoSyncAt(seq) = any
@@ -1697,7 +1702,7 @@ extern void AwtoHtSync(unsigned char *puc);
 #else
 #define AWTO_PS_CABLE_SDK()                                     _TRUE
 #endif
-// selector stage codes (AwtoSyncStage): texts in fw/osd/console.c tAwtoCardS from AWTO_CT_STAGE
+// selector stage codes (AwtoSyncStage): texts in fw/osd/con_text.c tAwtoCardS from AWTO_CT_STAGE
 #define AWTO_SYNC_ST_IDLE                                       0
 #define AWTO_SYNC_ST_SEARCH                                     1
 #define AWTO_SYNC_ST_SCAN                                       2
@@ -2202,7 +2207,7 @@ extern void AwtoPanelForeign(unsigned char ucWhat);
 #define AWTO_OSD_GLYPH_BLANK                                    0       // text-layer glyph id 0 = space
 #define AWTO_OSD_CELL_B2(fg, bg)                                ((unsigned char)(((fg) << 4) | (bg)))     // 1-bit char byte 2: fg / bg 4-bit palette index, bg 0 = transparent
 // Map B (#357): a card in font B (delay set 2) beside the open console (font A). SRAM, words: A rows + end, B rows + end, B cells, A cells, glyphs.
-#define AWTO_MAPB_ROWS                                          15      // tallest card: info card, ACTIVE, with the port rows (console.c static_assert)
+#define AWTO_MAPB_ROWS                                          15      // tallest card: info card, ACTIVE, with the port rows (console.h static_assert)
 #define AWTO_MAPB_COLS                                          34      // widest card: info card ('>' mark + full port names, #357)
 #define AWTO_MAPB_WORDS                                         (AWTO_MAPB_ROWS + 1 + AWTO_MAPB_COLS * AWTO_MAPB_ROWS)
 #define AWTO_PAL_CARDB_INK                                      7       // tAwtoPal blue deep: the console re-uses 1..4 (Realtek blue = its green)

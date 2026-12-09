@@ -2,8 +2,8 @@
 """OSD fit, static half: every fixed-width OSD box row in fw/osd/osd_fit.tsv against its box (build step + fw_gates osdfit).
 
 usage: osd_fit.py [--check] [--tree DIR]
-- Texts: tAwtoCardS (fw/osd/console.c, every #if part counted) by index, literals for formatted worst cases.
-- Constants: #define integers of fw/osd/console.c and fw/sdk/Project/Header/RL6449_Project.h (+ - only).
+- Texts: tAwtoCardS (fw/osd/con_text.c, every #if part counted) by index, literals for formatted worst cases.
+- Constants: #define integers of the OSD screen sources (scripts/con_src.py) and fw/sdk/Project/Header/RL6449_Project.h (+ - only).
 - Also: every tAwtoCardS text fits a message card row (AWTO_CARD_COLS - 2 cells), unless the TSV checks it in a wider box;
   every card that opens in map B beside the console fits the room (AWTO_MAPB_COLS x AWTO_MAPB_ROWS, #357).
 - One line per row: box, text, cells used vs the limit; FAIL names the box, the text and the overflow in cells. Exit 1 on a FAIL.
@@ -15,11 +15,11 @@ import re
 import sys
 from pathlib import Path
 
+import con_src
 from _log import log_line as _log_line
 from _repo import ROOT
 
 LOG = ROOT / "tmp/logs/osd_fit.log"
-CONSOLE = "fw/osd/console.c"
 HEADER = "fw/sdk/Project/Header/RL6449_Project.h"
 TSV = "fw/osd/osd_fit.tsv"
 
@@ -147,7 +147,7 @@ def main():
     ap.add_argument("--check", action="store_true", help="the build / gate form (the same checks; exit 1 on a FAIL)")
     ap.add_argument("--tree", type=Path, default=ROOT)
     a = ap.parse_args()
-    src = (a.tree / CONSOLE).read_text()
+    src = con_src.text(a.tree)
     d = defines([src, (a.tree / HEADER).read_text()])
     ct = card_texts(src)
     res = check(load_rows(a.tree / TSV), d, ct, evaluate("AWTO_CARD_COLS", d)) + mapb_check(d)

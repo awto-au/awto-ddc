@@ -24,7 +24,7 @@ EV_SEL, EV_CON_KEY, EV_CON_DONE = 0xE0, 0x0B, 0x0C
 A0, IDLE = 0xFF09, 0xF8                   # key ADC cells (deadport_sim.py)
 KEY_UP = (A0, 0x38)
 STEP_S = 0.1                              # poll step for the ACTIVE edge: the hold is 3 s, so 0.1 s resolves it
-SRC = (S.ROOT / "fw/osd/console.c", S.ROOT / "fw/sdk/Project/Header/RL6449_Project.h")
+SRC = (S.ROOT / "fw/osd/console.h", S.ROOT / "fw/osd/console.c", S.ROOT / "fw/sdk/Project/Header/RL6449_Project.h")
 
 
 def const(name: str) -> int:

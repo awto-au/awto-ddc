@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import con_src
 import con_wrap_sim as C
 import sync_log as SL
 from _repo import ROOT
@@ -32,9 +33,9 @@ OPEN_S = 4.0            # console open: font load + map clear + backfill (one li
 DRAW_MAX_S = 60.0       # 80 ring lines x 0.34 s per line in the sim (measured 2026-11-21, fast core), x2
 BITE_INSTR = 40_000_000  # boot_sim.py: test cmd 0x4C -> reset = 14 M instr (cmd 0.1 s + warning 1.03 s), x2.5
 RESET_S = 160_000_000   # boot instruction budget (con_wrap_sim)
-_CON = (ROOT / "fw/osd/console.c").read_text()
+_CON = con_src.text(ROOT)
 _DEF = {k: int(re.search(rf"^#define {k}\s+(\d+)", _CON, re.MULTILINE).group(1)) for k in ("AWTO_VIEW_ROWS", "AWTO_LOG_HDR")}
-VIEW_N = _DEF["AWTO_VIEW_ROWS"] - (_DEF["AWTO_LOG_HDR"] + 1) - 2    # console.c AWTO_LOG_VIEW_N: backfill under the episode start row
+VIEW_N = _DEF["AWTO_VIEW_ROWS"] - (_DEF["AWTO_LOG_HDR"] + 1) - 2    # console.h AWTO_LOG_VIEW_N: backfill under the episode start row
 
 
 class KSim(C.Sim):

@@ -25,6 +25,7 @@ from pathlib import Path
 from _log import log_line as _log_line
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import con_src
 import ddc_sim as D
 import fw_sim as S
 import host_time as HT
@@ -41,8 +42,8 @@ T0 = dt.datetime(2026, 11, 12, 8, 45, 10, 250000, dt.timezone(dt.timedelta(hours
 CMD_S = 1.0         # test cmd -> console page drawn: one full draw (~0.3 s sim, boot_sim) x ~3
 CON_S = 4.0         # console auto-open after ACTIVE: settled + one pass (sync_sim sees it within 1 s) x4 for the boot console
 TITLE_RE = re.compile(r"CPU (\d+\.\d) PLL (\d+\.\d) SPI (\d+\.\d) (\d+x\d+ \d+\.\d{3}Hz|NO INPUT) (?:HOST|STALE) (\S+)")
-VIEW_ROWS = int(re.search(r"^#define AWTO_VIEW_ROWS\s+(\d+)", (ROOT / "fw/osd/console.c").read_text(), re.MULTILINE).group(1))   # rows shown at a time
-CON_COLS = 135      # map columns per row (AWTO_CON_COLS, fw/osd/console.c)
+VIEW_ROWS = int(re.search(r"^#define AWTO_VIEW_ROWS\s+(\d+)", con_src.text(ROOT), re.MULTILINE).group(1))   # rows shown at a time
+CON_COLS = 135      # map columns per row (AWTO_CON_COLS, fw/osd/console.h)
 TICK_S = 1.25       # title refresh AWTO_TITLE_MS 1 s x1.25
 TICK_MS = int(TICK_S * 1000)
 STALE_MS = int(re.search(r"^#define AWTO_HT_STALE_MS\s+(\d+)", (ROOT / "fw/sdk/Project/Header/RL6449_Project.h").read_text(), re.MULTILINE).group(1))

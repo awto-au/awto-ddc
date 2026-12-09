@@ -95,7 +95,7 @@ def test_announcements_from_others_get_no_reply(lib):
 
 def test_opcode_name_table_matches_the_firmware_console():
     tsv = [ln.split("\t") for ln in (ROOT / "fw/cec/opcodes.tsv").read_text().splitlines() if ln.strip() and not ln.startswith("#")]
-    src = (ROOT / "fw/osd/console.c").read_text()
+    src = (ROOT / "fw/osd/log_fmt.c").read_text()
     ops = re.search(r"tAwtoCecOp\[\] = \{([^}]*)\}", src).group(1)
     assert [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]+", ops)] == [int(o, 16) for o, _ in tsv]
     names = re.search(r"tAwtoCecNameS\[\] =(.*?);", src, re.DOTALL).group(1)

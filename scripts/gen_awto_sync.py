@@ -4,14 +4,14 @@
 usage: gen_awto_sync.py [--check]
   Rewrites the blocks between `GENERATED-BEGIN <name>` / `GENERATED-END <name>` markers in:
     fw/log/sync.c             awto_sync_rows: event filter / row lookup (id, arg) -> row
-    fw/osd/console.c          awto_sync_text: per-row format + text, one table + one reader (awto-sdcc#39: same bank)
-                              awto_port_sigs: one row per port signal (source, columns, labels)
-    RL6449_Project.h          awto_port_cnt: edge counters the input monitor keeps for `cnt` signals
+    RL6449_Project.h          awto_port_cnt: AWTO_PS_N + the edge counters the input monitor keeps for `cnt` signals
+  Writes fw/osd/console_txt.c whole: per-row format + text, colour class, name rows (each table with its reader, awto-sdcc#39:
+    same bank) and one row per port signal (source, columns, labels).
   The sync.tsv texts are also read by the host decoder (scripts/sync_log.py in awto-ddc main).
   Texts may hold {NAME} / {NAME/DIV}: the integer #define in RL6449_Project.h (resolve(); dev.py build copies the resolved tsv for the host).
   --check: exit 1 when any block is out of date.
   Line width (every run): each row's worst-case console line (longest name / value at every %, port prefix, time column)
-    must fit 2 rows of the main-page log (AWTO_LOG_W_MAIN cells, continuation at AWTO_LOG_TXT0: fw/osd/console.c); exit 1 if not.
+    must fit 2 rows of the main-page log (AWTO_LOG_W_MAIN cells, continuation at AWTO_LOG_TXT0: fw/osd/console.h); exit 1 if not.
 Log: tmp/logs/gen_awto_sync.log
 """
 import argparse
@@ -87,9 +87,9 @@ def logged(r) -> int:
     return sum(x["id"] not in NAME_IDS for x in r)
 
 
-def arr(name, vals, per=16, typ="BYTE"):
+def arr(name, vals, per=16, typ="BYTE", static=True):
     body = ",\n    ".join(", ".join(vals[i:i + per]) for i in range(0, len(vals), per))
-    return f"static const __code {typ} {name}[{len(vals)}] = {{\n    {body}}};"
+    return f"{'static ' if static else ''}const __code {typ} {name}[{len(vals)}] = {{\n    {body}}};"
 
 
 TXT_BANK = 11                                        # 27 KB free there (bank 8: 660 B; bank 13 holds the debug-message block)
@@ -147,7 +147,19 @@ def names_block(r):
         f"#define AWTO_SYNC_NAME_ROW0 {n}                 // text row of name row 0 (= the logged rows)",
         f"#define AWTO_SYNC_NAME_IDS {len(NAME_IDS)}",
         f"#define AWTO_SYNC_NAME_ARGS {NAME_ARGS}",
-        arr("tAwtoSyncNameRow", [str(v) for v in tab], 32)])
+        arr("tAwtoSyncNameRow", [str(v) for v in tab], 32),
+        "",
+        "// #162 step 3: a name from a sync.tsv table row (id 15..18): the row text, or the code in hex when there is no row",
+        "void AwtoSyncName(BYTE ucId, BYTE ucArg)    // no locals: XDATA is full (#162 step 3)",
+        "{",
+        "    if(((BYTE)(ucId - AWTO_SYNC_NAME_FIRST) < AWTO_SYNC_NAME_IDS) && (ucArg < AWTO_SYNC_NAME_ARGS) &&",
+        "       (tAwtoSyncNameRow[(WORD)(ucId - AWTO_SYNC_NAME_FIRST) * AWTO_SYNC_NAME_ARGS + ucArg] != 0))",
+        "    {",
+        "        AwtoSyncTxt(AWTO_SYNC_NAME_ROW0 - 1 + tAwtoSyncNameRow[(WORD)(ucId - AWTO_SYNC_NAME_FIRST) * AWTO_SYNC_NAME_ARGS + ucArg], 0);",
+        "        return;",
+        "    }",
+        "    AwtoPutHex2(ucArg);",
+        "}"])
 
 
 
@@ -159,7 +171,7 @@ def cls_block(r, classes):
     return "\n".join([
         pl, arr("tAwtoSyncCls", [classes[x["cls"]]["style"] for x in r[:n]]),
         pl,
-        "static BYTE AwtoSyncClsOf(WORD usRow)             // console text style of a logged row (colour class, sync_classes.tsv)",
+        "BYTE AwtoSyncClsOf(WORD usRow)             // console text style of a logged row (colour class, sync_classes.tsv)",
         "{",
         "    return tAwtoSyncCls[usRow];",
         "}"])
@@ -183,7 +195,7 @@ def text_block(r, classes=None):
         f"#pragma place group(console_{TXT_BANK})",
         f"static const __code WORD tAwtoSyncTxtOff[{len(r)}] = {{" + ", ".join(str(o) for o in real) + "};",
         f"#pragma place group(console_{TXT_BANK})",
-        "static BYTE AwtoSyncTxt(WORD usRow, BYTE ucPart)   // text after ucPart (0..2) value marks, 0xFF = none; returns the fmt",
+        "BYTE AwtoSyncTxt(WORD usRow, BYTE ucPart)   // text after ucPart (0..2) value marks, 0xFF = none; returns the fmt",
         "{                                                  // usRow: logged row, or AWTO_SYNC_NAME_ROW0 + name row",
         "    const __code char *pc = &tAwtoSyncTxtS[tAwtoSyncTxtOff[usRow]];",
         "",
@@ -278,16 +290,15 @@ def ps_block(s):
         offs.append(pos)
         pos += len(x["label"]) + 1
     return "\n".join([
-        f"#define AWTO_PS_N {len(s)}",
-        arr("tAwtoPsPort", [str(x["port"]) for x in s]),
-        arr("tAwtoPsSrc", [str(x["src"]) for x in s]),
-        f"static const __code WORD tAwtoPsA[{len(s)}] = {{" + ", ".join(f"0x{x['a']:04X}" for x in s) + "};",
-        arr("tAwtoPsB", [f"0x{x['b']:02X}" for x in s]),
-        arr("tAwtoPsCol", [str(x["col"]) for x in s]),
-        arr("tAwtoPsLblCol", [str(x["lcol"]) for x in s]),
+        arr("tAwtoPsPort", [str(x["port"]) for x in s], static=False),
+        arr("tAwtoPsSrc", [str(x["src"]) for x in s], static=False),
+        f"const __code WORD tAwtoPsA[{len(s)}] = {{" + ", ".join(f"0x{x['a']:04X}" for x in s) + "};",
+        arr("tAwtoPsB", [f"0x{x['b']:02X}" for x in s], static=False),
+        arr("tAwtoPsCol", [str(x["col"]) for x in s], static=False),
+        arr("tAwtoPsLblCol", [str(x["lcol"]) for x in s], static=False),
         f'static const __code char tAwtoPsLblS[] = "{lbl}";',
         arr("tAwtoPsLblOff", [str(o) for o in offs]),
-        "static void AwtoPsLbl(BYTE ucRow)                  // signal label (one table + its reader, awto-sdcc#39)",
+        "void AwtoPsLbl(BYTE ucRow)                  // signal label (one table + its reader, awto-sdcc#39)",
         "{",
         "    const __code char *pc = &tAwtoPsLblS[tAwtoPsLblOff[ucRow]];",
         "",
@@ -298,15 +309,18 @@ def ps_block(s):
         "}"])
 
 
-def cnt_block(cnts):
-    L = [f"#define AWTO_PS_CNT_N                                           {len(cnts)}       // inputs whose rising edges are counted (fw/awto/portsig.tsv cnt rows)"]
+def cnt_block(cnts, n_sigs):
+    L = [f"#define AWTO_PS_N                                               {n_sigs}       // selector signal rows (fw/awto/portsig.tsv)",
+         f"#define AWTO_PS_CNT_N                                           {len(cnts)}       // inputs whose rising edges are counted (fw/awto/portsig.tsv cnt rows)"]
     body = " ".join(f"if(i == {ix}) {{ g_pucAwtoInCnt[{k}]++; }}" for k, ix in enumerate(cnts))
     L.append(f"#define AWTO_PS_COUNT(i, v)                                     {{ if((v) != 0) {{ {body} }} }}")
     return "\n".join(L)
 
 
 # ---- console line width (Dan 2026-11-12: no line clipped): worst case per row vs the console log row ---------------------
-DBGPOP = OSDCARD = ROOT / "fw/osd/console.c"
+CONH = ROOT / "fw/osd/console.h"                     # console layout + AWTO_CT_* text ids
+CARDS = ROOT / "fw/osd/con_text.c"                   # tAwtoCardS
+CONSOLE_TXT = ROOT / "fw/osd/console_txt.c"          # this script owns it whole
 GLOBAL_H = ROOT / "fw/sdk/Kernel/Common/Global.h"
 DEF_RE = re.compile(r"^#define[ \t]+(\w+)[ \t]+([^/\n]+?)[ \t]*(?://.*)?$", re.MULTILINE)
 DW = 10                                              # digits of a 32-bit ring value (every value field is a DWORD)
@@ -329,11 +343,11 @@ def c_int(name: str, path: Path) -> int:
 
 def card(name: str) -> str:
     """text AWTO_CT_<name> of tAwtoCardS (port names, units, DP rates the formats print)"""
-    t = OSDCARD.read_text()
+    t = CARDS.read_text()
     lit = t[t.index("tAwtoCardS[] ="):]
     parts = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', lit[:lit.index(";")])).split("\\0")
     base, _, k = name.partition("+")
-    return parts[c_int("AWTO_CT_" + base, OSDCARD) + int(k or 0)]
+    return parts[c_int("AWTO_CT_" + base, CONH) + int(k or 0)]
 
 
 def names(r: list, ident: int) -> list:
@@ -446,7 +460,7 @@ MON_BEAT = (3, 5, 6, 4, 2)                           # fw/diag/monitor.c push or
 def line_check(r: list, wraps: bool = False) -> int:
     """every row's worst-case line in at most 2 rows of the main-page log; the host time line + its fw tail in one row
     (AwtoConLogTail moves cells, no wrap there). Returns the number of failures; widths read from the firmware."""
-    w, txt0 = c_int("AWTO_LOG_W_MAIN", DBGPOP), c_int("AWTO_LOG_TXT0", DBGPOP)
+    w, txt0 = c_int("AWTO_LOG_W_MAIN", CONH), c_int("AWTO_LOG_TXT0", CONH)
     dmax = max(int(n) for n in re.findall(r"^#define\s+_D(\d)_INPUT_PORT\b", GLOBAL_H.read_text(), re.MULTILINE))
     port = [card("DP"), card("HDMI") + str(dmax), card("PORT") + str(dmax)]
     bad, rep = 0, []
@@ -481,6 +495,19 @@ def line_check(r: list, wraps: bool = False) -> int:
     return bad
 
 
+def txt_file(r: list, s: list) -> str:
+    """fw/osd/console_txt.c, whole: selector port signals + sync log texts, each table with its reader"""
+    return "\n".join([
+        "// Generated by scripts/gen_awto_sync.py from fw/awto/sync.tsv, sync_classes.tsv and portsig.tsv: do not edit, rerun the script.",
+        "// Each table with its one reader: a table read by movc sits in its reader's bank (awto-sdcc#39).",
+        '#include "UserCommonInclude.h"',
+        '#include "console.h"',
+        "",
+        "#if(_OSD_TYPE == _REALTEK_2014_OSD)",
+        ps_block(s), "", text_block(r), "",
+        "#endif//#if(_OSD_TYPE == _REALTEK_2014_OSD)", ""])
+
+
 def patch(path: Path, name: str, block: str):
     b, e = f"GENERATED-BEGIN {name}", f"GENERATED-END {name}"
     t = path.read_text()
@@ -498,15 +525,14 @@ def main():
     s, cnts = port_sigs()
     stale = 0
     for path, name, blk in ((ROOT / "fw/log/sync.c", "awto_sync_rows", rows_block(r)),
-                            (OSDCARD, "awto_sync_text", text_block(r)),
-                            (OSDCARD, "awto_port_sigs", ps_block(s)),
-                            (ROOT / "fw/sdk/Project/Header/RL6449_Project.h", "awto_port_cnt", cnt_block(cnts))):
-        new, old = patch(path, name, blk)
+                            (CONSOLE_TXT, None, txt_file(r, s)),
+                            (ROOT / "fw/sdk/Project/Header/RL6449_Project.h", "awto_port_cnt", cnt_block(cnts, len(s)))):
+        new, old = patch(path, name, blk) if name else (blk, path.read_text() if path.is_file() else "")
         if new != old:
             stale += 1
             if not a.check:
                 path.write_text(new)
-            log(f"{path.name} {name}: {'out of date' if a.check else 'rewritten'}")
+            log(f"{path.name} {name or '(whole file)'}: {'out of date' if a.check else 'rewritten'}")
     log(f"{len(r)} sync rows; {stale} block(s) changed")
     bad = line_check(r, a.wraps)
     return 1 if (a.check and stale) or bad else 0

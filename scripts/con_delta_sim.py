@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import con_src
 import con_wrap_sim as W
 import host_time as HT
 import osd_model as M
@@ -44,7 +45,7 @@ T0 = dt.datetime(2026, 11, 27, 15, 18, 14, 833000, dt.timezone(dt.timedelta(hour
 FILLER = (0xE7, 3, 0)                   # "D1 EDID read" (AWTO_SYNC_EV_EDID): a plain row, never joined
 OVERFLOW_N = 200                        # lines added to the boot episode: past the console map (57 rows), the 88-line window and a seq wrap (176)
 JOIN_PAIR = ((0xEA, 2, 2001), (0xEA, 4, 1150 << 8 | 0xD4))     # monitor IOSC + uptime rows (AWTO_MON_EV_TRIM / _UP)
-ALERT = int(re.search(r"^#define AWTO_PAL_DIAG_ALERT\s+(\d+)", (ROOT / "fw/osd/console.c").read_text() + (ROOT / "fw/sdk/Project/Header/RL6449_Project.h").read_text(), re.MULTILINE).group(1))
+ALERT = int(re.search(r"^#define AWTO_PAL_DIAG_ALERT\s+(\d+)", con_src.text(ROOT) + (ROOT / "fw/sdk/Project/Header/RL6449_Project.h").read_text(), re.MULTILINE).group(1))
 
 
 def say(s: str):
@@ -172,7 +173,7 @@ def raw_entries(s: W.Sim, a0: int) -> tuple[int, list[tuple]]:
 
 
 def starts_of(ents: list[tuple]) -> list[tuple]:
-    """episode starts by the firmware's rule (fw/osd/console.c AwtoLnDelta), from RL6449_Project.h: boot line, BEGIN not power-on / IN"""
+    """episode starts by the firmware's rule (fw/osd/console_log.c AwtoLnDelta), from RL6449_Project.h: boot line, BEGIN not power-on / IN"""
     return [e for e in ents if e[1] == HDEF["AWTO_SYNC_EV_BOOT"] or (e[1] == HDEF["AWTO_SYNC_EV_BEGIN"] and e[2] != HDEF["AWTO_SYNC_K_POWER_ON"]
                                                                      and e[4] >> 24 != HDEF["AWTO_SYNC_BEGIN_IN"])]
 
