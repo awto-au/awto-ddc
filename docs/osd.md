@@ -77,7 +77,9 @@ Never write bare "vendor": say which one.
 - Information card (input info pop-up, `OsdDispOsdMessage`, `fw/osd/console.c`; #357)
   - On screen `_AWTO_INFO_POPUP_SEC` = 11 s (base 6 + 5, Dan 2026-11-27): one timer for every sync to ACTIVE (boot, switch, wake, VCP 0x60 / KVM, fast path).
   - Row "Found by" = `g_ucAwtoSelWhy` (`AWTO_SEL_WHY_*`, `RL6449_Project.h`; also the F0 sync line arg): Fixed, stored / Auto, previous / Auto, other / Other scan / Input selector / KVM / menu / Fast switch / Fast wake.
+  - Rows (Dan 2026-12-09): Input, Resolution, Refresh, Pixel clock, Colour (`GET_COLOR_SPACE` / `GET_COLOR_DEPTH`, as the format sync line), Link (DP lanes + rate; HDMI version / 1:10 or 1:40 / scrambled from `SCRAM_DET`; DVI), Found by, Sync time (`g_usAwtoSyncMs` = the sync DONE line's ACTIVE ms: episode start to ACTIVE), Firmware (build tag); then one row per board port in selector order: `>` on the input on screen, its icon, name, state (selector texts). Not ACTIVE: Input, Status, Firmware, ports. HDCP / H frequency / swing rows removed (their text ids stay as empty slots).
   - Width `AWTO_INFO_COLS` (value column + frame cell); close line `pop-up closed: its on-screen time ran out, up N ms`.
+  - Sim renders: `scripts/card_shot.py --only info,console_info [--input dp]` (DP-1 source: `fw_sim_dp.session_dp`). Goldens paint out sync time + firmware (`osd_golden.py` VARY).
   - Console open (e.g. `console_mode` Always): the card is suppressed (`pop-up suppressed: the console is open ...`). Card in its own OSD window next to the console: in progress (Dan 2026-11-27, #357).
 - OSD fit check (#357): static `scripts/osd_fit.py` + `fw/osd/osd_fit.tsv` (build step + gate `osdfit`); sim gate `osdfitsim` (extensive); firmware guard `AwtoFitCheck` logs `OSD text row cut: N cell(s) over its box`. Log panes (selector, GPIO page) are exempt (`AWTO_FIT_OFF`); wrapping them like the main console: decided (Dan 2026-11-27, #357), not built.
 - Boot splash: registry `boot_splash` (default On): big Pac-Man (flash screen drawing, title AWTO) on a cold power-up only, drawn in the first INITIAL main pass until ACTIVE / key / console / 3 s: [flash-screen.md](flash-screen.md) "Boot splash".
@@ -121,6 +123,7 @@ Never write bare "vendor": say which one.
   - 0x01..0x05 = key messages menu (AUTO) / UP / DOWN / exit (MENU) / SOURCE, injected.
   - 0x10+n = OSD event n.
   - 0x20 / 0x26 = debug pop-up (console), 0x27 = clear holds.
+  - 0x72 = info card held (`osd info-hold`): its timeout does not close it; a front key closes it and then acts, 0x27 closes it (#28, #357).
   - 0x21 / 0x24 / 0x25: free (were the boot logo, removed in #144).
   - 0x41 / 0x42 key test, 0x43 / 0x44 GPIO panel.
   - 0x28 / 0x29 = debug messages on / off (NVRAM, #74).
@@ -151,6 +154,7 @@ Never write bare "vendor": say which one.
 
 ## Source selector: take of a port with no cable (Dan 2026-11-19, replaces the #84 refusal for the selector)
 - SOURCE opens the selector (rows Auto, HDMI-1 = D2, HDMI-2 = D3, DP-1 = D1: the old SDK order, #137 q1); SOURCE / UP step, DOWN back, AUTO takes, MENU cancels, 2 s idle after a step takes.
+- Each port row starts with its input icon (DP / HDMI, 16 px): [osd/icons.md](osd/icons.md).
 - The rows show the live cable / clock / AUX detects; the selector does not scan on open.
 - No signal / no cable / no support while it is open: the SDK card does not replace it (sync line `pop-up suppressed: the input selector is open and keeps the screen (message N)`); it stays on its own 60 s sleep timer (no support: #141 q3, Dan 2026-12-08).
 - Take of a port with no cable: switched anyway, sync line `input selector:% taken, no cable: no-signal card, dead-port auto search held off`, switch log 0xB8 arg 4. The SDK no-cable / no-signal card for that port shows.
@@ -163,7 +167,8 @@ Never write bare "vendor": say which one.
 ## Map B card beside the console (#357)
 - Dan 2026-11-27: the info card in its own OSD window while the console stays open. The chip has 2 text maps (font A, font B: `0x3A18[3]` fontx2_en), 2 delay sets, 26 window rectangles; a window holds no text, so the card's own window is font B.
 - With the console open (any page) every message card (`OsdDispOsdMessage`, info card, saving card) opens in font B on delay set 2, top right; the console keeps font A, its windows 0..2 and its roll-up. The selector, backlight bar and menus keep the font A path (they replace the console, as before).
-- SRAM (words, console open): A rows 0..56 + end 57, B rows 58..69 + end 70, B cells 71..418 (room `AWTO_MAPB_WORDS` = 29 x 12 + 13), A cells 419..8170, glyphs 8171..9025.
+- SRAM (words, console open): A rows 0..55 + end 56, B rows 57..71 + end 72, B cells 73..552 (room `AWTO_MAPB_WORDS` = 32 x 15 + 16), A cells 553..8168, glyphs from 8169 (console font, then the icon tiles when a card or the selector draws one).
+- Console map 136 x 56 (roll-up room 6 rows): each map B room growth costs console rows (2026-11-27: 57 rows; 2026-12-09: 56, for the 15-row info card). GPIO-page panels start at row 50, the first row below the view; rows past the map are not drawn (`AwtoTextAt`).
 - Shared by both maps: glyphs (one font base: the card uses the console font), palette (card colours 7 blue deep / 5 grey / 15 white: 1..4 are the console's green), global scale.
 - Card look: opaque cells (title row white on blue, body blue on white), no frame windows: windows on delay set 2 are untested (OT-6).
 - Roll-up: regdb `fs_base1` "not effective when ROLL-UP": while B shows, roll-up is off and font A scrolls by `row_base0` / `fs_base0` alone (`osd_tc_scroll` writes them at every step); B off puts roll-up back.

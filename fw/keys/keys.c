@@ -157,6 +157,10 @@ static void AwtoKeyRouteDo(BYTE ucK, BYTE ucEv)
         }
         return;
     }
+    if((isr_g_stAwtoDiag.ucHold & AWTO_HOLD_INFO) != 0)
+    {
+        AwtoInfoRelease();                      // held info card (#28, 0x72): a key closes it, then acts as with it gone
+    }
     if(ucK == AWTO_K_POWER)
     {
         if(AWTO_KEY_TEST_ON())

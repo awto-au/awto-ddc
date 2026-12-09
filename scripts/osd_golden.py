@@ -5,6 +5,7 @@ usage: AWTO_SIM_CORE=fast osd_golden.py BIN MAP [--bless] [--only NAME,...]   (e
 - One fw_sim boot at 1080p60, the card_shot.py shot list (same commands, same order), grey picture, model osd_model.render.
 - Per shot (OSD off = golden.tsv origin -1, -1): the OSD box crop (16 px margin) at 1x vs tests/golden/osd_cards/<name>.png, pixels exact; box origin vs golden.tsv.
 - Not checked: SKIP shots (console, console_info, gpio): they show the build tag and boot timings, which change with every image.
+- VARY cells (info card: sync time, firmware tag, #357) are painted out in the render and the golden alike.
 - --bless: write the renders as the new goldens (after a deliberate UI or model change; review the diff PNGs first).
 - A difference writes tmp/osd_golden/<name>_{got,diff}.png (diff = changed pixels red).
 Exact compare, no tolerance: the sim is deterministic (same image -> same pixels, checked twice 2026-11-27).
@@ -27,6 +28,8 @@ LOG = ROOT / "tmp/logs/osd_golden.log"
 GOLD = ROOT / "tests/golden/osd_cards"
 OUT = ROOT / "tmp/osd_golden"
 MODE, BG, MARGIN = "1080p60", "grey", 16
+CELL_W, CELL_H = 8, 18                                    # card font cell at 1x (Spleen 8x16, the default font)
+VARY = {"info": ((9, 10), 13), "menu": ((9, 10), 13)}                            # shot -> (card rows, first value column) that change per image: sync time, firmware tag
 SKIP = {"console", "console_info", "gpio", "selector_key"}   # build tag + boot timings on screen: differ per image. selector_key: its sync-log pane shows live AwtoMs ms-since-reset stamps (cycle-exact, shift a few ms per build) (#396)
 
 
@@ -45,6 +48,17 @@ def crop(st) -> tuple[np.ndarray, tuple] | None:
     return img[y0:ys.max() + 1 + MARGIN, x0:xs.max() + 1 + MARGIN], (int(x0), int(y0))
 
 
+def vary(name: str, r):
+    """VARY cells of a crop painted with the picture colour (the crop starts MARGIN px before the card box)"""
+    if r is None or name not in VARY:
+        return r
+    rows, col = VARY[name]
+    img = r[0].copy()
+    for row in rows:
+        img[MARGIN + row * CELL_H:MARGIN + (row + 1) * CELL_H, MARGIN + col * CELL_W:] = img[0, 0]
+    return img, r[1]
+
+
 def shots(a) -> dict:
     out = {}
     s = R.Session(a.bin, a.map, MODE)
@@ -59,7 +73,7 @@ def shots(a) -> dict:
             s.bus.wait(a.wait)
             if name in SKIP or (a.only and name not in a.only):
                 continue
-            out[name] = crop(s.snap())
+            out[name] = vary(name, crop(s.snap()))
     finally:
         s.bus.close()
     return out

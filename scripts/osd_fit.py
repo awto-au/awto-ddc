@@ -115,7 +115,7 @@ def check(rows, d, ct, card_cols=None):
     return out
 
 
-MAPB_BOXES = [("info card (DP, ACTIVE)", "AWTO_INFO_COLS", "AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_DP + 1"),
+MAPB_BOXES = [("info card (ACTIVE, port rows)", "AWTO_INFO_COLS", "AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_PORTS + 1"),
               ("message card", "AWTO_CARD_COLS", "AWTO_MSG_ROWS")]
 
 

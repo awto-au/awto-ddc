@@ -61,12 +61,12 @@ static __xdata BYTE s_ucLogI;                   // GPIO page backfill: change-ri
 // One diagnostic console (AwtoDiagConsole), #144: 136 x 50 shown, Spleen 8x16 at 2x (2176 x 1836 px on the 4K panel).
 // Pages: main (power-on, auto-open) = title + sync / power event log, full width; GPIO (#157) = input table + input changes.
 // Main page = terminal: lines added at the bottom, the map rolls up (hardware roll-up). GPIO page: key test, debug,
-// watchdog below the view (UP / DOWN scroll). Map 136 x 57 + the map B room (#357): rows + 1 + room + cols x rows < 8192 (docs/osd.md);
-// 7 rows roll-up room (8 before #357, Dan #157: one map row went to the map B card room).
+// watchdog below the view (UP / DOWN scroll). Map 136 x 56 + the map B room (#357): rows + 1 + room + cols x rows < 8192 (docs/osd.md);
+// 6 rows roll-up room (8 before #357; one map row each to the map B card room, #357 2026-11-27 and the 15-row info card 2026-12-09).
 #define AWTO_PANEL_ACTIVE_W_MM  597             // Innolux M280DCA-E3B active width (docs/monitors/panel-innolux-m280dca-e3b.md)
 #define AWTO_CON_EDGE_MM    10                  // console box from the left and bottom edges (Dan 2026-11-13)
 #define AWTO_CON_EDGE_PX    ((WORD)((DWORD)_PANEL_DH_WIDTH * AWTO_CON_EDGE_MM / AWTO_PANEL_ACTIVE_W_MM))   // 64 px
-#define AWTO_CON_ROWS       56                  // map rows (+ the pad row AwtoTextOpen adds)
+#define AWTO_CON_ROWS       55                  // map rows (+ the pad row AwtoTextOpen adds)
 #define AWTO_OSD_FETCH_END  8192                // map fetch crosses this word wrong ([hw] unit 2, docs/osd/limits.md)
 #define AWTO_OSD_FS_END     4096                // fs_base0 / fs_base1: 12 bit
 static_assert((AWTO_CON_ROWS + 2) + AWTO_MAPB_WORDS + (WORD)AWTO_CON_COLS * (AWTO_CON_ROWS + 1) < AWTO_OSD_FETCH_END);
@@ -88,7 +88,7 @@ static __data BYTE d_s_ucConOpen;                // 0 closed, else the page: AWT
 static BYTE s_ucPanelCol;
 static BYTE s_ucPanelRow;
 static const __code BYTE tAwtoPanelCol[3] = {1, 1, 40};
-static const __code BYTE tAwtoPanelRow[3] = {2, 52, 52};
+static const __code BYTE tAwtoPanelRow[3] = {2, 50, 50};    // GPIO page panels: first row below the view (map ends at row AWTO_CON_ROWS)
 static const __code BYTE tAwtoPanelW[3] = {60, 36, 36};
 
 // The console owns the OSD only while its map is the one in place. A mode reset or an SDK pop-up replaces the map: then drawing
@@ -319,6 +319,10 @@ static void AwtoTextAt(BYTE ucRow, BYTE ucCol, char __xdata *pc, BYTE ucN, BYTE 
 {
     BYTE ucI;
 
+    if(ucRow >= g_ucOsdHeight)
+    {
+        return;                                 // past the map: SRAM after it is the next map / the glyph table
+    }
     for(ucI = 0; ucI < ucN; ucI++)
     {
         pc[ucI] = osd_font_glyph(pc[ucI]);
@@ -1005,14 +1009,18 @@ static const __code BYTE tAwtoSrcType[] = {_D2_INPUT_PORT_TYPE, _D3_INPUT_PORT_T
 #define AWTO_SRC_STATE_COL  15                  // selector: port state column
 #define AWTO_SRC_ROW0       AWTO_CARD_ROW0
 #define AWTO_INFO_VAL_COL   13                  // info card: value column
-#define AWTO_INFO_VAL_W     15                  // widest info value: DP swing / pre-emphasis "3/3 3/3 3/3 3/3"
+#define AWTO_INFO_VAL_W     18                  // widest info value: colour "YCbCr 4:2:2 10 bit", link "2.0 1:40 scrambled"
 #define AWTO_INFO_COLS      (AWTO_INFO_VAL_COL + AWTO_INFO_VAL_W + 1)   // + the frame cell (scripts/osd_fit.py checks it)
-#define AWTO_INFO_ROWS_ACT  7                   // info card, ACTIVE: input, resolution, refresh, H freq, pixel clock, HDCP, found by
-#define AWTO_INFO_ROWS_IDLE 2                   // not ACTIVE: input, status
-#define AWTO_INFO_ROWS_DP   2                   // + DP link, swing / pre-emphasis
+#define AWTO_INFO_ROWS_ACT  9                   // info card, ACTIVE: input, resolution, refresh, pixel clock, colour, link, found by, sync time, firmware
+#define AWTO_INFO_ROWS_IDLE 3                   // not ACTIVE: input, status, firmware
+#define AWTO_INFO_ROWS_PORTS 3                 // + one row per board port, the input on screen marked (Dan 2026-12-09, #357)
+#define AWTO_INFO_MARK      '>'                 // port row cell 1: the input on screen
+#define AWTO_INFO_ICON_COL  2                   // port row: icon cells 2..3, name from cell 5
+#define AWTO_INFO_GAP       "    "              // port row cells 1..4 for an inactive port: no mark, icon, a space
 #define AWTO_MSG_ROWS       (AWTO_CARD_ROW0 + 3)                    // message card: message, second line, pad row
 static_assert((AWTO_INFO_COLS <= AWTO_MAPB_COLS) && (AWTO_CARD_COLS <= AWTO_MAPB_COLS));      // every map B card fits its room (#357)
-static_assert((AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_DP + 1 <= AWTO_MAPB_ROWS) && (AWTO_MSG_ROWS <= AWTO_MAPB_ROWS));
+static_assert(AWTO_INFO_ROWS_PORTS == AWTO_SRC_PORTS);
+static_assert((AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_PORTS + 1 <= AWTO_MAPB_ROWS) && (AWTO_MSG_ROWS <= AWTO_MAPB_ROWS));
 #define AWTO_WIN_FRAME      0                   // window ids as the awto menu (awto-rtdfw ui.c)
 #define AWTO_WIN_INSET      1
 #define AWTO_WIN_TITLE      2
@@ -1042,15 +1050,13 @@ static_assert((AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_DP + 1 <= AW
 #define AWTO_CT_INFO        20
 #define AWTO_CT_RES         21
 #define AWTO_CT_REFRESH     22
-#define AWTO_CT_HFREQ       23
+#define AWTO_CT_FREE23      23                  // empty slot (was H frequency, Dan 2026-12-09)
 #define AWTO_CT_PCLK        24
-#define AWTO_CT_HDCP        25
-#define AWTO_CT_DPLINK      26
-#define AWTO_CT_SWING       27
+#define AWTO_CT_FREE25      25                  // empty slot (was HDCP, Dan 2026-12-09)
+#define AWTO_CT_LINK        26                  // every input: DP lanes + rate, HDMI version / TMDS ratio / scrambling
+#define AWTO_CT_FREE27      27                  // empty slot: text ids are logged (ED lines), later ids keep their numbers
 #define AWTO_CT_STATUS      28
-#define AWTO_CT_HZ          29                  // + 1 kHz, + 2 MHz
-#define AWTO_CT_OFF         32
-#define AWTO_CT_SINK        33                  // + 1 = repeater
+#define AWTO_CT_HZ          29                  // + 2 MHz (+ 1 kHz, 32 off, 33 sink, 34 repeater: empty slots since 2026-12-09)
 #define AWTO_CT_LANES       35
 #define AWTO_CT_RBR         36                  // + 1 HBR, + 2 HBR2
 #define AWTO_CT_STAGE       39                  // + AWTO_SYNC_ST_* (#139)
@@ -1073,11 +1079,23 @@ static_assert((AWTO_CARD_ROW0 + AWTO_INFO_ROWS_ACT + AWTO_INFO_ROWS_DP + 1 <= AW
 #else
 #define AWTO_CT_NO_MULTISTREAM    AWTO_CT_COND        // _OSD_DISP_MST_WARNING_MSG
 #endif
+#if((_FREEZE_SUPPORT == _ON) && (_DP_MST_SUPPORT == _ON))     // both first: scripts/osd_fit.py reads the first #define (all #if texts counted)
+#define AWTO_CT_COND_N      2
+#elif((_FREEZE_SUPPORT == _ON) || (_DP_MST_SUPPORT == _ON))
+#define AWTO_CT_COND_N      1
+#else
+#define AWTO_CT_COND_N      0
+#endif
+#define AWTO_CT_COLOUR      (AWTO_CT_COND + AWTO_CT_COND_N)     // info card rows added 2026-12-09 (#357), after every earlier id
+#define AWTO_CT_SYNCT       (AWTO_CT_COLOUR + 1)
+#define AWTO_CT_FW          (AWTO_CT_COLOUR + 2)
+#define AWTO_CT_CSPACE      (AWTO_CT_COLOUR + 3)                // + EnumColorSpace (Global.h): RGB, YCbCr 4:2:2 / 4:4:4 / 4:2:0, YPbPr, Y only, RAW
+#define AWTO_CT_CSPACES     7
 static const __code char tAwtoCardS[] =
     "Input\0Auto select\0DP-1\0HDMI-\0Input D\0no cable\0no signal\0ready\0ACTIVE\0"
     "AWTO\0No signal\0No cable\0Not supported\0Auto adjust\0Auto colour\0DDC/CI on \0Power saving\0Panel uniformity\0On\0Off\0"
-    "Information\0Resolution\0Refresh\0H frequency\0Pixel clock\0HDCP\0DP link\0Swing/pre\0Status\0"
-    " Hz\0 kHz\0 MHz\0off\0 sink\0 repeater\0 lanes \0RBR\0HBR\0HBR2\0"
+    "Information\0Resolution\0Refresh\0\0Pixel clock\0\0Link\0\0Status\0"
+    " Hz\0\0 MHz\0\0\0\0 lanes \0RBR\0HBR\0HBR2\0"
     "idle\0search\0scan\0stable\0measure\0timing ok\0display set\0active\0no signal\0no support\0sleep\0off\0fast path\0init\0"
     "HBR3\0Sync log\0no link\0TMDS \0Saving to memory\0Backlight\0disabled\0RESET TO DEFAULTS\0in \0 s\0"
     "Found by\0Fixed, stored\0Auto, previous\0Auto, other\0Other scan\0Input selector\0KVM / menu\0Fast switch\0Fast wake\0"
@@ -1088,6 +1106,7 @@ static const __code char tAwtoCardS[] =
 #if(_DP_MST_SUPPORT == _ON)
     "MST not supported\0"
 #endif
+    "Colour\0Sync time\0Firmware\0RGB\0YCbCr 4:2:2\0YCbCr 4:4:4\0YCbCr 4:2:0\0YPbPr\0Y only\0RAW\0"
     ;
 
 static void AwtoCardTxt(BYTE ucI)               // appends text ucI to the composed row (AwtoPut*)
@@ -1168,7 +1187,10 @@ void AwtoCardTimeout(void)
 {
     if(g_ucAwtoMapB != 0)
     {
-        osd_tc_b_off(AWTO_CARD_MAPB_TIMEOUT);   // the map B card goes, the console stays (#357)
+        if((isr_g_stAwtoDiag.ucHold & AWTO_HOLD_INFO) == 0)
+        {
+            osd_tc_b_off(AWTO_CARD_MAPB_TIMEOUT);   // the map B card goes, the console stays (#357)
+        }
         return;
     }
     if((GET_OSD_STATE() == _MENU_NONE) && (g_ucAwtoCardUp != 0) && (AwtoHoldBlocksDisable() == _FALSE))
@@ -1176,6 +1198,18 @@ void AwtoCardTimeout(void)
         AwtoSyncPush(AWTO_SYNC_EV_CARD, AWTO_CARD_CLOSE_TIMEOUT, (WORD)((WORD)AwtoMs() - s_usCardOpenMs));
     }
     OsdDispDisableOsd();
+}
+
+// Held info card (#28, test cmd 0x72) released by a front key or 0x27: the card goes (map B: the console stays)
+void AwtoInfoRelease(void)
+{
+    isr_g_stAwtoDiag.ucHold &= ~AWTO_HOLD_INFO;
+    if(g_ucAwtoMapB != 0)
+    {
+        osd_tc_b_off(AWTO_CARD_MAPB_GONE);
+        return;
+    }
+    OsdDispDisableOsd();                        // still blocked if another hold is set
 }
 
 static void AwtoCardShow(void)
@@ -1594,7 +1628,7 @@ static void AwtoPutMon(BYTE ucArg);            // fmt mon: health monitor rows (
 // Joined rows: the next line shares the row when the pair is listed and came within AWTO_LN_JOIN_MS: pushes of one call, a console
 // line drawn per push between them (2 ms seen, sim boot, awto-ddc#354) x1.25. The live draw skips one call for the rest (AwtoConLogSync).
 #define AWTO_LN_JOIN_MS     3
-#define AWTO_LN_MON(a, x)   (((a) == AWTO_SYNC_EV_MON) && ((x) != AWTO_MON_EV_ADC) && ((x) != AWTO_MON_EV_CACHE))  // heartbeat rows (ADC move / cache rate: own row)
+#define AWTO_LN_MON(a, x)   (((a) == AWTO_SYNC_EV_MON) && ((x) != AWTO_MON_EV_ADC))   // heartbeat rows, cache rate included (#422); ADC move: own row
 #define AWTO_LN_PAIR(a, x, b, y)    ((AWTO_LN_MON(a, x) && AWTO_LN_MON(b, y)) || (((a) == AWTO_SYNC_EV_FBUF) && ((b) == AWTO_SYNC_EV_MCFG)) || \
                                      (((a) == AWTO_SYNC_EV_DVF) && ((b) == AWTO_SYNC_EV_SCALE)) || (((a) == AWTO_SYNC_EV_SCALE) && ((b) == AWTO_SYNC_EV_LIMIT)) || \
                                      (((a) == AWTO_SYNC_EV_VFREQ) && ((b) == AWTO_SYNC_EV_PCLK)))
@@ -2215,6 +2249,21 @@ static void AwtoSrcLog(void)                    // the last AWTO_SRC_LOGN lines 
     s_ucLnWide = 1;
 }
 
+// Port item i: its input icon (16 px DP / HDMI, #265 m99) in cells ucCol, ucCol + 1 of row ucRow; 8 px fonts only (else the cells stay blank)
+#define AWTO_SRC_ICON_GAP   "   "               // cells 1..3 before the port name: icon + a space
+static void AwtoPortIcon(BYTE ucI, BYTE ucRow, BYTE ucCol, BYTE ucStyle)
+{
+    BYTE ucIcon = ((tAwtoSrcType[ucI - 1] & 0x0F) == _PORT_DP) ? AWTO_ICON_DP : AWTO_ICON_HDMI;
+
+    if(osd_icons_load() == 0)
+    {
+        return;
+    }
+    s_pcAwtoRow[1] = osd_icon_tile(ucIcon, AWTO_ICON_SMALL);      // after AwtoTextLine: cell 0 stays ' ' for the next row
+    s_pcAwtoRow[2] = osd_icon_tile(ucIcon, AWTO_ICON_SMALL + 1);
+    osd_tc_cells(s_ucPanelRow + ucRow, s_ucPanelCol + ucCol, (BYTE __xdata *)&s_pcAwtoRow[1], 2, ucStyle);
+}
+
 static void AwtoSourceRows(void)                // Auto, then each port with its state, signals, stage and rate; the log
 {
     BYTE ucSel = AwtoSrcSel();
@@ -2231,8 +2280,10 @@ static void AwtoSourceRows(void)                // Auto, then each port with its
             AwtoTextLine(AWTO_SRC_ROW0, AwtoSrcStyle(0));
             continue;
         }
+        AwtoPutStr(AWTO_SRC_ICON_GAP);
         AwtoPortName(AwtoSrcPort(ucI));
         AwtoTextLine(AWTO_SRC_PROW(ucI), AwtoSrcStyle(ucI));
+        AwtoPortIcon(ucI, AWTO_SRC_PROW(ucI), 1, AwtoSrcStyle(ucI));
         for(ucR = 0; ucR < AWTO_PS_N; ucR++)          // signal labels; values follow
         {
             if(AWTO_SRC_ROW_OF(tAwtoPsPort[ucR]) == ucI)
@@ -2647,7 +2698,8 @@ void AwtoOsdSyncPoll(void)
         AwtoConLogSync();
         AwtoConTitlePoll();                     // #157 live title fields
     }
-    if((g_ucAwtoMapB != 0) && (s_usCardBLimMs != 0) && ((WORD)((WORD)AwtoMs() - s_usCardOpenMs) >= s_usCardBLimMs))
+    if((g_ucAwtoMapB != 0) && (s_usCardBLimMs != 0) && ((isr_g_stAwtoDiag.ucHold & AWTO_HOLD_INFO) == 0) &&
+       ((WORD)((WORD)AwtoMs() - s_usCardOpenMs) >= s_usCardBLimMs))
     {
         s_usCardBLimMs = 0;
         osd_tc_b_off(AWTO_CARD_MAPB_TIMEOUT);   // #357: the card's own time ran out; the console stays
@@ -2694,16 +2746,56 @@ static void AwtoInfoTenths(WORD usV)            // SDK 0.1-unit value (no exact 
     AwtoPutNum(usV % 10, 1);
 }
 
-// Input information (DOWN, mode ACTIVE): what the SDK pop-up showed, exact frequencies from awto_freq (#34) when measured.
+// Input information (DOWN, mode ACTIVE; Dan 2026-12-09, #357): timing, colour, link, how and how fast it was found, the build,
+// then every board port with its state, the input on screen marked. Exact frequencies from awto_freq (#34) when measured.
+static void AwtoInfoLink(BYTE ucPort)           // DP: lanes + rate; HDMI: version, TMDS ratio, scrambling; DVI
+{
+    BYTE ucV = AwtoSdKind(ucPort);
+    _Bool bScr = 0;
+
+#if(_DP_SUPPORT == _ON)
+    if(ucV == AWTO_SD_KIND_DP)
+    {
+        AwtoPutNum(ScalerDpGetLaneCount(ucPort), 1);
+        AwtoCardTxt(AWTO_CT_LANES);
+        ucV = ScalerDpGetLinkRate(ucPort);
+        if(ucV == _DP_LINK_RBR) AwtoCardTxt(AWTO_CT_RBR);
+        else if(ucV == _DP_LINK_HBR) AwtoCardTxt(AWTO_CT_RBR + 1);
+        else if(ucV == _DP_LINK_HBR2) AwtoCardTxt(AWTO_CT_RBR + 2);
+        else if(ucV == _DP_LINK_HBR3) AwtoCardTxt(AWTO_CT_HBR3);
+        else AwtoPutHex2(ucV);
+        return;
+    }
+#endif
+    if(ucV == 0)
+    {
+        AwtoPutStr("DVI");
+        return;
+    }
+    if(ucPort == _D2_INPUT_PORT)
+    {
+        bScr = (ScalerGetBit(AWTO_R_P71_HDMI_CTRL_01, AWTO_F_P71_HDMI_CTRL_01_SCRAM_DET) != 0);
+    }
+    else if(ucPort == _D3_INPUT_PORT)
+    {
+        bScr = (ScalerGetBit(AWTO_R_P72_HDMI_CTRL_01, AWTO_F_P72_HDMI_CTRL_01_SCRAM_DET) != 0);
+    }
+    AwtoPutStr(((ucV == 2) || (bScr != 0)) ? "2.0" : "1.4");     // scrambling = HDMI 2.0 (SCDC), also below 340 MHz at 1:10
+    AwtoPutStr((ucV == 2) ? " 1:40" : " 1:10");
+    if(bScr != 0)
+    {
+        AwtoPutStr(" scrambled");
+    }
+}
+
 static void AwtoInfoCard(void)
 {
     BYTE ucPort = SysSourceGetInputPort();
     BYTE ucRow = AWTO_CARD_ROW0;
-    BYTE ucV;
+    BYTE ucI, ucP, ucV;
     _Bool bActive = (SysModeGetModeState() == _MODE_STATUS_ACTIVE);
-    _Bool bDp = AwtoPortIsDp(ucPort);
 
-    AwtoCardOpenW(AWTO_INFO_COLS, AWTO_CARD_ROW0 + (bActive ? AWTO_INFO_ROWS_ACT : AWTO_INFO_ROWS_IDLE) + (bDp ? AWTO_INFO_ROWS_DP : 0) + 1, AWTO_CT_INFO);
+    AwtoCardOpenW(AWTO_INFO_COLS, AWTO_CARD_ROW0 + (bActive ? AWTO_INFO_ROWS_ACT : AWTO_INFO_ROWS_IDLE) + AWTO_INFO_ROWS_PORTS + 1, AWTO_CT_INFO);
     AwtoInfoLabel(AWTO_CT_INPUT);
     AwtoPortName(ucPort);
     AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
@@ -2731,17 +2823,6 @@ static void AwtoInfoCard(void)
         }
         AwtoCardTxt(AWTO_CT_HZ);
         AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
-        AwtoInfoLabel(AWTO_CT_HFREQ);
-        if(g_stAwtoFreq.ucValid != 0)
-        {
-            AwtoPutMilli(g_stAwtoFreq.ulHFreqHz);
-        }
-        else
-        {
-            AwtoInfoTenths(GET_INPUT_TIMING_HFREQ());
-        }
-        AwtoCardTxt(AWTO_CT_HZ + 1);
-        AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
         AwtoInfoLabel(AWTO_CT_PCLK);
         if(g_stAwtoFreq.ucValid != 0)
         {
@@ -2753,66 +2834,61 @@ static void AwtoInfoCard(void)
         }
         AwtoCardTxt(AWTO_CT_HZ + 2);
         AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
-        AwtoInfoLabel(AWTO_CT_HDCP);
-#if(_AWTO_HDCP == _ON)
-        ucV = ScalerSyncHdcpCheckEnabled(ucPort);          // 0 = off, else version 0x14 / 0x22 | 0x80 = repeater
-        if(ucV == 0)
+        AwtoInfoLabel(AWTO_CT_COLOUR);              // as the format line (AwtoSyncFormat): space, bits per component
+        ucV = GET_COLOR_SPACE();
+        if(ucV < AWTO_CT_CSPACES)
         {
-            AwtoCardTxt(AWTO_CT_OFF);
-        }
-        else
-        {
-            AwtoPutNum((ucV & 0x7F) >> 4, 1);
-            AwtoPutChar('.');
-            AwtoPutNum(ucV & 0x0F, 1);
-            AwtoCardTxt(AWTO_CT_SINK + (((ucV & 0x80) != 0) ? 1 : 0));
-        }
-#else
-        AwtoCardTxt(AWTO_CT_OFF);                          // HDCP out (#44)
-#endif
-        AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
-        AwtoInfoLabel(AWTO_CT_FOUND);
-        AwtoCardTxt(AWTO_CT_WHY + g_ucAwtoSelWhy);
-        AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
-    }
-#if(_DP_SUPPORT == _ON)
-    if(bDp != 0)
-    {
-        AwtoInfoLabel(AWTO_CT_DPLINK);
-        AwtoPutNum(ScalerDpGetLaneCount(ucPort), 1);
-        AwtoCardTxt(AWTO_CT_LANES);
-        ucV = ScalerDpGetLinkRate(ucPort);
-        if(ucV == _DP_LINK_RBR)
-        {
-            AwtoCardTxt(AWTO_CT_RBR);
-        }
-        else if(ucV == _DP_LINK_HBR)
-        {
-            AwtoCardTxt(AWTO_CT_RBR + 1);
-        }
-        else if(ucV == _DP_LINK_HBR2)
-        {
-            AwtoCardTxt(AWTO_CT_RBR + 2);
+            AwtoCardTxt(AWTO_CT_CSPACE + ucV);
         }
         else
         {
             AwtoPutHex2(ucV);
         }
+        AwtoPutChar(' ');
+        AwtoPutNum(GET_COLOR_DEPTH(), 1);
+        AwtoPutStr(" bit");
         AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
-        AwtoInfoLabel(AWTO_CT_SWING);
-        for(ucV = _DP_LANE_0; ucV <= _DP_LANE_3; ucV++)  // voltage swing / pre-emphasis level per lane
+        AwtoInfoLabel(AWTO_CT_LINK);
+        AwtoInfoLink(ucPort);
+        AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
+        AwtoInfoLabel(AWTO_CT_FOUND);
+        AwtoCardTxt(AWTO_CT_WHY + g_ucAwtoSelWhy);
+        AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
+        AwtoInfoLabel(AWTO_CT_SYNCT);               // the sync DONE line's ACTIVE ms (fw/log/sync.c)
+        if(g_usAwtoSyncMs == AWTO_SYNC_MS_NONE)
         {
-            if(ucV != _DP_LANE_0)
-            {
-                AwtoPutChar(' ');
-            }
-            AwtoPutNum(ScalerDpGetLaneVoltageSwingLv(ucPort, ucV), 1);
-            AwtoPutChar('/');
-            AwtoPutNum(ScalerDpGetLanePreEmpLv(ucPort, ucV), 1);
+            AwtoPutChar('-');
+        }
+        else
+        {
+            AwtoPutNum(g_usAwtoSyncMs, 1);
+            AwtoPutStr(" ms");
         }
         AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
     }
-#endif
+    AwtoInfoLabel(AWTO_CT_FW);
+    AwtoPutStr(AWTO_FW_TAG);
+    AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
+    for(ucI = 1; ucI <= AWTO_SRC_PORTS; ucI++)  // selector order
+    {
+        ucP = AwtoSrcPort(ucI);
+        if(ucP == ucPort)
+        {
+            AwtoPutChar(AWTO_INFO_MARK);
+            AwtoPutStr(AWTO_INFO_GAP + 1);
+        }
+        else
+        {
+            AwtoPutStr(AWTO_INFO_GAP);
+        }
+        AwtoPortName(ucP);
+        AwtoPutCol(AWTO_INFO_VAL_COL);
+        ucV = ui_port_state(ucP - _D1_INPUT_PORT);
+        AwtoCardTxt((ucV == AWTO_UPS_DISABLED) ? AWTO_CT_DISABLED : (AWTO_CT_STATE + ucV));
+        ucV = (ucP == ucPort) ? AWTO_T_STYLE_TEXT : AWTO_T_STYLE_DIM;
+        AwtoTextLine(ucRow, ucV);
+        AwtoPortIcon(ucI, ucRow++, AWTO_INFO_ICON_COL, ucV);
+    }
     AwtoCardShow();
 }
 
@@ -3653,7 +3729,7 @@ void AwtoConLogSync(void)
 //---- watchdog panel of the diagnostic console (#131): last bite from isr_g_stAwtoWdt ----
 #if((_AWTO_WDT == _ON) && (defined(_AWTO_NEW_SETTINGS)))
 #define AWTO_WDT_POP_COL    79                  // #144: right of the debug panel, below the console view
-#define AWTO_WDT_POP_ROW    52
+#define AWTO_WDT_POP_ROW    50
 #define AWTO_WDT_POP_W      51                  // widest row "THIS BOOT HW WDT MAX PASS 8160 POKE 1167MS AT 255" + leading space (fw/osd/osd_fit.tsv)
 
 static void AwtoWdtPutWord(BYTE ucHi, BYTE ucLo)

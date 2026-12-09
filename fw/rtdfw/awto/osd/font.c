@@ -38,7 +38,45 @@ static void font_blob(const uint8_t __code *b, uint16_t tile)
     osd_tc_vlc_end();
 }
 
+#pragma place bank(8)                       /* font_blob for the icon blob, in its bank (bank 6, the fonts', has no room) */
+static void icon_blob(const uint8_t __code *b)
+{
+    uint16_t n = (uint16_t)b[8] << 8 | b[9], o = 10;
+    uint8_t k, m;
+
+    for (k = 0; k < 8; k++)
+        fbuf[k] = b[k];
+    osd_tc_vlc_begin(fbuf, OSD_ICON_FIRST);
+    while (n != 0) {
+        m = n > sizeof fbuf ? (uint8_t)sizeof fbuf : (uint8_t)n;
+        for (k = 0; k < m; k++)
+            fbuf[k] = b[o + k];
+        osd_tc_vlc_put(fbuf, m);
+        o += m;
+        n -= m;
+    }
+    osd_tc_vlc_end();
+}
+
 uint8_t __xdata osd_cw = 8, osd_rh = 18;       /* cell width / row height of the loaded font */
+static uint8_t __xdata osd_icons_in;            /* icon tiles in glyph SRAM since the last font load (#265 m99) */
+
+uint8_t osd_icon_tile(uint8_t icon, uint8_t part)   /* glyph id: part 0..1 small 16 x 16, 2..7 large 24 x 24 (3 x 2, row-major) */
+{
+    return (uint8_t)(OSD_ICON_FIRST + icon * OSD_ICON_TILES + part);
+}
+
+#pragma place bank(8)                       /* takes the blob's address: same bank as the blob and its reader (link check) */
+uint8_t osd_icons_load(void)                    /* after the font's tiles; the icons are cut for 8 px cells */
+{
+    if (osd_cw != OSD_ICON_CW)
+        return 0;
+    if (osd_icons_in == 0) {
+        icon_blob(font_blob_icons);
+        osd_icons_in = 1;
+    }
+    return 1;
+}
 
 uint8_t osd_font_cw(uint8_t font)             /* cell width of a font before it is loaded (the map's blanks match it) */
 {
@@ -49,6 +87,7 @@ void osd_font_load(uint8_t font)
 {
     if (font >= OSD_FONT_N)
         font = 0;
+    osd_icons_in = 0;
     osd_cw = font_cw[font];
     osd_rh = font_rh[font];
     switch (font) {

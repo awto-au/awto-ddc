@@ -6,19 +6,23 @@
 # box	col	limit	text	worst case: why
 info title	1	AWTO_INFO_COLS - 1	ct:AWTO_CT_INFO	card title
 info label	1	AWTO_INFO_VAL_COL - 1	ct:AWTO_CT_INPUT	labels end one blank before the value column
-info label	1	AWTO_INFO_VAL_COL - 1	ct:AWTO_CT_RES..AWTO_CT_STATUS	labels
+info label	1	AWTO_INFO_VAL_COL - 1	ct:AWTO_CT_RES..AWTO_CT_STATUS	labels (23 / 25 / 27 empty slots)
 info label	1	AWTO_INFO_VAL_COL - 1	ct:AWTO_CT_FOUND	label
+info label	1	AWTO_INFO_VAL_COL - 1	ct:AWTO_CT_COLOUR..AWTO_CT_FW	colour, sync time, firmware (#357 2026-12-09)
 info input	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:Input D6	AwtoPortName: "Input D" + port digit (DP-1 / HDMI-n shorter)
 info status	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	ct:AWTO_CT_STATE..AWTO_CT_STATE + 3	ui_port_state 0..3 (the input on screen is never disabled)
 info res	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:65535x65535	two WORDs, AwtoPutNum
 info refresh	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:999.999 ++ ct:AWTO_CT_HZ	AwtoPutMilli of mHz, 3 integer digits (sources <= 240 Hz); tenths fallback "6553.5" is shorter
-info hfreq	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:999.999 ++ ct:AWTO_CT_HZ + 1	kHz, 3 integer digits (4K60 135 kHz)
 info pclk	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:1188.000 ++ ct:AWTO_CT_HZ + 2	MHz, 4 integer digits (HDMI 2.0 max 600)
-info hdcp	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:2.2 ++ ct:AWTO_CT_SINK..AWTO_CT_SINK + 1	version + sink / repeater
-info hdcp off	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	ct:AWTO_CT_OFF	off
-info dp link	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:4 ++ ct:AWTO_CT_LANES ++ ct:AWTO_CT_RBR..AWTO_CT_RBR + 2	lanes + rate (an unknown rate prints 2 hex digits, shorter)
-info swing	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:3/3 3/3 3/3 3/3	4 lanes swing / pre-emphasis, one digit each
+info colour	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	ct:AWTO_CT_CSPACE..AWTO_CT_CSPACE + AWTO_CT_CSPACES - 1 ++ lit: 16 bit	EnumColorSpace text + depth (2 digits); an unknown space prints 2 hex digits, shorter
+info link dp	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:4 ++ ct:AWTO_CT_LANES ++ ct:AWTO_CT_RBR..AWTO_CT_RBR + 2	lanes + rate (HBR3 / an unknown rate in 2 hex digits: not longer)
+info link hdmi	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:2.0 1:40 scrambled	AwtoInfoLink: version, TMDS ratio, scrambling
 info found by	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	ct:AWTO_CT_WHY..AWTO_CT_WHY + AWTO_SEL_WHYS - 1	AWTO_SEL_WHY_* labels
+info sync time	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:65535 ms	g_usAwtoSyncMs, one WORD
+info firmware	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	lit:826fcb36+-freeze	build tag: commit + dirty + -freeze / -nofrc; an -audio-test tag (20) is cut, the fit guard logs it
+info port name	1	AWTO_INFO_VAL_COL - 1	lit:> ++ sp:3 ++ ct:AWTO_CT_HDMI ++ lit:9	port row: mark, icon cells, a space, then DP-1 / HDMI-n (selector ports only)
+info port state	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	ct:AWTO_CT_STATE..AWTO_CT_STATE + 3	ui_port_state 0..3
+info port off	AWTO_INFO_VAL_COL	AWTO_INFO_COLS - 1	ct:AWTO_CT_DISABLED	port off by setting
 card title	1	AWTO_CARD_COLS - 1	ct:AWTO_CT_AWTO	message card title
 card message	1	AWTO_CARD_COLS - 1	ct:AWTO_CT_NOSIGNAL..AWTO_CT_PANEL	message texts, centred
 card ddcci	1	AWTO_CARD_COLS - 1	ct:AWTO_CT_DDCCI ++ lit:Input D6	"DDC/CI on " + port name, one row

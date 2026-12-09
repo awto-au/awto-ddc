@@ -4,8 +4,8 @@
 usage: AWTO_SIM_CORE=fast osd_fit_sim.py BIN MAP [--modes 1080p60,2160p60]
 - The firmware's fit guard (fw/osd/console.c AwtoFitCheck) pushes sync line ED 7E for a row whose text reaches the box's
   last cell (under the frame) or was dropped past it. Every AwtoSyncPushW call is watched: any ED 7E = FAIL, named by shot.
-- Covers rows drawn by AwtoTextLine / AwtoFieldEnd with this sim's inputs (HDMI D2, the --modes timings). DP-only rows (DP link,
-  swing) and other widths come from the static half, scripts/osd_fit.py (fw/osd/osd_fit.tsv worst cases).
+- Covers rows drawn by AwtoTextLine / AwtoFieldEnd with this sim's inputs (HDMI D2, the --modes timings). DP-only rows (DP link)
+  and other widths come from the static half, scripts/osd_fit.py (fw/osd/osd_fit.tsv worst cases).
 - Also a guard check: a shot whose OSD is off is listed (nothing drawn, nothing judged).
 Log: tmp/logs/osd_fit_sim.log
 """
