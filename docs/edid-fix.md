@@ -11,10 +11,14 @@ Status: flashed to units 1-3 (2026-11-04, table below). `make_edid.py` now emits
 ## Current EDID tables (2026-12-09, #435 / #265; `scripts/make_edid.py`, all 3 ports)
 - DTD1 (preferred) = 3840x2160@60.000 **IT timing**: VIC 97 totals (594 MHz, 4400x2250, H 176/80/304, V 8/10/72, +H +V); only H sync differs from VIC 97 (88/296).
   - Why: amdgpu HDMI with Broadcast RGB Automatic sends limited range when `drm_match_cea_mode` finds a VIC > 1 (`rgb_output_is_limited_range`, needs HDMI signal + HDMI VSDB). The match is exact on sync positions + flags, so DTD1 gets VIC 0 = full range. DP is full range either way.
-  - Same Mutter mode id as VIC 97 (`3840x2160@60.000`); the preferred mode wins it (`meta-monitor.c`), so stored layouts select DTD1 with no change.
+  - Mutter mode id `3840x2160@60.000`, same as the old VIC 97, so stored layouts select DTD1 with no change.
   - Not CVT-RB 533.25 MHz: 59.997 Hz is a new Mutter mode id (stored 60.000 layouts would stay on VIC 97) and new input totals for frame sync.
   - Proven on unit 1 (HDMI-A-2) 2026-12-09: #435.
-- CTA: VICs 97 95 16 4 1 2 3 (60 Hz family + 4K30); DTDs 2560x1600 / 2560x1440 / 1920x1200 CVT-RB. RGB only: no YCbCr bits, VCDB QS without QY (#435).
+- No VIC 97 (Dan 2026-12-09, #265): 4K60 is IT timing only. drm adds x1000/1001 variants only for modes matching a CTA VIC, so the 59.94 mode is its own DTD:
+  - CTA DTD 5 = DTD1 at 593.41 MHz (594/1.001 rounded to 10 kHz) = 59.940 Hz, Mutter id `3840x2160@59.940` (unit 3 rest mode). Same totals + H sync 80, so no VIC match = full range.
+  - HDMI CTA block is now full (0 B free); DP has 16 B free.
+- CTA: VICs 95 16 4 1 2 3 (60 Hz family + 4K30); DTDs 2560x1600 / 2560x1440 / 1920x1200 CVT-RB, 3840x2160@59.94 IT. RGB only: no YCbCr bits, VCDB QS without QY (#435).
+  - CE VICs left (limited range on amdgpu HDMI, Broadcast RGB Automatic): 95, 16, 4, 2, 3. VIC 1 is full range (`drm_default_rgb_quant_range`: VIC > 1 only). The base std/est. timings 1080p60 / 720p60 / 640x480 are the same DMT = CTA timings, so they match the VIC too.
 - Range limits: 29-61 Hz V (4K29.97), 15-135 kHz H, 600 MHz. Linux `drm_edid.c` adds no inferred mode for the range, so the host mode list is the DTD/VIC/std/est. list.
 - 16:10 DTD image size stays 621x341 (panel size): edid-decode warns "should be 621x388", but 621x388 FAILS (DTD max image size larger than the 62x34 cm base size), and a 62x39 cm base size would change the host's physical size / DPI. Dropping the DTDs would remove host modes. Warning is allow-listed.
 - VSDB OUI A7-70-D0 = `AWTO_OUI`, our port tag (#28), intentionally unregistered; edid-decode says "Unknown OUI", allow-listed.

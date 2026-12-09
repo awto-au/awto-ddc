@@ -6,4 +6,5 @@ Vendor-Specific Data Block, OUI A7-70-D0: Unknown OUI A7-70-D0\.
 Detailed Timing Descriptor #[24]: Image size is 621x341 mm, but based on the picture AR it should be 621x388 mm\.
 # DTD1 = VIC 97 totals with H sync 80 on purpose: an IT timing drm matches to no VIC, so amdgpu HDMI sends full-range RGB (#435).
 Detailed Timing Descriptor #1: DTD is similar but not identical to VIC 97\.
-Video Data Block: VIC 97 and the first DTD are not identical\. Is this intended\?
+# No VIC for the native 4K60 (VIC 97 dropped, Dan 2026-12-09, #265), so the first VIC (95 = 4K30) never equals DTD1.
+Video Data Block: VIC 95 and the first DTD are not identical\. Is this intended\?

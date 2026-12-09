@@ -54,8 +54,11 @@ def dtd(clk10k, ha, hb, hfp, hsw, va, vb, vfp, vsw, hpol, vpol):
 
 # 3840x2160 @60.000 Hz IT timing: VIC 97 totals (594.00 MHz, 4400x2250, active start 384) but H sync 80 (VIC 97: 88), so
 # drm_match_cea_mode finds no VIC -> amdgpu HDMI sends full-range RGB on Broadcast RGB Automatic (#435). Same Mutter mode id
-# (3840x2160@60.000) as VIC 97 and the preferred mode wins it. Sync widths are not used by the HDMI mode path.
+# (3840x2160@60.000) as VIC 97. Sync widths are not used by the HDMI mode path.
 DTD_4K = dtd(59400, 3840, 560, 176, 80, 2160, 90, 8, 10, 1, 1)
+# Same IT timing at 594/1.001 MHz (593.41 = 59.940 Hz, Mutter id 3840x2160@59.940): drm adds x1000/1001 variants only for
+# CTA VICs, and VIC 97 is gone (Dan 2026-12-09, #265). Unit 3 rests at 4K59.940.
+DTD_4K_5994 = dtd(59341, 3840, 560, 176, 80, 2160, 90, 8, 10, 1, 1)
 # VIC 16 exact: 148.5 MHz, htotal 2200 (88/44/148), vtotal 1125 (4/5/36), +H +V
 DTD_1080 = dtd(14850, 1920, 280, 88, 44, 1080, 45, 4, 5, 1, 1)
 
@@ -120,9 +123,10 @@ def port_vsdb(port):
     return bytes([(3 << 5) | len(pl)]) + pl
 
 
-# Production: 60 Hz family (Dan 2026-12-09, follows #265): 4K60, 1080p60, 720p60, 640x480 / 480p 59.94, plus 4K30 (VIC 95) for
-# HDMI 1.4 / DP 1.1 sources. The host adds the x1000/1001 variants. Left out: vendor 533.12 MHz 4K DTD (i915 HDMI prunes it).
-VICS = [97, 95, 16, 4, 1, 2, 3]
+# Production: 60 Hz family (Dan 2026-12-09, follows #265): 1080p60, 720p60, 640x480 / 480p 59.94, plus 4K30 (VIC 95) for
+# HDMI 1.4 / DP 1.1 sources. The host adds the x1000/1001 variants. 4K60 = DTD1 + DTD_4K_5994 only: no VIC 97 (CE timing =
+# limited range on amdgpu HDMI; Dan 2026-12-09, #265). Left out: vendor 533.12 MHz 4K DTD (i915 HDMI prunes it).
+VICS = [95, 16, 4, 1, 2, 3]
 # TEST profile (EDID_PROFILE=test, sweep only, never a production unit): every mode removed on 2026-11-07, for the mode sweep
 # (#26): 4K 60/50/30/25/24 (+ x1000/1001), 1080p 60/50/30/25/24, 720p 60/50/24/25/30, SD 640x480 / 480p; DTDs 4K 533.12 MHz
 # (vendor 59.982), 2560x1600 and 1920x1200 CVT-RB, 2560x1440. Colorimetry + HDR blocks left out to make room for 4 DTDs.
@@ -131,6 +135,7 @@ VICS_TEST = [97, 96, 95, 94, 93, 16, 31, 34, 33, 32, 4, 19, 60, 61, 62, 1, 2, 3]
 DTDS_RB = (dtd(26850, 2560, 160, 48, 32, 1600, 46, 3, 6, 1, 0)       # 2560x1600@60 CVT-RB
            + dtd(24150, 2560, 160, 48, 32, 1440, 41, 3, 5, 1, 0)     # 2560x1440@60 CVT-RB
            + dtd(15400, 1920, 160, 48, 32, 1200, 35, 3, 6, 1, 0))    # 1920x1200@60 CVT-RB
+DTDS = DTDS_RB + DTD_4K_5994   # HDMI CTA block: exactly full (127 B + checksum)
 DTDS_TEST = dtd(53312, 3840, 160, 48, 32, 2160, 62, 3, 5, 1, 0) + DTDS_RB   # + vendor 4K 59.982 (htotal 4000, vtotal 2222)
 
 
@@ -160,7 +165,7 @@ def cta_block(port):
         d += bytes([(3 << 5) | 7, 0xD8, 0x5D, 0xC4, 0x01, 0x78, 0x88, 0x00])
         # AMD FreeSync VSDB removed (business monitor, fixed 60 Hz; firmware FreeSync is off): re-add tracked in an issue
     d += port_vsdb(port)
-    dtds = DTDS_TEST if TEST else DTDS_RB                  # 1080p60 = VIC 16
+    dtds = DTDS_TEST if TEST else DTDS                     # 1080p60 = VIC 16
     b = bytearray(128)
     b[0], b[1] = 0x02, 0x03
     b[2] = 4 + len(d)
@@ -169,6 +174,7 @@ def cta_block(port):
     b[3] = 0x80 | 0x40 | 1
     b[4:4 + len(d)] = d
     o = 4 + len(d)
+    assert o + len(dtds) <= 127, f"CTA block overflow: {o + len(dtds)} > 127 B"
     b[o:o + len(dtds)] = dtds
     b[127] = cksum(b[:127])
     return bytes(b)

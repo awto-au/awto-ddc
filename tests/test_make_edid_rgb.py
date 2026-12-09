@@ -15,7 +15,7 @@ def test_edid_rgb_only(port):
         assert (e[H.FEAT] >> 3) & 3 == 1          # 1.3: "RGB colour display"
     assert e[128] == H.CTA_TAG and e[128 + H.CTA_FLAGS] & 0x30 == 0
     assert not H.edid_ycbcr444(e)
-    assert e[132] >> 5 == 2 and set(e[133:133 + (e[132] & 0x1F)]) == {97, 95, 16, 4, 1, 2, 3}   # 60 Hz family + 4K30 (Dan 2026-12-09)
+    assert e[132] >> 5 == 2 and set(e[133:133 + (e[132] & 0x1F)]) == {95, 16, 4, 1, 2, 3}   # 60 Hz family + 4K30, no VIC 97 (Dan 2026-12-09)
     assert e[108 + 3] == 0xFD and (e[108 + 5], e[108 + 6]) == (29, 61)                        # range limits 29-61 Hz V (4K29.97)
     colorimetry =e.find(bytes([0xE3, 0x05]), 132)
     assert colorimetry > 0 and e[colorimetry + 2] == 0 and e[colorimetry + 3] == 0x20     # no xvYCC / sYCC; sRGB kept
@@ -47,3 +47,18 @@ def test_dtd1_is_it_timing(port):
     assert (t[0], t[1], t[4], t[5], t[8], t[9]) == (VIC97[0], VIC97[1], VIC97[4], VIC97[5], VIC97[8], VIC97[9])
     assert t[4] - t[2] == VIC97[4] - VIC97[2] == 384 and t[6:8] == VIC97[6:8]   # sync start + active start (sync + back porch) kept
     assert t != VIC97
+
+
+def _cta_dtds(e):
+    o = 128 + e[130]
+    return [e[i:i + 18] for i in range(o, 256 - 18, 18) if e[i] | e[i + 1]]
+
+
+@pytest.mark.parametrize("port", ["dp", "hdmi", "hdmi-d3"])
+def test_4k5994_it_dtd(port):
+    """#265: no VIC 97, so drm adds no 59.94 variant; a CTA DTD = DTD1 at 594/1.001 MHz gives the 3840x2160@59.940 Mutter id."""
+    e = build(port, "AWT26110001")
+    t1 = _dtd(e[54:72])
+    t = [_dtd(d) for d in _cta_dtds(e) if _dtd(d)[1] == 3840]
+    assert len(t) == 1 and t[0][1:] == t1[1:] and t[0][0] == 593410
+    assert round(t[0][0] * 1000 / (t[0][4] * t[0][8]), 3) == 59.940
