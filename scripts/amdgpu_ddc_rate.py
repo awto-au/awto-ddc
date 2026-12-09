@@ -33,7 +33,7 @@ def log(msg):
 
 def run(cmd, timeout):
     log("$ " + " ".join(cmd))
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)  # rc read by callers
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)  # rc ignored: callers read it from the returned result
     for l in (r.stdout + r.stderr).splitlines():
         log("  " + l)
     return r
