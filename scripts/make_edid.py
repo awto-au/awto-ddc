@@ -123,10 +123,11 @@ def port_vsdb(port):
     return bytes([(3 << 5) | len(pl)]) + pl
 
 
-# Production: 60 Hz family (Dan 2026-12-09, follows #265): 1080p60, 720p60, 640x480 / 480p 59.94, plus 4K30 (VIC 95) for
-# HDMI 1.4 / DP 1.1 sources. The host adds the x1000/1001 variants. 4K60 = DTD1 + DTD_4K_5994 only: no VIC 97 (CE timing =
-# limited range on amdgpu HDMI; Dan 2026-12-09, #265). Left out: vendor 533.12 MHz 4K DTD (i915 HDMI prunes it).
-VICS = [95, 16, 4, 1, 2, 3]
+# Production: 60 Hz family (Dan 2026-12-09, follows #265): 1080p60, 720p60, 640x480 (VIC 1: drm full range), plus 4K30
+# (VIC 95) for HDMI 1.4 / DP 1.1 sources. The host adds the x1000/1001 variants. 4K60 = DTD1 + DTD_4K_5994 only: no VIC 97
+# (CE timing = limited range on amdgpu HDMI). No VIC 2 / 3 (720x480p SD; Dan 2026-12-09, #265). Left out: vendor 533.12 MHz
+# 4K DTD (i915 HDMI prunes it).
+VICS = [95, 16, 4, 1]
 # TEST profile (EDID_PROFILE=test, sweep only, never a production unit): every mode removed on 2026-11-07, for the mode sweep
 # (#26): 4K 60/50/30/25/24 (+ x1000/1001), 1080p 60/50/30/25/24, 720p 60/50/24/25/30, SD 640x480 / 480p; DTDs 4K 533.12 MHz
 # (vendor 59.982), 2560x1600 and 1920x1200 CVT-RB, 2560x1440. Colorimetry + HDR blocks left out to make room for 4 DTDs.
@@ -135,7 +136,7 @@ VICS_TEST = [97, 96, 95, 94, 93, 16, 31, 34, 33, 32, 4, 19, 60, 61, 62, 1, 2, 3]
 DTDS_RB = (dtd(26850, 2560, 160, 48, 32, 1600, 46, 3, 6, 1, 0)       # 2560x1600@60 CVT-RB
            + dtd(24150, 2560, 160, 48, 32, 1440, 41, 3, 5, 1, 0)     # 2560x1440@60 CVT-RB
            + dtd(15400, 1920, 160, 48, 32, 1200, 35, 3, 6, 1, 0))    # 1920x1200@60 CVT-RB
-DTDS = DTDS_RB + DTD_4K_5994   # HDMI CTA block: exactly full (127 B + checksum)
+DTDS = DTDS_RB + DTD_4K_5994   # HDMI CTA block: 125 of 127 B (no room for another DTD)
 DTDS_TEST = dtd(53312, 3840, 160, 48, 32, 2160, 62, 3, 5, 1, 0) + DTDS_RB   # + vendor 4K 59.982 (htotal 4000, vtotal 2222)
 
 
