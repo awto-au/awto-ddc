@@ -40,8 +40,6 @@ wdt	0xd700	2264	22
 OsdDrawWindow	0xd700	2286	21
 keys	0xd700	2307	21
 t0ev	0xd700	2328	21
-vf_writer_a	0xd700	2349	21
-vf_writer_b	0xd700	2370	21
 ScalerCommonDPRx1	0xd700	2391	20
 awto_shim_sdk_boundary	0xd700	2411	20
 testcmd	0xd700	2431	20
@@ -128,6 +126,8 @@ SysCec	0xd700	2894	1
 __ovl	0xd700	2895	1
 flash_screen	0xd700	2896	1
 osd_rot	0xd700	2897	1
+vf_writer_a	0xd700	2898	21
+vf_writer_b	0xd700	2919	21
 sync	0xe780	37	746
 ScalerCommonDebug	0xe780	783	363
 awto_settings_settings	0xe780	1146	350

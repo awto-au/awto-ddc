@@ -147,7 +147,8 @@ static __xdata BYTE s_ucPsToneSc;               // held tone's S code (calibrati
 
 static WORD PsBase(void)
 {
-    return (SysSourceGetInputPort() == _D3_INPUT_PORT) ? AWTO_R_P72_HDMI_AP : AWTO_R_P71_HDMI_AP;   // generator lives in the input port's HDMI audio block
+    // generator's HDMI audio block: the input's on HDMI, D2's on DP (ScalerAudioInternalAudioGenPort)
+    return (ScalerAudioInternalAudioGenPort(SysSourceGetInputPort()) == _D3_INPUT_PORT) ? AWTO_R_P72_HDMI_AP : AWTO_R_P71_HDMI_AP;
 }
 
 // Short DVC ramp (hardware, steps at zero crossings) so the MUTE pin only ever switches a zero signal; the SDK mute / unmute rewrites these fields.

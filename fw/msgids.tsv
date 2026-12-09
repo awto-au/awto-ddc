@@ -22,8 +22,8 @@
 0b15	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5787	Get Pixel Repetition 6	0
 0cff	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3991	HDMI 2.0 Error Boundary set High Byte	0
 0d09	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1700	Misc change: Color Format, _COLOR_SPACE_Y_ONLY	0
-0d2a	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:813	D1 Audio Tracking Disable	0
-0d2a	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:890	D1 Audio Tracking Disable	0
+0d2a	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:814	D1 Audio Tracking Disable	0
+0d2a	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:891	D1 Audio Tracking Disable	0
 0dae	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1475	_COLORIMETRY_RGB_SRGB	0
 0e39	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio.c:299	Fs = 176.4kHz	0
 0ea1	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1877	OD use bit	1
@@ -35,7 +35,7 @@
 1192	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:625	6. DPLL TBASE	1
 123b	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5730	Get Color Space YUV420	0
 12e5	Analog	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:2957	ucNcode	0
-12ee	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:412	Audio D2: WatchDog	0
+12ee	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:413	Audio D2: WatchDog	0
 1363	Scaler	Kernel/System/Code/SysMode.c:688	DRR Get IVF from SPD info	0
 13c0	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:1213	Rx1 got the HDCP!	0
 1446	Analog	Kernel/User Common Function/Code/UserCommonNVRamSystem.c:1482	4. Match presetmode	0
@@ -52,7 +52,7 @@
 176b	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio_SeptPhy.c:554	False : D3 HDMI Audio Tracking Disable	0
 188d	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1161	VSC DB16	0
 1903	FS	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Memory.c:240	2. No Further IVS2DVSDelay Can Be Added	1
-19a0	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:404	Audio D1: WatchDog	0
+19a0	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:405	Audio D1: WatchDog	0
 1a13	Scaler	User/RTD Series/RTD2014Function/Code/RTD2014UserInterface.c:4227	ucIndex if Drr user define timing 	0
 1a1e	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:789	<= Cec Rx Read: DB	0
 1a4a	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4611	Pixel Repetition Not Received and not Pixel repetition 0	0
@@ -111,7 +111,7 @@
 30a2	System	Kernel/User Common Function/Code/UserCommonInterface.c:3471	DP Version	1
 3109	Analog	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:3550	Measure edge phase	0
 310d	System	Kernel/System/Code/SysSource.c:4096	0. Cable Status Changed D1	1
-3113	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:396	Audio D0: WatchDog	0
+3113	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:397	Audio D0: WatchDog	0
 31da	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1512	_COLORIMETRY_EXT_YCC_ITUR_BT709	0
 3259	System	Kernel/System/Code/SysJudge.c:870	Input Timing HSyncWidth	1
 3277	System	Kernel/System/Code/SysSource.c:4529	0. Cable Status Changed D5	1
@@ -131,7 +131,7 @@
 36d8	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1964	Accuracy IVF	0
 36ec	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1855	FrameSync Line Buffer	1
 37db	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMemory.c:569	7. Target Dt Value	1
-3883	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:1048	WD : D1 DP Audio Over/Underflow	0
+3883	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:1049	WD : D1 DP Audio Over/Underflow	0
 3a26	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4584	Pixel Repetition Info Changed	0
 3aab	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Scaling.c:588	ulHSDSpace	1
 3b83	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3382	4. reset Icp	0
@@ -146,7 +146,7 @@
 3ce1	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4745	Rx2 HPD Toggle!!	0
 3d09	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1527	_COLORIMETRY_EXT_YCC_SYCC601	0
 3e5d	Scaler	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonMcu.c:2615	- IIC Write Time Out: Transmit	0
-3f9c	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:938	False : D1 DP Audio Tracking Disable	0
+3f9c	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:939	False : D1 DP Audio Tracking Disable	0
 3fd3	FRC	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1588	4. OD bit	1
 3fd7	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6008	Get Colorimetry EXT_YCC_ITUR_BT2020_CL	0
 41fa	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6000	Get Colorimetry EXT_YCC_ADOBEYCC601	0
@@ -159,7 +159,7 @@
 44c8	Analog	User/RTD Series/RTD2014Function/Code/RTD2014UserInterface.c:3107	Detected by Special Case to _MODE_640x350_70HZ	0
 44ef	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:623	6. DPLL SSCG Step	1
 4553	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:358	VBIOS_Link_Rate	0
-4608	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:771	Load initial I code	0
+4608	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:772	Load initial I code	0
 4608	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio_SeptPhy.c:768	Load initial I code	0
 4673	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1886	[Warning]!!!!!! OD Disable	1
 473b	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1427	DVT	1
@@ -207,8 +207,8 @@
 5cc1	System	Kernel/System/Code/SysSource.c:3140	7. Dual DVI Initial	1
 5dcc	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:856	=> Cec Tx send: DB	0
 5ea8	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1863	Free Run Mode	1
-5f4a	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:923	False : D1 Audio Packet	0
-609c	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:787	Load stable I code	0
+5f4a	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:924	False : D1 Audio Packet	0
+609c	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:788	Load stable I code	0
 609c	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio_SeptPhy.c:783	Load stable I code	0
 615b	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1465	_COLORIMETRY_RGB_DCI_P3	0
 616d	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1800	== DISP_CHECK_START ==	1
@@ -363,7 +363,7 @@ a590	System	Kernel/System/Code/SysSource.c:2737	7. Search Finish3 !!!!!!!!!!!!!!
 a60c	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1562	_COLORIMETRY_EXT_RGB_XRRGB	0
 a680	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:624	6. DPLL SSCG Step Weighting	1
 a68e	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1417	_COLORIMETRY_YCC_ITUR_BT601	0
-a69c	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:958	False : D1 DP Audio FSM Reset	0
+a69c	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:959	False : D1 DP Audio FSM Reset	0
 a6ce	System	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonTimerFunction.c:2326	No More Available Storage for Simultaneous Event!!!!!!	1
 a6de	FS	Kernel/Scaler/ScalerFunction/Code/ScalerIDomain.c:217	warning !!! Aspect ratio/ overscan maybe have garbage	1
 a74b	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1371	_COLOR_SPACE_YCBCR420	0
@@ -394,7 +394,7 @@ af5e	System	Kernel/User Common Function/Code/UserCommonInterface.c:4154	OSD -- D
 af80	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1692	Misc change: Color Format, _COLOR_SPACE_YCBCR444	0
 b159	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:358	Cec Rx Read: DB (load to backup)	0
 b181	Rx1	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_DPRx1.c:2428	1st PE Loop	0
-b1cf	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:847	D1 Audio Tracking Enable	0
+b1cf	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:848	D1 Audio Tracking Enable	0
 b1ec	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio.c:304	Fs = 192kHz	0
 b209	Scaler	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6676	Warning :  VGA DDC wait SCL idle timeout	0
 b236	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:1091	_D1_HOT_PLUG_LOW	0
@@ -513,7 +513,7 @@ de0b	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:3540	7. DP Rebu
 de27	Audio	Kernel/System/Code/SysAudio.c:408	Audio Dac Ready	0
 de41	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:283	<= Cec0 Rx Backup Fifo: DB 	0
 de82	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Rotation.c:66	R-IH	1
-dea9	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:946	False : D1 DP Audio Buffer	0
+dea9	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:947	False : D1 DP Audio Buffer	0
 dec4	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5897	Get Colorimetry 709	0
 df0b	System	Kernel/User Common Function/Code/UserCommonInterface.c:4268	OSD -- Reset	1
 df38	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4578	Color Info Changed	0
@@ -532,7 +532,7 @@ e385	Rx1	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_DPRx1.c:2429	1st 
 e3cf	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1995	VSC change: Dynamic Range	0
 e3cf	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:2015	VSC change: Dynamic Range	0
 e3ee	Mst	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:1298	MST Switch Long Plug : 1	0
-e449	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:930	False : D1 DP Audio Fsm Disable	0
+e449	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:931	False : D1 DP Audio Fsm Disable	0
 e48f	Check	Kernel/Scaler/ScalerFunction/Code/ScalerDisplayDPTx.c:678	eDP Tx1 LTend Fail	1
 e4bb	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1422	_COLORIMETRY_YCC_XVYCC709	0
 e52f	FS	Kernel/Scaler/ScalerFunction/Code/ScalerIDomain.c:253	IVDelay step step	1
@@ -579,7 +579,7 @@ f4b9	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4512	TM
 f4e9	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:3706	7. VBIOS Check !!!!!!!	0
 f54b	Analog	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:3262	5. Measure Sum I Fail	0
 f588	Scaler	Kernel/System/Code/SysMode.c:708	DRR Get IVF from EDID analysis	0
-f5ca	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:420	Audio D3: WatchDog	0
+f5ca	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:421	Audio D3: WatchDog	0
 f5ea	Mst	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:1333	MST Switch Long Plug : 2	0
 f6d1	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1455	_COLORIMETRY_RGB_SCRGB	0
 f6ed	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1464	bChangeDVStartStatus	1

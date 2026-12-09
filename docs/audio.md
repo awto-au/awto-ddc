@@ -112,6 +112,11 @@ All values are the trace of `trace_vendor_2160p60.tsv.gz`; function names are Da
   - Up ramp from gain 0 with a multiplicative step: the databook does not say how the hardware leaves 0 [?]; listen test.
 - #249 reboot pop: before `ScalerPinshareInitial` P7.3 / P7.4 are Hi-Z inputs (regdb pin-share default); firmware cannot act. A board pull-up on MUTE (P7.3, high = muted) and pull-down on EN (P7.4, low = shutdown) would hold the amp off through every reset. Board pulls are not known; probe pins 160 / 161 at reset.
 
+## Tone generator port (alert, key click, ear test)
+- Generator = HDMI audio block `AFCR audio_test_enable` (P71 D2 / P72 D3); the regdb has no DP audio generator [spec].
+- Stock SDK `ScalerAudioInternalAudioGenSwitch` has empty D0 / D1 cases: on DP the generator never started and `MUX_DA_DVC_IN` (0x6F01) stayed 01 = D1, so the "alert" played the DP stream under the gate / pitch pattern (unit 3 on DP since 2026-11-28; read 0x6F01 = 01 live 2026-12-09) [hw].
+- Now: `ScalerAudioInternalAudioGenPort` = D3 on D3, else D2; `SysAudioInternalGenTestProc` routes the DVC input there while the tone plays and back to the input port after.
+
 ## Our volume mapping (`AwtoAudioGain`, fw/settings/settings_glue.c)
 - Registry `volume` 0..100 % -> DVC_GAIN (14 bit, linear, 0x3FFF = 0 dB, 1/16384 steps [spec]).
 - Dahua-like (Dan 2026-11-13): 50 % = `AWTO_AUDIO_GAIN_DAHUA_50` 0x098C (-16.5 dB, the Dahua default) [fw, unverified]; 100 % = `AWTO_AUDIO_GAIN_MAX`, now -6 dB (0x1FFF): cap until the ear test (steps 4-6) shows a cleaner maximum.

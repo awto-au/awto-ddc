@@ -58,6 +58,7 @@ extern void ScalerAudioADCInitial(void);
 #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)
 extern void ScalerAudioInternalAudioGenSwitch(bit bOn, BYTE ucInputPort);
 extern bit ScalerAudioGetInternalAudioGenEnable(BYTE ucInputPort);
+extern BYTE ScalerAudioInternalAudioGenPort(BYTE ucInputPort);
 #endif
 
 #endif // End of #if(_AUDIO_SUPPORT == _ON)
