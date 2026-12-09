@@ -728,12 +728,23 @@ extern void AwtoDbgSelectChannel(unsigned char ucInputPort);   // ScalerMcuDdcci
 #define AWTO_MEAS_RD(a)                                         (*((volatile __xdata unsigned char *)(a)))
 #define AWTO_MEAS_P0_02_0C()                                    (((unsigned int)AWTO_MEAS_RD(AWTO_R_WATCH_DOG_CTRL0) << 8) | AWTO_MEAS_RD(AWTO_R_STATUS0))
 #define AWTO_MSTEP_LAST                                         13      // step id of the last line of a set-up (memory + timing gen check OK)
-#define AWTO_MSTEP_MAX                                          7       // first set-up 5 lines x1.25: a set-up that never reaches LAST stops here, said in the log
+#define AWTO_MSTEP_MAX                                          19      // first frame-buffer set-up 15 lines x1.25: a set-up that never reaches LAST stops here, said in the log
 #define AWTO_MSTEP_FAIL_MEM                                     0x21    // #353 every failed set-up, its final check: memory check (status P0_0C << 8 | P0_02)
 #define AWTO_MSTEP_FAIL_REGION                                  0x22    // input active region changed
 #define AWTO_MSTEP_FAIL_TGEN                                    0x23    // display timing gen check
 #define AWTO_MSTEP(id, arg, val)                                { AwtoMstep((id), (arg), (val)); AwtoMeasEvent((id), (arg), (val)); }
 extern void AwtoMstep(unsigned char ucId, unsigned char ucArg, unsigned int usVal);
+extern void AwtoMsub(unsigned char ucId);
+#define AWTO_MSUB_SETTINGS                                      0x40    // #216 sub-steps (AwtoMsub, E2 40..49): ms of the part that just ended
+#define AWTO_MSUB_IHV                                           0x41
+#define AWTO_MSUB_FORMAT                                        0x42
+#define AWTO_MSUB_MEMINIT                                       0x43
+#define AWTO_MSUB_REGION                                        0x44
+#define AWTO_MSUB_FIFO                                          0x45
+#define AWTO_MSUB_FRC                                           0x46
+#define AWTO_MSUB_FINETUNE                                      0x47
+#define AWTO_MSUB_DB                                            0x48
+#define AWTO_MSUB_SSC                                           0x49
 extern __xdata unsigned char g_ucAwtoMstepN;   // step lines logged this boot; AWTO_MSTEP_MAX = done (write 0 over the debug slave to log the next set-up)
 #if(_AWTO_MEAS4K == _ON)
 #define AWTO_MEAS_PERIOD_MS                                     25
@@ -2142,7 +2153,7 @@ extern void AwtoPanelForeign(unsigned char ucWhat);
 #define AWTO_OSD_CELL_B2(fg, bg)                                ((unsigned char)(((fg) << 4) | (bg)))     // 1-bit char byte 2: fg / bg 4-bit palette index, bg 0 = transparent
 // Map B (#357): a card in font B (delay set 2) beside the open console (font A). SRAM, words: A rows + end, B rows + end, B cells, A cells, glyphs.
 #define AWTO_MAPB_ROWS                                          15      // tallest card: info card, ACTIVE, with the port rows (console.c static_assert)
-#define AWTO_MAPB_COLS                                          32      // widest card: info card
+#define AWTO_MAPB_COLS                                          33      // widest card: info card (full port names, #357)
 #define AWTO_MAPB_WORDS                                         (AWTO_MAPB_ROWS + 1 + AWTO_MAPB_COLS * AWTO_MAPB_ROWS)
 #define AWTO_PAL_CARDB_INK                                      7       // tAwtoPal blue deep: the console re-uses 1..4 (Realtek blue = its green)
 #define AWTO_PAL_CARDB_DIM                                      5       // tAwtoPal grey 6E
@@ -2868,7 +2879,8 @@ extern __xdata unsigned char g_ucAwtoCardUp;
 #define AWTO_CEC_F_DEST_UNKNOWN                                 0x80
 #define AWTO_AUDIO_EV_AMP_ON                                    1       // unmute: P7.4 = 1, then P7.3 AMP_MUTE = 0
 #define AWTO_AUDIO_EV_AMP_OFF                                   2       // mute: P7.3 AMP_MUTE = 1, then P7.4 = 0
-#define AWTO_AUDIO_EV_DVC_SLOW                                  7       // tone gate closed before the DVC ramp to 0 finished
+#define AWTO_AUDIO_EV_DVC_SLOW                                  7       // tone gate closed before the DVC ramp to 0 finished: value = DVC gain read
+#define AWTO_AUDIO_EV_DVC_TIME                                  8       // first ramp to 0 this boot: value = us to DVC_GAIN_DONE (poll count x period, #430)
 #define AWTO_AUDIO_EV_AMP_TEST                                  4       // unmute while an ear-test step is held: its pins; value = step
 #define AWTO_AUDIO_EV_CLICK                                     0x50    // key click played
 #define AWTO_AUDIO_EV_CLICK_BUSY                                0x51    // key click skipped: another sound

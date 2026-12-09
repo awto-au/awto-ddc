@@ -54,12 +54,12 @@ def test_mute_pin_with_dvc_up_fails():
     hot = [AFCR(0.0, ON), EN(0.001, 1), MUTE(0.025, 0), GAIN(0.026, 0x1000), MUTE(0.100, 1), GAIN(0.1001, 0), MUTE(0.200, 0)]
     v = A.order_violations(hot)
     assert any("MUTE pin high with the DVC not at zero" in x for x in v)
-    assert any("MUTE pin high" in x for x in A.order_violations([AFCR(0, ON), EN(0.001, 1), MUTE(0.025, 0), GAIN(0.1, 0x1000), GAIN(0.2, 0), MUTE(0.2002, 1)]))   # ramp not finished
+    assert any("MUTE pin high" in x for x in A.order_violations([AFCR(0, ON), EN(0.001, 1), MUTE(0.025, 0), GAIN(0.1, 0x1000), GAIN(0.2, 0), MUTE(0.20002, 1)]))   # ramp not finished (20 us < one 50 us poll)
     assert any("MUTE pin low" in x for x in A.order_violations([AFCR(0, ON), EN(0.001, 1), GAIN(0.002, 0x1000), MUTE(0.025, 0)]))
 
 
 def test_delays_match_firmware():
     src = (Path(__file__).resolve().parents[1] / "fw/audio/audio.c").read_text()
     ms = {k: int(re.search(rf"#define {k}\s+(\d+)", src).group(1)) for k in ("AWTO_AMP_MUTE_MS", "AWTO_AMP_WAKE_MS")}
-    assert int(re.search(r"#define AWTO_DVC_RAMP_POLL_MS\s+(\d+)", src).group(1)) / 1e3 == A.ORDER["dvc_ramp_s"]
+    assert int(re.search(r"#define AWTO_DVC_RAMP_POLL_US\s+(\d+)", src).group(1)) / 1e6 == A.ORDER["dvc_ramp_s"]
     assert (ms["AWTO_AMP_MUTE_MS"] / 1e3, ms["AWTO_AMP_WAKE_MS"] / 1e3) == (A.ORDER["amp_mute_s"], A.ORDER["amp_wake_s"])

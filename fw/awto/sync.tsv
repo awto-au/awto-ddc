@@ -290,7 +290,8 @@ E1	0A	vport	enable % requested:already enabled
 E1	0B	vport	fixed search on disabled %:auto search
 E5	01	-	audio on:amp P7.4 = 1, then AMP_MUTE P7.3 = 0
 E5	02	-	audio off:AMP_MUTE P7.3 = 1, then amp P7.4 = 0
-E5	07	-	audio tone:DVC ramp to 0 not done in time, gate closed anyway	error
+E5	07	x	audio tone:DVC ramp to 0 not done in time (gain read %), gate closed anyway	error
+E5	08	n	audio tone:DVC ramp to 0 took % us (first ramp this boot)
 E5	04	n	unmute while audio test step % is held:P7.4 / AMP_MUTE P7.3 as that step sets them
 E5	11	-	audio test 1/6:aout, P7.4 on, P7.3 low, -6dB
 E5	12	-	audio test 2/6:aout, P7.4 OFF, P7.3 low, -6dB
@@ -309,10 +310,20 @@ E5	46	n	audio test 6:% Hz
 E5	50	-	key click:tone played
 E5	51	-	key click skipped:another sound
 E2	01	-	M-domain set-up:start
-E2	09	-	M-domain set-up:IVS wait 1
+E2	09	-	M-domain set-up:config done, waiting for IVS
 E2	0B	n	M-domain set-up:memory check (WD ctrl0 x 256 + status0 = %)
 E2	0D	n	M-domain set-up:memory + timing gen check OK (WD ctrl0 x 256 + status0 = %)
 E2	20	n	DCLK fine tune:final offset %
+E2	40	ms	M-domain set-up:memory settings + capture window took %
+E2	41	ms	M-domain set-up:IHV delay took %
+E2	42	ms	M-domain set-up:display format took %
+E2	43	ms	M-domain set-up:memory initial took %
+E2	44	ms	M-domain set-up:input region count (wait) took %
+E2	45	ms	M-domain set-up:FIFO freq took %
+E2	46	ms	M-domain set-up:rotation / FRC control took %
+E2	47	ms	M-domain set-up:DCLK fine tune (frame buffer) took %
+E2	48	ms	M-domain set-up:double buffer apply took %
+E2	49	ms	M-domain set-up:spread spectrum took %
 E2	21	x	M-domain set-up FAILED:memory check (P0_0C << 8 | P0_02 = %)	error
 E2	22	x	M-domain set-up FAILED:input active region changed (P0_0C << 8 | P0_02 = %)	error
 E2	23	x	M-domain set-up FAILED:display timing gen check (P0_0C << 8 | P0_02 = %)	error

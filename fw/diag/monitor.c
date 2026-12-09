@@ -3,7 +3,7 @@
 #if(_AWTO_WDT == _ON)
 
 // Health monitor (docs/monitoring.md): every AWTO_MON_MS (called from AwtoDiagMainPass) the slow values go into g_stAwtoMon and,
-// as decoded sync rows, a changed one at once and all of them every AWTO_MON_BEAT_K samples. Read-only except FDB3 (cache meter on) at boot.
+// as decoded sync rows, a changed one at once and all of them every AWTO_MON_BEAT_K samples. Read-only except FDB3 (cache meter reset + run, every 1 s).
 // Registry row monitor off = nothing sampled.
 __xdata StAwtoMon g_stAwtoMon;
 static __xdata BYTE s_ucMonBeat;                // samples since the last heartbeat (0 = this one is a heartbeat)
@@ -19,16 +19,16 @@ static BYTE AwtoMonMoved(BYTE ucA, BYTE ucB, BYTE ucStep)
     return (((ucA > ucB) ? (ucA - ucB) : (ucB - ucA)) >= ucStep) ? 1 : 0;
 }
 
-// #422 cache meter (FDB3..FDC6, regdb Cache Controller): FDB9..FDBC program reads, FDBD..FDC0 misses, 32 bit, free-running from boot.
-static __xdata DWORD s_ulMonRef;
-static __xdata DWORD s_ulMonMiss;
-static __xdata BYTE s_ucMonCacheOk;             // 0 = no previous counts (boot, monitor switched on)
+// #422 cache meter (FDB3..FDC6, regdb Cache Controller): FDB9..FDBC program reads, FDBD..FDC0 misses, 32 bit. The counters stop at
+// 2^32 (~7 min of reads at 4K60; [hw, inferred] #422), no wrap: reset + restarted after every 1 s sample = one second's counts.
+static __xdata BYTE s_ucMonCacheOk;             // 0 = this second's counts are not one whole second (boot, monitor switched on)
 static __xdata DWORD s_ulMonCacheV;             // last second's row value (k reads/s << 16 | misses per 1000 reads)
 static __xdata WORD s_usMonCachePm;             // miss rate of the last row written
 static __xdata BYTE s_ucMonCacheNew;            // a moved row went out this second: the heartbeat in the same pass skips its own
 
-void AwtoMonCacheOn(void)                       // boot (AwtoDiagInit): trg_type 0 = run while pm_mtr_en = 1
+void AwtoMonCacheOn(void)                       // boot (AwtoDiagInit) + every sample: counts to 0, then run (trg_type 0 = run while pm_mtr_en = 1)
 {
+    AWTO_XFR(AWTO_R_PERFORMANCE_METER_CONTROL) = AWTO_F_PERFORMANCE_METER_CONTROL_PM_RST;
     AWTO_XFR(AWTO_R_PERFORMANCE_METER_CONTROL) = AWTO_F_PERFORMANCE_METER_CONTROL_PM_MTR_EN;
 }
 
@@ -50,9 +50,8 @@ static DWORD AwtoMonCnt(WORD usReg)             // 32-bit counter, high byte fir
 // AWTO_MON_CACHE_STEP since the last row (Dan 2026-12-09: 1 row/s filled the DRAM log in ~9 h).
 void AwtoMonCache(void)
 {
-    DWORD ulRef;
-    DWORD ulMiss;
     DWORD ulDr;
+    DWORD ulMiss;
     DWORD ulPm;
 
     if(AWTO_SET(MONITOR) == 0)
@@ -60,15 +59,13 @@ void AwtoMonCache(void)
         s_ucMonCacheOk = 0;
         return;
     }
-    ulRef = AwtoMonCnt(AWTO_R_PERFORMANCE_METER_REF_COUNT_H);
+    ulDr = AwtoMonCnt(AWTO_R_PERFORMANCE_METER_REF_COUNT_H);
     ulMiss = AwtoMonCnt(AWTO_R_PERFORMANCE_METER_MISS_COUNT_H);
-    ulDr = ulRef - s_ulMonRef;                  // mod 2^32: a wrap between two samples is fine
-    ulPm = (ulDr >= 1000) ? ((ulMiss - s_ulMonMiss) / (ulDr / 1000)) : 0;
-    s_ulMonRef = ulRef;
-    s_ulMonMiss = ulMiss;
+    AwtoMonCacheOn();                           // next second from 0 (also restarts a meter a clock-sweep check stopped)
+    ulPm = (ulDr >= 1000) ? (ulMiss / (ulDr / 1000)) : 0;
     if((s_ucMonCacheOk == 0) || ((SysPowerGetPowerStatus() == _POWER_STATUS_SAVING) && (g_stAwtoGpio.ucOpen != 0)))
     {
-        s_ucMonCacheOk = 1;                     // first sample: the reference counts, no row
+        s_ucMonCacheOk = 1;                     // first sample: counts since boot / an unknown start, no row
         return;
     }
     ulDr /= 1000;

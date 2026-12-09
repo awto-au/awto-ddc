@@ -3783,7 +3783,7 @@ bit UserInterfaceGetAudioReadyToPlayStatus(void)
 EnumAudioInputSource UserInterfaceGetAudioSource(void)
 {
 #if(_INTERNAL_AUDIO_TEST_SUPPORT == _ON)
-    if(ScalerAudioGetInternalAudioGenEnable(SysSourceGetInputPort()) == _ENABLE)
+    if(ScalerAudioGetInternalAudioGenEnable() == _ENABLE)
     {
         return _DIGITAL_AUDIO;
     }
