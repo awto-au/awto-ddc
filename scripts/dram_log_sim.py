@@ -8,6 +8,8 @@ usage: AWTO_SIM_CORE=fast dram_log_sim.py BIN MAP [--fill-lines N]
 - wedged port (#392): reserved opcode in CMD_A: cleared at the next busy expiry, LEN_A rewritten, one line logged.
 - port busy (#392): port A held (no qack) during the second fill: the tail overflows, every dropped demo line is counted in 'log overflow'.
 - warm reset (watchdog bite, test cmd 0x4C): the previous boot's lines stay, the new boot's lines follow without a gap, boot counter + 1.
+- full-tail reset (#428): a second bite with 32 lines pending (memory off): they are written first; the new boot's lines without tail room
+  before the DDR answers are counted in 'log overflow', never silently lost.
 Exit 1 on a failed check. Log: tmp/logs/dram_log_sim.log
 """
 from __future__ import annotations
@@ -34,7 +36,8 @@ BUSY_AT_LEFT = 2000                                     # fill lines still to pu
 BUSY_INSTR = 800_000                                    # port A held: ~165 fill lines pushed (6 M dropped 1233, 2026-11-28), the tail (32) overflows, < 255 (counter cap)
 TC_NVFLUSH = 0x3D                                       # test cmd: NVRAM flush, logs one line
 WEDGE_CMD, WEDGE_LEN = 0x60, 0x0A                      # read on unit 3 2026-11-28T14:56 (#392)
-ID_DEMO = 0xE6                                          # sync.tsv: the fill test cmd demo line (value = line number)
+FULL_STEP = 20_000                                     # instr per step of the full-tail case: < one main pass (~150 k), the fill stops near 32 pending
+ID_DEMO = 0xE6                                         # sync.tsv: the fill test cmd demo line (value = line number)
 ID_LOGLOST = 0x98                                       # sync.tsv: log overflow: N lines lost (DDR busy)
 V4 = 4
 
@@ -51,7 +54,7 @@ class Run:
         self.ddr = next(d for d in self.m.devs if isinstance(d, FS.DdrPort))
         self.ring = S.sym(a.map, "g_stAwtoSync")
         self.cr = next(d for d in self.m.devs if type(d).__name__ == "ChipReset")
-        self.rd = lambda u: self.ddr.mem.get(u)
+        self.rd = lambda u: self.ddr.mem.get(u, bytes(16))          # an unwritten burst reads as zeros (None = no answer)
 
     def check(self, ok, what, detail=""):
         say(f"  {'PASS' if ok else 'FAIL'} {what}{(': ' + detail) if detail else ''}")
@@ -194,8 +197,47 @@ def main() -> int:
     # the ring view holds the newest 88 lines only: a boot with more lines (a timing-dependent console line) pushes the reason line out of it
     lines = [S.line(rows, (e["id"], e["arg"], e["ms"] & 0xFFFF, e["val"]), 0) for e in new]
     r.check(any("boot:watchdog bite" in ln for ln in lines), "warm reset: this boot's reason line says watchdog bite (DDR entries of this boot)", next((ln for ln in lines if "boot:" in ln), ""))
+    full_tail_reset(r, new, h["boot"])
     say(f"{'PASS' if r.fails == 0 else 'FAIL'} dram_log_sim {a.bin.name}: {r.fails} failed")
     return 1 if r.fails else 0
+
+
+def full_tail_reset(r: Run, ref: list[dict], boot: int) -> None:
+    """#428: a warm reset with the XDATA tail full of lines the DDR never took (main loop stopped, as a halted writer). The new boot's lines
+    until the DDR answers find no tail room: each one counted in 'log overflow', none silently lost; the old lines written first.
+    ref: the entries of a clean warm boot (same reset kind), for the lines this boot should have had"""
+    off = S.sym(r.a.map, "g_ucAwtoDdrOff")
+    base = r.ents()[4]
+    r.s.bus.dbg_link_on()                               # after the first bite the debug link is parked again (#79)
+    r.cmd(TC_FILL)
+    used = 0
+    while r.hdr()[16] < 32 and used < BITE_BUDGET:
+        r.m.wr(off, b"\x01")                            # memory off: lines stay pending (fw/log/hostnote.c AwtoDlBurstW)
+        r.m.run(FULL_STEP)
+        used += FULL_STEP
+    held = r.hdr()[16]
+    r.cmd(TC_BITE)
+    lost0, used = r.hdr()[17], 0
+    while r.cr.resets < 2 and used < BITE_BUDGET:
+        lost0 = r.hdr()[17]
+        r.m.wr(off, b"\x01")
+        r.m.run(FULL_STEP)
+        used += FULL_STEP
+    r.check(held == 32 and r.cr.resets == 2, "full-tail reset: 32 lines pending at the watchdog bite", f"pending {held}, resets {r.cr.resets}")
+    r.s.bus.run_until_mode(3, 160_000_000)
+    r.s.bus.wait(1.0)
+    _, x, _, _, _, ents = r.ents(500)
+    old = [e for e in ents if e["boot"] == boot and e["abs"] >= base]
+    new = [e for e in ents if e["boot"] == (boot + 1) & 0xFF]
+    r.check(len(old) >= 32 and [e["abs"] for e in ents] == list(range(ents[0]["abs"], ents[0]["abs"] + len(ents))),
+            "full-tail reset: the 32 pending lines of the previous boot written, no index gap", f"{len(old)} old lines from index {base}")
+    lost = [e for e in new if e["id"] == ID_LOGLOST and e["arg"] == 0]
+    at = D.signed32(lost[0]["ms"]) if lost else 0
+    want = sum(1 for e in ref if D.signed32(e["ms"]) < at)
+    got = sum(1 for e in new if D.signed32(e["ms"]) < at)
+    n = sum(e["val"] for e in lost)
+    r.check(bool(lost) and n >= want - got + lost0 and x[17] == 0, "full-tail reset: the new boot's lines without tail room counted in 'log overflow' (#428)",
+            f"{n} counted, {want - got} fewer lines than a clean warm boot before it, {lost0} dropped before the reset")
 
 
 def _hdr_burst(gen: int, boot: int, hint: int) -> bytes:

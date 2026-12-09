@@ -818,6 +818,7 @@ def main() -> int:
     g.add_argument("--boot", type=int, help="with --dram: only the entries of this boot counter value")
     g.add_argument("--since", type=int, help="with --dram: the entries with absolute index >= N (the unit log saver)")
     ap.add_argument("--count", type=int, help="with --dram --since N: K entries from N on (a page of the history)")
+    ap.add_argument("--since-gen", type=int, help="with --dram --since N: the DDR log generation N belongs to; another one restarts at its oldest entry")
     a = ap.parse_args()
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import dbg_xdata as X
@@ -853,13 +854,15 @@ def main() -> int:
         wr = int.from_bytes(bytes(xh[19:23]), "big") if xh else None
         snap = D.snapshot(DDR_UNIT, rows, None if a.all or a.boot is not None else (a.last or 64), a.boot, a.serial,
                           fw_now(ht, t2) if ht and t2 is not None else None, read_at, a.since, wr, a.count,
-                          lambda k, n: log(f"dram log: {k} of {n} entries read"))       # progress: a reader's stall guard
+                          lambda k, n: log(f"dram log: {k} of {n} entries read"), a.since_gen)      # progress: a reader's stall guard
         io.close()
-        if snap is None:
-            log("sync: no valid DDR log header (a cold power-up, or the image never ran with the DRAM log)")
+        for ln in D.report(snap):
+            log(ln)
+        if a.json:
+            print("SYNCJSON " + json.dumps({"dram": True, **snap}), flush=True)     # also an error: the saver keeps its cursor, no ring fallback
+        if snap["status"] == "error":
             return 2
         if a.json:
-            print("SYNCJSON " + json.dumps({"dram": True, **snap}), flush=True)
             return 0
         log(f"dram log: gen {snap['gen']} boot {snap['boot']} next index {snap['next']} (wraps {snap['next'] // snap['slots']}), {len(snap['entries'])} entries, "
             f"{stats.get('bursts', 0)} DDR bursts in {stats.get('s', 0):.1f} s")

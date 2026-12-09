@@ -189,6 +189,8 @@ void AwtoHostNote(void)
 #define AWTO_DLOG_HDR_VER       1
 #define AWTO_DLOG_FORCE         0x80                // AwtoDlFlush: also before Timer2 runs (the lines are not re-based then)
 #define AWTO_DLOG_SCAN_MAX      (2 * AWTO_DLOG_HINT_EVERY + 2)   // a dropped hint write leaves the hint up to 2 x EVERY behind
+#define AWTO_DLOG_HDR_TRIES     3                   // header reads (one per drain) that answer but fail the check before a new generation (#391)
+static __xdata BYTE s_ucDlBadHdr;                   // such reads this boot (XDATA zeroed at boot)
 
 __xdata DWORD g_ulAwtoDlMs;                         // ms the entry writes took, summed from 1 ms tick deltas (unbiased over many entries; host: delta / delta of ulWr = ms per entry)
 __xdata BYTE g_ucAwtoDlBusy;                        // DDR port busy beyond the spin: ops left pending / unread since boot (255 max; host reads it at the map symbol)
@@ -334,9 +336,13 @@ static BYTE AwtoDlInit(void)                        // first drain whose header 
     {
         return 0;                                   // not answering: the next drain asks again; a failed read must not look like an empty DDR (that starts a new generation)
     }
+    ucOk = (s_aucDl[0] == AWTO_DLOG_HDR_ID) && (s_aucDl[1] == 'L') && (s_aucDl[2] == AWTO_DLOG_HDR_VER) && (AwtoDlSum() == s_aucDl[15]);
+    if((ucOk == 0) && (++s_ucDlBadHdr < AWTO_DLOG_HDR_TRIES))
+    {
+        return 0;                                   // #391 a host read between our address and command writes gives another burst: read again next drain
+    }
     g_ulAwtoBootAbs -= g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;        // its distance from the ring end stays: re-added below
     g_ulAwtoEpAbs -= g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;
-    ucOk = (s_aucDl[0] == AWTO_DLOG_HDR_ID) && (s_aucDl[1] == 'L') && (s_aucDl[2] == AWTO_DLOG_HDR_VER) && (AwtoDlSum() == s_aucDl[15]);
     ulHint = ((DWORD)s_aucDl[5] << 24) | ((DWORD)s_aucDl[6] << 16) | ((DWORD)s_aucDl[7] << 8) | s_aucDl[8];
     g_usAwtoNoteN = ((WORD)s_aucDl[9] << 8) | s_aucDl[10];
     s_pulAtAbs[0] = 0xFFFFFFFFUL;
@@ -360,8 +366,7 @@ static BYTE AwtoDlInit(void)                        // first drain whose header 
             g_stAwtoSync.ulWr = AwtoDlScan(ulHint);
         }
     }
-    g_stAwtoSync.ucBoot++;
-    g_stAwtoSync.ucLost = 0;
+    g_stAwtoSync.ucBoot++;                          // ucLost kept: lines a full tail dropped before the DDR answered get their 'log overflow' line (#428)
     g_ulAwtoBootAbs += g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;
     g_ulAwtoEpAbs += g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;
     AwtoDlHdr(g_stAwtoSync.ulWr);

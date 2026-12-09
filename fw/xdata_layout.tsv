@@ -128,6 +128,7 @@ flash_screen	0xd700	2896	1
 osd_rot	0xd700	2897	1
 vf_writer_a	0xd700	2898	21
 vf_writer_b	0xd700	2919	21
+hostnote	0xe380	0	198
 sync	0xe780	37	746
 ScalerCommonDebug	0xe780	783	363
 awto_settings_settings	0xe780	1146	350
@@ -136,7 +137,6 @@ video_flash	0xe780	1846	285
 swlog	0xe780	2131	278
 video_flash_buf	0xe780	2409	256
 inputs	0xe780	2665	232
-hostnote	0xe780	2897	197
 fastsw	0xe780	3094	170
 ScalerMDomain	0xe780	3264	135
 RL6449_Series_DDR2	0xe780	3399	10

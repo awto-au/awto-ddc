@@ -248,7 +248,8 @@ class LogView(QWidget):
             self._more(n)
         else:
             cnt = ["--count", str(CHUNK)] if self.range_read else []       # bounded job; more than CHUNK new lines = the next poll goes on
-            self._read(n, ["--since", str(lg.next), *cnt], f"follow since {lg.next}", lambda snap: None)
+            gen = ["--since-gen", str(lg.gen)] if lg.gen is not None else []       # a new generation: read it from its start
+            self._read(n, ["--since", str(lg.next), *cnt, *gen], f"follow since {lg.next}", lambda snap: None)
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -258,14 +259,14 @@ class LogView(QWidget):
 
     def ingest(self, n: str, snap: dict):
         lg = self.logs.setdefault(n, UnitLog())
-        if lg.ents and snap.get("gen") != lg.gen:            # a new DDR log generation reuses the indexes: start over
+        if (lg.ents and snap.get("gen") != lg.gen) or snap.get("cursor_reset"):     # a new DDR log generation reuses the indexes: start over
             self.page.say(f"unit {n} log view: DDR log generation {lg.gen} -> {snap.get('gen')}, earlier lines dropped from the view")
             self.logs[n] = lg = UnitLog()
         lg.gen, lg.slots, lg.cur_boot = snap.get("gen"), snap.get("slots"), snap.get("boot")
         new = [e for e in snap["entries"] if e["abs"] not in lg.ents]
         for e in snap["entries"]:
             lg.ents[e["abs"]] = e                    # a re-read replaces (poll_wall of the current boot gets sharper)
-        lg.next = max(lg.next or 0, snap.get("next") or 0)
+        lg.next = max(lg.next or 0, snap.get("end", snap.get("next")) or 0)   # end: the page's end or an unread slot (#391), not the ring end
         if snap["entries"]:
             lo = min(e["abs"] for e in snap["entries"])
             lg.lo = lo if lg.lo is None else min(lg.lo, lo)

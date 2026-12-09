@@ -2,8 +2,12 @@
 virtual ring for the version 3 decoders, saver dedupe by absolute index."""
 from __future__ import annotations
 
+import datetime as dt
+import json
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -33,7 +37,7 @@ class Ddr:
         self.mem[U0 + (a % SLOTS) * EU] = burst(a=a, **kw)
 
     def __call__(self, u: int) -> bytes | None:
-        return self.mem.get(u)
+        return self.mem.get(u, bytes(16))                       # an unwritten burst reads as zeros; None = no answer
 
 
 def fill(d: Ddr, n: int, boot: int = 2) -> None:
@@ -194,3 +198,124 @@ def test_port_poll_limit_counts_polls_started_after_it_and_a_taken_flag_is_read_
     monkeypatch.setattr(T.time, "monotonic", p.clock)
     monkeypatch.setattr(D.time, "monotonic", p.clock)
     assert D.ddr_reader(p.d, p.r, {})(0) is None and p.cmds == D.FLAG_TRIES
+
+
+# --- #391: reads that overlap firmware port A ops / header rewrites
+
+AT = dt.datetime(2026, 12, 9, 12, 0, tzinfo=dt.timezone.utc)
+ROWS = S.load_rows(ROOT / "fw/awto/sync.tsv")
+
+
+class Script(Ddr):
+    """Ddr whose reads of a unit follow a script first: each queued value (16 B or None) answers one read, then the memory"""
+
+    def __init__(self):
+        super().__init__()
+        self.q: dict[int, list] = {}
+        self.reads: dict[int, int] = {}
+
+    def __call__(self, u: int) -> bytes | None:
+        self.reads[u] = self.reads.get(u, 0) + 1
+        if self.q.get(u):
+            return self.q[u].pop(0)
+        return super().__call__(u)
+
+
+def slot(a: int) -> int:
+    return U0 + (a % SLOTS) * EU
+
+
+def ring(n: int = 300) -> Script:
+    d = Script()
+    d.mem[HDR_U] = header(n - n % 64)
+    fill(d, n)
+    return d
+
+
+def snap(d, **kw) -> dict:
+    return D.snapshot(d, ROWS, kw.pop("last", None), None, "T1", None, AT, **kw)
+
+
+def test_header_read_during_a_firmware_op_is_read_again():
+    d = ring()
+    d.q[HDR_U] = [d.mem[slot(299)]]                             # the host's read went to the firmware's entry address
+    st: dict = {}
+    assert D.header(d, st) == {"gen": GEN, "boot": 2, "hint": 256}
+    assert st["retried"] == 1 and st["header_raw"] == d.mem[slot(299)].hex()
+
+
+def test_whole_read_survives_one_bad_header_read_and_one_bad_entry_read():
+    """#391: one read showed 2276 valid instead of ~5142: a bad header / entry read must not shrink the result"""
+    d = ring()
+    d.q[HDR_U] = [header(256)[:15] + b"\0"]                    # torn / other burst on the first header read
+    d.q[slot(100)] = [d.mem[slot(101)]]                        # entry 100's read gets entry 101's burst once
+    s = snap(d)
+    assert s["status"] == "ok" and [e["abs"] for e in s["entries"]] == list(range(300)) and s["end"] == 300
+    assert s["retried"] == 2 and D.report(s)[0].startswith("dram log: 2 bad burst read(s)")
+
+
+def test_header_never_valid_is_an_error_not_an_empty_log():
+    d = ring()
+    d.mem[HDR_U] = bytes(range(16))
+    s = snap(d)
+    assert s["status"] == "error" and s["entries"] == [] and "no valid DDR log header" in s["error"]
+
+
+def test_unread_slot_holds_the_cursor_and_the_saver_reads_it_again(tmp_path):
+    d = ring(40)
+    d.q[slot(30)] = [None] * D.READ_TRIES                       # the port never answered for entry 30
+    s = snap(d, since=20, wr=40)
+    assert s["status"] == "partial" and s["missing"] == [[30, 31, "unread"]] and s["end"] == 30
+    assert [e["abs"] for e in s["entries"]] == [a for a in range(20, 40) if a != 30]
+    st = U.Store("T1", tmp_path)
+    st.state.write_text(json.dumps({"abs": 19, "gen": GEN}))
+    out = st.ingest({"dram": True, **s})
+    assert [x.split()[2] for x in out] == [str(a) for a in range(20, 30)]          # stops before the hole
+    out = st.ingest({"dram": True, **snap(d, since=30, since_gen=GEN)})            # next poll: the slot answers now
+    assert [x.split()[2] for x in out] == [str(a) for a in range(30, 40)]
+
+
+def test_overwritten_run_is_a_gap_read_once_per_slot_and_passed():
+    d = ring(300)
+    for a in range(100, 200):                                   # pixel data over the ring (a frame capture)
+        d.mem[slot(a)] = bytes([0x08, 0x58, a & 0xFF]) + bytes(13)
+    s = snap(d, since=50)
+    assert s["status"] == "partial" and s["missing"] == [[100, 200, "other"]] and s["end"] == 300
+    assert sum(d.reads.get(slot(a), 0) for a in range(100, 200)) == 2 + 99          # the first slot twice (stable), the run once each
+    assert "overwritten" in D.report(s)[0]
+
+
+def test_generation_change_during_the_read_is_an_error():
+    d = ring()
+    d.q[HDR_U] = [header(256)]
+    d.mem[HDR_U] = header(0, boot=0, gen=GEN + 1)               # a cold power-up between the two header reads
+    s = snap(d, wr=300)
+    assert s["status"] == "error" and "generation" in s["error"] and s["entries"] == []
+
+
+def test_cursor_of_another_generation_restarts_at_the_oldest_entry():
+    d = ring(40)
+    s = snap(d, since=500, since_gen=GEN - 1)
+    assert s["cursor_reset"] and [e["abs"] for e in s["entries"]] == list(range(40))
+    s = snap(d, since=500)                                      # same generation, past the ring end (index restart): reset too
+    assert s["cursor_reset"] and s["entries"][0]["abs"] == 0
+    s = snap(d, since=30, since_gen=GEN)
+    assert not s["cursor_reset"] and [e["abs"] for e in s["entries"]] == list(range(30, 40))
+
+
+def test_saver_keeps_its_cursor_on_an_error_and_marks_a_new_generation(tmp_path):
+    st = U.Store("T1", tmp_path)
+    st.state.write_text(json.dumps({"abs": 500, "gen": GEN - 1}))
+    with pytest.raises(OSError):
+        st.ingest({"dram": True, "status": "error", "error": "x", "entries": [], "read": "r"})
+    assert json.loads(st.state.read_text())["abs"] == 500
+    out = st.ingest({"dram": True, **snap(ring(10), since=501, since_gen=GEN - 1)})
+    assert out[0].startswith("# ") and "generation" in out[0] and len(out) == 11
+    assert json.loads(st.state.read_text()) | {"read": None} == {"abs": 9, "gen": GEN, "read": None}
+
+
+def test_ring_end_never_answering_is_an_error():
+    d = ring(300)
+    d.q[slot(300)] = [None] * D.READ_TRIES
+    s = snap(d)
+    assert s["status"] == "error" and "ring end unknown" in s["error"]

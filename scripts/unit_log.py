@@ -93,10 +93,19 @@ class Store:
         """DRAM log image: the entries come with their absolute DDR index, so there is no ring-lap dedupe: append the ones after the saved index.
         Line = host time (current boot: poll join, marked '~'; an older boot: its ms since reset only), boot counter, index, text"""
         prev, read = self._state(), snap["read"]
+        if snap.get("status") == "error":
+            raise OSError(f"DRAM log read failed, cursor kept: {snap.get('error')}")      # #391: never a smaller read, never the ring
         last = prev.get("abs") if prev else None
         out: list[str] = []
-        ents = snap["entries"]
-        if last is not None and ents and ents[0]["abs"] > last + 1:
+        end = snap.get("end")
+        ents = [e for e in snap["entries"] if end is None or e["abs"] < end]      # past an unread slot: the next poll reads them again
+        if snap.get("cursor_reset") or (prev and prev.get("gen") not in (None, snap.get("gen"))):
+            out.append(f"# {read} ---- DDR log generation {prev.get('gen') if prev else '?'} -> {snap.get('gen')}: indexes start again ----")
+            last = None
+        for a, b, why in snap.get("missing", []):
+            if why == "other" and (end is None or a < end):
+                out.append(f"# {read} ---- entries {a}..{b - 1}: the slot holds other data (overwritten) ----")
+        if last is not None and ents and ents[0]["abs"] > last + 1 and not any(m[0] == last + 1 for m in snap.get("missing", [])):
             out.append(f"# {read} ---- gap: {ents[0]['abs'] - last - 1} entries between two polls are not in this read ----")
         noted = self._noted()
         pe = None
@@ -111,10 +120,12 @@ class Store:
                 when = e["poll_wall"] or f"boot {e['boot']}"
                 out.append(f"{when}~ {e['abs']:6d} {e['text']}")
             pe = e
-        if ents:
+        cur = end - 1 if end is not None else (ents[-1]["abs"] if ents else last)
+        if out:
             self._append(out)
+        if cur is not None and (cur != last or prev is None or prev.get("gen") != snap.get("gen")):
             self.dir.mkdir(parents=True, exist_ok=True)
-            self.state.write_text(json.dumps({"abs": ents[-1]["abs"], "read": read}))
+            self.state.write_text(json.dumps({"abs": cur, "gen": snap.get("gen"), "read": read}))
         return out
 
     def ingest(self, snap: dict) -> list[str]:
@@ -226,7 +237,7 @@ def read_snapshot(unit: str) -> dict:
         r = _run_stoppable([sys.executable, str(ROOT / "dev.py"), "synclog", "--unit", unit, *args], read_limit_s(unit, args), unit)
         snap = parse_output(r.stdout + r.stderr)
         if snap is not None:
-            break
+            break                                          # a DRAM log error is an answer too: no ring fallback (#391)
     if snap is None:
         raise OSError(f"no ring in the synclog output (rc {r.returncode}): {(r.stdout + r.stderr).strip().splitlines()[-1:]}")
     return snap
@@ -240,7 +251,7 @@ def _dram_range(unit: str) -> list[str]:
         except (OSError, ValueError):
             continue
         if "abs" in st and unit_of(p) == unit:
-            return ["--since", str(st["abs"] + 1)]
+            return ["--since", str(st["abs"] + 1), *(["--since-gen", str(st["gen"])] if st.get("gen") is not None else [])]
     return ["--last", str(DRAM_FIRST)]
 
 

@@ -40,10 +40,18 @@ Host: `scripts/dram_log.py`, `sync_log.py` (`read_ring` version 4, `--dram`), `u
 - Before Timer2 runs, lines carry WDT time and are re-based at the Timer2 start (`AwtoSyncT2Start`, now 32 bit): no flush until then (forced only when the tail is full).
 - Reset: lines pending at a warm reset stay in the kept XDATA tail and are written at the next boot (`AwtoDlBoot`). Crash record logic (AwtoWdtBite) stays in XDATA, untouched.
 
+## Concurrent host reads (#391)
+- Host and firmware share the port A registers: a firmware op between the host's address and command writes makes the host read another burst (header reads invalid, an entry fails its index check). A 16 B burst is one DDR write: no torn header.
+- Host (`dram_log.py`): a burst that fails its check is read again, `READ_TRIES` 3; the same wrong bytes twice = the slot holds other data (one read each for the rest of such a run).
+- `snapshot`: header before and after the range; a generation change = error (no entries, cursor kept); a moved hint / boot is normal. Status `ok` / `partial` (`missing` runs) / `error`; `end` = next cursor (stops at an unread slot); `cursor_reset` when `--since-gen` differs or `--since` is past the ring end.
+- Saver (`unit_log.py`) state `{abs, gen}`; an error raises (no fallback to the XDATA ring). GUI follow cursor = `end`, not the ring end.
+- Firmware `AwtoDlInit`: a header that answers but fails its check is read again at the next 2 drains (`AWTO_DLOG_HDR_TRIES`) before a new generation.
+
 ## DDR not usable during boot init
 - Measured on unit 3 (2026-11-22, first image): writes made during the boot init (header at `AwtoSyncInit`, forced flushes) were accepted by the port and lost; from the first main-loop pass on they stick.
 - So the DDR work (header check, cold clear, write index, flushes) starts at the first drain (`AwtoDlFlush` without FORCE, main loop). Before it, lines wait in the tail (a cold boot makes ~20 lines before the first pass: tail 32).
 - Lines the previous boot left pending (`ucOld`) are written first, with the previous boot's number, not re-based.
+- They share the 32-entry tail with this boot's lines until the first drain gets the header back: a full tail drops lines, counted in `ucLost`; the count survives `AwtoDlInit` and becomes the `log overflow` line (#428; was zeroed there = silent loss). Sim: `dram_log_sim` case full-tail reset.
 
 ## Memory powered off (#358)
 - Measured on unit 3 (800e5789, 2026-11-27T17:31): DDC/CI sleep, wake poll 316 ms later. Lines written while `ScalerMemoryPowerControl(_OFF)` held the memory off were accepted by the port and lost: abs 5457..5464, the wake BEGIN among them. Older lines and the note store survived.
