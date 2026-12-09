@@ -64,7 +64,7 @@ def main() -> int:
     a = ap.parse_args()
     t0_ = time.process_time()
     t0 = a.txt0 if a.txt0 is not None else 1 + c_int("AWTO_LOG_TIME_W")      # console.c: AWTO_LOG_TXT0 = 1 + AWTO_LOG_TIME_W
-    width = a.width or (c_int("AWTO_CON_COLS") - 3)
+    width = a.width or (c_int("AWTO_CON_COLS") - 2)   # AWTO_LOG_W_MAIN = T_MAXCOLS - 1 = COLS - 2
     f = load(a.src)
     drop = ctypes.c_ubyte(0)
     bad, n = [], 0

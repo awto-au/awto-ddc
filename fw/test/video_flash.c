@@ -1085,6 +1085,7 @@ static void VfBoot(void)                                // first poll: which cop
         return;                                         // cold RAM or no run before this reset
     }
     g_stAwtoVfRes.ucMagic = 0;                          // reported or cleared once: never left for a later boot (#403 handoff)
+    g_ucAwtoPostFlash |= AWTO_PF_VFLASH;                // the console holds AWTO_CON_FLASH_HOLD_MS (Dan 2026-12-09)
     if(g_stAwtoVfRes.ucCheck != c)
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_BAD, i);

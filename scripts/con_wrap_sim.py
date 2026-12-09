@@ -35,7 +35,7 @@ LOG = ROOT / "tmp/logs/con_wrap_sim.log"
 LOG_COL = 1            # fw/osd/console.c AWTO_LOG_COL (main page)
 _CON = (ROOT / "fw/osd/console.c").read_text()
 TXT0 = 1 + int(re.search(r"^#define AWTO_LOG_TIME_W\s+(\d+)", _CON, re.MULTILINE).group(1))   # AWTO_LOG_TXT0: continuation rows start here
-ROW_W = int(re.search(r"^#define AWTO_CON_COLS\s+(\d+)", _CON, re.MULTILINE).group(1)) - 3   # AWTO_LOG_W_MAIN = COLS - 3 cells
+ROW_W = int(re.search(r"^#define AWTO_CON_COLS\s+(\d+)", _CON, re.MULTILINE).group(1)) - 2   # AWTO_LOG_W_MAIN = T_MAXCOLS - 1 = COLS - 2 cells
 POWER_KEY, K_SOURCE = 0x3E, 0x05
 PWR_OFF, PWR_NORMAL, PWR_SAVING = 1, 2, 3
 MODE_ACTIVE = 3

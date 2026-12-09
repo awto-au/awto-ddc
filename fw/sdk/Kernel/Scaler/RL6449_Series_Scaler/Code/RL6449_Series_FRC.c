@@ -274,11 +274,13 @@ void ScalerFRCControl(const StructSDRAMDataInfo *pstFIFOSize)
     // Set FRC IVS2DVSDelay
     // -----------------------
     ScalerFRCAdjustIVS2DVSDelay(pstFIFOSize->usInputVHeight);
+    AwtoMsub(AWTO_MSUB_FRC_IVS2DVS);            // awto #216: FRC control sub-parts, timing only
 
     // -----------------------
     // Consider Input Faster Or Slower
     // -----------------------
     ScalerFRCCompareIHFandDHF(pstFIFOSize->usInputVHeight);
+    AwtoMsub(AWTO_MSUB_FRC_IHFDHF);
 
     // -----------------------
     // Set Frame tracking function for VFreq < 30Hz
@@ -293,11 +295,13 @@ void ScalerFRCControl(const StructSDRAMDataInfo *pstFIFOSize)
     // Set Up FRC Capture
     // -----------------------
     ScalerFRCInputCtrl(pstFIFOSize->usInputHWidth, pstFIFOSize->usInputVHeight);
+    AwtoMsub(AWTO_MSUB_FRC_CAPTURE);            // + frame tracking (MN frame sync only)
 
     // -----------------------
     // Set Up FRC Display
     // -----------------------
     ScalerFRCDisplayCtrl(pstFIFOSize->usInputHWidth, pstFIFOSize->usInputVHeight);
+    AwtoMsub(AWTO_MSUB_FRC_DISPLAY);
 
 #if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
     if(GET_AIO_MODERN_STANDBY_MODE() == _TRUE)
@@ -340,6 +344,7 @@ void ScalerFRCControl(const StructSDRAMDataInfo *pstFIFOSize)
         {
             ScalerTimerWaitForEvent(_EVENT_IVS);
         }
+        AwtoMsub(AWTO_MSUB_FRC_IVS1);
 
         // -----------------------
         // Enable FRC
@@ -363,12 +368,14 @@ void ScalerFRCControl(const StructSDRAMDataInfo *pstFIFOSize)
         // Enable FRC M1/M2 Display double buffer
         ScalerSetBit(P5_AD_DISP_STATUS, ~_BIT4, _BIT4);
         ScalerSetBit(P45_AD_DISP_STATUS, ~_BIT4, _BIT4);
+        AwtoMsub(AWTO_MSUB_FRC_DEN);
 
         // Wait _EVENT_IVS For FRC Run In Single Frame Buffer: 1 frame (#314)
         if(ScalerGetBit(P31_A0_I_DB_CTRL0, _BIT7) == 0x00)
         {
             ScalerTimerWaitForEvent(_EVENT_IVS);
         }
+        AwtoMsub(AWTO_MSUB_FRC_IVS2);
 
         // -----------------------
         // Set Double / Single Frame Buffer
@@ -378,6 +385,7 @@ void ScalerFRCControl(const StructSDRAMDataInfo *pstFIFOSize)
         {
             ScalerTimerWaitForEvent(_EVENT_IEN_START);
         }
+        AwtoMsub(AWTO_MSUB_FRC_IEN);
     }
 
     switch(GET_MEMORY_FRAME_BUFFER())
@@ -429,6 +437,7 @@ void ScalerFRCControl(const StructSDRAMDataInfo *pstFIFOSize)
         // Wait double buffer
         ScalerTimerWaitForEvent(_EVENT_DVS);
     }
+    AwtoMsub(AWTO_MSUB_FRC_BUFDVS);
 
 #if(_DISPLAY_ROTATION_SUPPORT == _ON)
     if((GET_ROT_TYPE() != _ROT_DISABLE) && (GET_MEMORY_FRAME_BUFFER() != _MEMORY_3_FRAME_BUFFER))

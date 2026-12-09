@@ -1,4 +1,5 @@
 #include "SysInclude.h"
+#include "UserCommonInclude.h"                  // UserCommonFlashRead (AwtoPostFlashCheck)
 
 // Watchdog + crash canary (#131, #138, docs/watchdog.md). Record: RL6449_Project.h StAwtoWdt.
 // One hardware watchdog: pokes in the main-loop pass and bounded loops; the WDT threshold IRQ (int2, high priority) captures.
@@ -362,5 +363,51 @@ void AwtoWdtShow(void)
         AwtoDiagConsole(1);                     // its first log line is the bite ("boot: watchdog bite, PC ...")
         isr_g_stAwtoWdt.ucBoot &= ~AWTO_WDT_B_NEW;  // shown: stops this poll reopening it every boot
     }
+}
+
+// Post-flash console hold (Dan 2026-12-09): a warm boot whose device manifest image id is not the one the last boot saw came after
+// a flash (I2C or flash-in-video: both writers put the manifest last). Cold boots only record the id. No manifest: nothing changes.
+__xdata BYTE g_ucAwtoPostFlash;
+__xdata __at(AWTO_IMGSEEN_ADDR) BYTE g_pucAwtoImgSeen[AWTO_IMGSEEN_N];   // no-init: magic, image id 4 B, check
+static __xdata BYTE s_pucAwtoMan[4];
+
+void AwtoPostFlashCheck(void)
+{
+    BYTE ucI;
+    BYTE ucS = AWTO_IMGSEEN_SEED ^ AWTO_IMGSEEN_MAGIC;
+    BYTE ucSame;
+
+    if((UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_COMMIT, 4, s_pucAwtoMan) == _FALSE) || (s_pucAwtoMan[0] != 'A') ||
+       (s_pucAwtoMan[1] != 'W') || (s_pucAwtoMan[2] != 'O') || (s_pucAwtoMan[3] != 'K'))
+    {
+        return;                                 // no committed manifest (blank, or an install between its runs)
+    }
+    if(UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_ADDR + AWTO_MAN_ID_OFS, 4, s_pucAwtoMan) == _FALSE)
+    {
+        return;
+    }
+    for(ucI = 1; ucI < AWTO_IMGSEEN_N - 1; ucI++)
+    {
+        ucS ^= g_pucAwtoImgSeen[ucI];
+    }
+    ucSame = (g_pucAwtoImgSeen[0] == AWTO_IMGSEEN_MAGIC) && (g_pucAwtoImgSeen[AWTO_IMGSEEN_N - 1] == ucS);
+    for(ucI = 0; ucI < 4; ucI++)
+    {
+        ucSame = ucSame && (g_pucAwtoImgSeen[1 + ucI] == s_pucAwtoMan[ucI]);
+    }
+    if((ucSame == 0) && ((isr_g_stAwtoWdt.ucBoot & AWTO_WDT_B_COLD) == 0))
+    {
+        g_ucAwtoPostFlash |= AWTO_PF_IMAGE;
+        AwtoSyncPushL(AWTO_SYNC_EV_CONSOLE, AWTO_PF_IMAGE + 1, ((DWORD)s_pucAwtoMan[3] << 24) | ((DWORD)s_pucAwtoMan[2] << 16) |
+                      ((WORD)s_pucAwtoMan[1] << 8) | s_pucAwtoMan[0]);
+    }
+    ucS = AWTO_IMGSEEN_SEED ^ AWTO_IMGSEEN_MAGIC;
+    for(ucI = 0; ucI < 4; ucI++)
+    {
+        g_pucAwtoImgSeen[1 + ucI] = s_pucAwtoMan[ucI];
+        ucS ^= s_pucAwtoMan[ucI];
+    }
+    g_pucAwtoImgSeen[0] = AWTO_IMGSEEN_MAGIC;
+    g_pucAwtoImgSeen[AWTO_IMGSEEN_N - 1] = ucS;
 }
 #endif

@@ -728,7 +728,7 @@ extern void AwtoDbgSelectChannel(unsigned char ucInputPort);   // ScalerMcuDdcci
 #define AWTO_MEAS_RD(a)                                         (*((volatile __xdata unsigned char *)(a)))
 #define AWTO_MEAS_P0_02_0C()                                    (((unsigned int)AWTO_MEAS_RD(AWTO_R_WATCH_DOG_CTRL0) << 8) | AWTO_MEAS_RD(AWTO_R_STATUS0))
 #define AWTO_MSTEP_LAST                                         13      // step id of the last line of a set-up (memory + timing gen check OK)
-#define AWTO_MSTEP_MAX                                          19      // first frame-buffer set-up 15 lines x1.25: a set-up that never reaches LAST stops here, said in the log
+#define AWTO_MSTEP_MAX                                          30      // first frame-buffer set-up 24 lines x1.25: a set-up that never reaches LAST stops here, said in the log
 #define AWTO_MSTEP_FAIL_MEM                                     0x21    // #353 every failed set-up, its final check: memory check (status P0_0C << 8 | P0_02)
 #define AWTO_MSTEP_FAIL_REGION                                  0x22    // input active region changed
 #define AWTO_MSTEP_FAIL_TGEN                                    0x23    // display timing gen check
@@ -745,6 +745,15 @@ extern void AwtoMsub(unsigned char ucId);
 #define AWTO_MSUB_FINETUNE                                      0x47
 #define AWTO_MSUB_DB                                            0x48
 #define AWTO_MSUB_SSC                                           0x49
+#define AWTO_MSUB_FRC_IVS2DVS                                   0x4A    // ScalerFRCControl parts (#216), inside AWTO_MSUB_FRC (0x46 = its rest)
+#define AWTO_MSUB_FRC_IHFDHF                                    0x4B
+#define AWTO_MSUB_FRC_CAPTURE                                   0x4C
+#define AWTO_MSUB_FRC_DISPLAY                                   0x4D
+#define AWTO_MSUB_FRC_IVS1                                      0x4E
+#define AWTO_MSUB_FRC_DEN                                       0x4F
+#define AWTO_MSUB_FRC_IVS2                                      0x50
+#define AWTO_MSUB_FRC_IEN                                       0x51
+#define AWTO_MSUB_FRC_BUFDVS                                    0x52
 extern __xdata unsigned char g_ucAwtoMstepN;   // step lines logged this boot; AWTO_MSTEP_MAX = done (write 0 over the debug slave to log the next set-up)
 #if(_AWTO_MEAS4K == _ON)
 #define AWTO_MEAS_PERIOD_MS                                     25
@@ -1280,6 +1289,21 @@ typedef char tAwtoSyncEnd[(AWTO_SYNC_ADDR + sizeof(StAwtoSync) == 0xF697) ? 1 : 
 #if(_AWTO_DRAM_LOG == _ON)
 typedef char tAwtoVfResPin[(AWTO_VFRES_ADDR == 0xF531) ? 1 : -1];     // pinned: a new image reads the record an older image's copy wrote
 #endif
+// Post-flash console hold (Dan 2026-12-09): the device manifest's image id this boot saw, 6 B no-init below the run result (pool end).
+// A warm boot whose manifest id differs (or no record: an older image ran) came after a flash (fw/diag/wdt.c AwtoPostFlashCheck).
+#define AWTO_IMGSEEN_N                                          6       // magic, image id (manifest bytes 0x0C..0x0F), check
+#define AWTO_IMGSEEN_ADDR                                       (AWTO_VFRES_ADDR - AWTO_IMGSEEN_N)
+#define AWTO_IMGSEEN_MAGIC                                      0x49
+#define AWTO_IMGSEEN_SEED                                       0x3C    // check = seed ^ magic ^ id bytes
+#define AWTO_MAN_BANK                                           0x0F    // device manifest sector 0xFD000 (scripts/flash_manifest.py MANIFEST_ADDR)
+#define AWTO_MAN_ADDR                                           0xD000
+#define AWTO_MAN_ID_OFS                                         0x0C    // header: "AWFM", version, flags, count u16, image_id u32 LE (SHA-256 bytes 0..3)
+#define AWTO_MAN_COMMIT                                         0xDF00  // commit page: "AWOK" programmed last (blank / torn = no manifest)
+#define AWTO_PF_IMAGE                                           1       // g_ucAwtoPostFlash: the manifest image id changed over a warm reset
+#define AWTO_PF_VFLASH                                          2       // a flash-in-video run record was reported this boot
+extern __xdata unsigned char g_ucAwtoPostFlash;    // != 0: this boot came after a flash; the console holds AWTO_CON_FLASH_HOLD_MS
+extern void AwtoPostFlashCheck(void);
+extern unsigned char AwtoConMode(void);             // console_mode as the console acts on it (Off -> Until signal after a flash)
 extern void AwtoConVfRow(void);                     // fw/osd/console.c: latch the writer progress row (#416)
 extern __xdata __at(AWTO_SYNC_ADDR) StAwtoSync g_stAwtoSync;
 extern __xdata StAwtoSyncEv g_stAwtoSyncPin;  // #150: this boot's reason line, kept out of the ring
@@ -1352,6 +1376,8 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_CON_MODE_UNTIL                                     1       // opens, closes AWTO_CON_HOLD_MS after ACTIVE (default); no picture keeps it open
 #define AWTO_CON_MODE_ALWAYS                                    2       // stays open
 #define AWTO_CON_HOLD_MS                                        3000    // Dan 2026-11-15 (#218): last lines of the episode readable before it closes
+#define AWTO_CON_FLASH_HOLD_MS                                  30000   // Dan 2026-12-09: after a flash the log stays readable 30 s (his decision, no datasheet)
+#define AWTO_SEL_EV_CON_FLASH                                   0x0D    // AWTO_CON_FLASH_HOLD_MS after the picture came on the boot after a flash: closed itself
 #define AWTO_SYNC_EV_WAKE_OFF                                   0xCF    // arg = trigger + 1, value = port: wake suppressed
 #define AWTO_SYNC_EV_BOOT                                       0xD0    // arg = AWTO_BOOT_* (first line of the power-on episode)
 #define AWTO_SYNC_EV_STAGE                                      0xD1    // arg = diag stage 1..8
@@ -2153,7 +2179,7 @@ extern void AwtoPanelForeign(unsigned char ucWhat);
 #define AWTO_OSD_CELL_B2(fg, bg)                                ((unsigned char)(((fg) << 4) | (bg)))     // 1-bit char byte 2: fg / bg 4-bit palette index, bg 0 = transparent
 // Map B (#357): a card in font B (delay set 2) beside the open console (font A). SRAM, words: A rows + end, B rows + end, B cells, A cells, glyphs.
 #define AWTO_MAPB_ROWS                                          15      // tallest card: info card, ACTIVE, with the port rows (console.c static_assert)
-#define AWTO_MAPB_COLS                                          33      // widest card: info card (full port names, #357)
+#define AWTO_MAPB_COLS                                          34      // widest card: info card ('>' mark + full port names, #357)
 #define AWTO_MAPB_WORDS                                         (AWTO_MAPB_ROWS + 1 + AWTO_MAPB_COLS * AWTO_MAPB_ROWS)
 #define AWTO_PAL_CARDB_INK                                      7       // tAwtoPal blue deep: the console re-uses 1..4 (Realtek blue = its green)
 #define AWTO_PAL_CARDB_DIM                                      5       // tAwtoPal grey 6E
