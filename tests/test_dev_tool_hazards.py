@@ -287,7 +287,7 @@ def test_dev_flash_bus_passes_identity(dev, tmp_path, monkeypatch):
     monkeypatch.setattr(dev, "_py", lambda script, *a, env=None, shield=False: seen.append(a) or 0)
 
     class FB:
-        def __init__(s, bus): pass
+        def __init__(s, bus, **kw): pass
         def __enter__(s): return 1000
         def __exit__(s, *a): return False
     monkeypatch.setattr(dev.i2cbus, "fast_bus", FB)
@@ -298,7 +298,7 @@ def test_dev_flash_bus_passes_identity(dev, tmp_path, monkeypatch):
 # --- #52.12 flash record invalidated before the write ---------------------------
 
 class _FB:
-    def __init__(s, bus): pass
+    def __init__(s, bus, **kw): pass
     def __enter__(s): return 1000
     def __exit__(s, *a): return False
 
