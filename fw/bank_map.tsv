@@ -346,12 +346,12 @@ const	_tAwtoSdCed	C	0x0929	28
 const	_tAwtoSrcType	7	0x144c	11
 const	_tAwtoStyle	C	0x08fd	12
 const	_tAwtoStyleB	C	0x23ff	12
-const	_tAwtoSyncCls	7	0x1457	491
+const	_tAwtoSyncCls	7	0x209a	566
 const	_tAwtoSyncFmt	10	0x70a9	681
 const	_tAwtoSyncIdRow	7	0x1e52	584
 const	_tAwtoSyncNameRow	7	0x1642	512
-const	_tAwtoSyncRowArg	7	0x209a	491
-const	_tAwtoSyncRowId	7	0x2285	491
+const	_tAwtoSyncRowArg	7	0xc6a1	566
+const	_tAwtoSyncRowId	7	0xc8d7	566
 const	_tAwtoSyncTxtOff	10	0x7352	1355
 const	_tAwtoSyncTxtS	10	0x0000	28083
 const	_tAwtoSysByExt	5	0x6e41	13
