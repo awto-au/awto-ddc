@@ -10,7 +10,7 @@
 ## 1. Watchdog
 - Time base: CNT2 counts 2048 crystal clocks, CNT3 12 bit (143.0 us per count, wraps 585.9 ms), CNT1 counts wraps (`docs/watchdog.md`, `RL6449_Project.h:327-332`). Not the MCU clock, not M2PLL: the timeout in wall time is identical at 87 / 175 / 350.
 - Registers: FFEA (7 en, 6 clr, 5 halt-on-flash, 2:0 N-1), FFEB (timer mode, IRQ), FFAE + FFB0[7:4] threshold (`fw/timer/t0ev.c:37-43`). Warning = `AWTO_WDT_THR` 0x577 = 1399 x 143.0 us = 200.1 ms; reset at N = 1 = 585.9 ms (N = 1 is the hardware minimum: the reset cannot be tightened).
-- Feed sites: `fw/diag/diag.c:53` `AWTO_WDT_PASS` (main pass); `ScalerCommonTimerFunction.c:2576 / 2597 / 2632` (`ScalerTimerDelayXms`, `PollingFlagProc`), `ScalerTimerFunction.c:110` (`WaitForEvent`), `AwtoMsg.h:18`, `ScalerCommonNVRam.c:614 / 3884 / 4336` (WREN / WRDIS / WRPROT), flash read / write per call, `OsdPropPutString` per character, `fw/osd/console.c:2871`, `fw/diag/wdt.c:91`.
+- Feed sites: `fw/diag/diag.c:53` `AWTO_WDT_PASS` (main pass); `ScalerCommonTimerFunction.c:2576 / 2597 / 2632` (`ScalerTimerDelayXms`, `PollingFlagProc`), `ScalerTimerFunction.c:110` (`WaitForEvent`), `AwtoMsg.h:18`, `ScalerCommonNVRam.c:614 / 3884 / 4336` (WREN / WRDIS / WRPROT), flash read / write per call, `OsdPropPutString` per character, `fw/osd/console_log.c` (`AwtoConLogSync`), `fw/diag/wdt.c:91`.
 
 | item | clock dependency | verdict | evidence | fix / test | prio |
 |---|---|---|---|---|---|

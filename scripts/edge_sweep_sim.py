@@ -43,7 +43,7 @@ PRE = {   # row -> settings it needs first (set before, defaults after)
 REFUSE = {   # row -> {value: why the firmware refuses it}: checked refused, value unchanged
     "d2_enable": {0: "the input on screen is never disabled (registry note, #81)"},
 }
-WIN_BL_FILL = 5           # AWTO_WIN_BL_FILL (fw/osd/console.c): the backlight card's fill bar; off at 0 %
+WIN_BL_FILL = 5           # AWTO_WIN_BL_FILL (fw/osd/osd_cards.c): the backlight card's fill bar; off at 0 %
 KEY_UP, KEY_DOWN, KEY_MENU = MC.KEYS["right"], MC.KEYS["left"], MC.KEYS["exit"]   # roles -> physical UP / DOWN / MENU
 
 

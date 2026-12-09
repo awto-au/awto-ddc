@@ -141,7 +141,7 @@ Prototype (`fw/diag/diag.c`, only with `AWTO_LOOP_PACING > 0`): `g_stAwtoHead` (
 - busy = previous pace exit -> this pace entry; sleep = entry -> exit (includes ISR time inside the wait).
 - Fields: `usPasses`, `usSleepPm` (per mille), `usWorstQ4` (worst busy pass, 1/16 ms). Sim read-out: `scripts/loop_pacing_sim.py` (`headroom (last 1 s): 250 passes, sleep 87.3 %, worst busy pass 0.69 ms`).
 - Not built (proposal, all read the same 3 fields):
-  - Monitor row 3 (`docs/monitoring.md`): `monitor: main loop 250 passes/s, busy 12.7 %, worst pass 0.7 ms, longest watchdog gap 18ms` (new arg fields in `AWTO_MON_EV_LOOP`, decoders `mon_decode.py`, `sync_log.py`, `console.c AwtoPutMon`).
+  - Monitor row 3 (`docs/monitoring.md`): `monitor: main loop 250 passes/s, busy 12.7 %, worst pass 0.7 ms, longest watchdog gap 18ms` (new arg fields in `AWTO_MON_EV_LOOP`, decoders `mon_decode.py`, `sync_log.py`, `log_fmt.c AwtoPutMon`).
   - Diag block (`docs/diag-block.md`): +4 B after `usLoopRate`: sleep per mille, worst Q4 (layout version bump, `rtd_diag.decode`).
   - `./dev.py health` row `headroom`: PASS if busy < 50 % idle ACTIVE and worst pass < 10 ms (idle numbers above: 12.7 % / 0.69 ms).
   - Console title row (CPU / PLL / SPI line): append ` busy 13 %`; position decided with the console layout owner.

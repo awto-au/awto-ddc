@@ -2,7 +2,7 @@
 
 - Status: **proposal, not built** (checked 2026-12-09, origin/main ecb1afe0). Written 2026-11-11 (6d52ae61); #89 open, no decision to drop it.
   - `fw/screens.toml` and `scripts/screens_gen.py` never existed in git history.
-  - Screens are still hand-written rows: `AwtoTextOpen` / `AwtoTextLine` in `fw/osd/console.c`.
+  - Screens are still hand-written rows: `AwtoTextOpen` / `AwtoTextLine` in `fw/osd/console.c` / `con_text.c`.
 
 ## Layers
 - **Screen data** (`fw/screens.toml`, beside the settings registry): per screen: id, cols, lines, title bar flag, rows.
@@ -10,7 +10,7 @@
   - No drawing calls, no font or colour choice.
 - **Presentation module** (firmware, one place): `open(screen)`, `field(screen,row,field)`, `redraw_dirty(screen)`, `close()`.
   - Owns grid, Spleen/Tamzen font, bars, palette, placement, icons.
-  - Seed: `AwtoTextOpen/Line/Show` in `fw/osd/console.c` over `osd_tc_*` / `ui_text`.
+  - Seed: `AwtoTextOpen/Line/Show` in `fw/osd/console.c` / `con_text.c` over `osd_tc_*` / `ui_text`.
 - **Logic**: GPIO, key and debug code set values and dirty bits only.
 
 ## Generator
@@ -19,7 +19,7 @@
 - `scripts/osd_catalog.py` / `gpio_shot.py` render from the same tables in fw_sim.
 
 ## Order
-1. GPIO, key test, debug screens (currently hand-written rows in `fw/osd/console.c`).
+1. GPIO, key test, debug screens (currently hand-written rows in `fw/osd/con_panels.c`).
 2. SDK cards (No Signal, No Cable, No Support, Auto Adjust, Auto Colour, Power Saving, Uniformity, source selector); logo card to the awto mark.
 3. Info pop-up.
 4. Realtek menu action and SDK icon tables: decide removal (user decision).

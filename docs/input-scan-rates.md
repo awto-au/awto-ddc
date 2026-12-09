@@ -9,7 +9,7 @@ Decided 2026-11-18 (Dan): keys every pass, the rest every `AWTO_IN_SLOW_MS`, sel
 | class | rows | consumer | min rate from its own arithmetic | chosen | reason |
 |---|---|---|---|---|---|
 | keys | ADC0, ADC1, POWER, SOURCE MENU DOWN UP AUTO | `AwtoKeyPoll` (`keys.c`): samples every `AWTO_KEY_SAMPLE_MS` 10 ms, 2 equal samples = 20 ms min press | one fresh read per 10 ms sample (idle pass 2.9 ms) | pass | Dan: keys every pass; ADC rows also feed the key rows (order) |
-| pulse counter | DPS17 | `AWTO_PS_COUNT` -> selector `p17` edges/s (`console.c` `AwtoPsValue`) | sample gap <= pulse width 4 ms (#110) | pass | slower reads miss pulses; even per pass 40-50 % of 4 ms pulses are counted (sim, 200 phases: 81 before, 99 after) |
+| pulse counter | DPS17 | `AWTO_PS_COUNT` -> selector `p17` edges/s (`selector.c` `AwtoPsValue`) | sample gap <= pulse width 4 ms (#110) | pass | slower reads miss pulses; even per pass 40-50 % of 4 ms pulses are counted (sim, 200 phases: 81 before, 99 after) |
 | diagnostics | 35 other rows: GPIO pads, ADC2, VGA regs, IR, HPSEL, HPD, cable, DPS15/16, power outputs | ring (host timestamps), console GPIO page, selector signal lines | no decision reads them (SDK cable / wake poll read the pins themselves) | 20 ms | = `AWTO_GPIO_REFRESH_MS` (console redraw) = shortest panel step (T5, T3 own pattern: 20 ms, `docs/delays.md`) so the ring still resolves a power sequence |
 
 - Slow row: a pulse is seen when wider than the worst read gap: sim 28 ms (20 ms + one pass jitter), before 19.5 ms. Shorter pulses and cable-plug bounce are not logged any more (host `gpio_diag.py` ring).

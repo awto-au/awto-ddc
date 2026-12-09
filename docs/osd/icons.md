@@ -14,5 +14,5 @@ Material-style icons as 1-bpp font tiles, VLC-encoded in the build, decoded by t
 - Rotate 180: downloaded turned like the font (`osd_tc_vlc_begin`); not modelled in the sim (glyphs show upright there).
 
 ## In use
-- Source selector (`AwtoSrcIcon`, `fw/osd/console.c`): 16 px DP / HDMI icon in cells 1..2 of each port's name line, row style (white on blue when selected).
+- Source selector (`AwtoPortIcon`, `fw/osd/con_text.c`): 16 px DP / HDMI icon in cells 1..2 of each port's name line, row style (white on blue when selected).
 - Test: `tests/test_osd_icons.py` (icons.txt -> tiles -> same pixels; committed blob = generated).

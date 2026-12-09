@@ -1,6 +1,6 @@
 # Sync log: DONE / FAILED / link health lines
 
-Issue: #291. Related: #257, #253, #139, #144. Log texts: `fw/awto/sync.tsv`; ring: `fw/log/sync.c`; decoders: `scripts/sync_log.py`, `fw/osd/console.c`.
+Issue: #291. Related: #257, #253, #139, #144. Log texts: `fw/awto/sync.tsv`; ring: `fw/log/sync.c`; decoders: `scripts/sync_log.py`, `fw/osd/console_log.c` + `log_fmt.c`.
 Existing sync lines stay (C1 / C6 / C2 / F0..F4 / FC / system machine); the new lines summarise them and are not repeated by them.
 
 ## Goal
@@ -43,7 +43,7 @@ Existing sync lines stay (C1 / C6 / C2 / F0..F4 / FC / system machine); the new 
 - `EF` sdone: arg = port idx (0 = D1) | kind << 2 (0 DVI, 1 HDMI 1.4, 2 HDMI 2.0, 3 DP) | scan retries << 4 | set-ups / trainings << 6 (each 0..3). Value = scan ok ms << 20 | timing ms << 8 | PHY / link ms (0xFF none); stamps 12-bit, 0xFFF = unseen.
 - `FF` slink: arg = port idx | kind << 2 | flags << 4 | 0x80 n/a. HDMI flags: bit 0 scrambling on (SCDC 20h), bit 1 ratio 1:40 (SCDC 20h), bit 2 scrambled data seen. DP flags: lane count. Value = ms after ACTIVE << 24 | HDMI errors ch0 / 1 / 2 (255 max each) or DP rate << 16 | DPCD 202h << 8 | 203h.
 - `FE` sfail: arg = reason (F2 scan code, 0x00, 0x40, 0x41), value = port << 16 | ms (fmt `pms`; rows per reason in `sync.tsv`; texts duplicate the F2 reason phrases once).
-- Fmts `sdone` / `slink` (31 / 32): `scripts/gen_awto_sync.py` (width check: 2 console rows), `fw/osd/console.c` `AwtoPutSdone` / `AwtoPutSlink`, `scripts/sync_log.py` `sync_done` / `sync_link`. Class: DONE normal, link timing, FAILED error.
+- Fmts `sdone` / `slink` (31 / 32): `scripts/gen_awto_sync.py` (width check: 2 console rows), `fw/osd/log_fmt.c` `AwtoPutSdone` / `AwtoPutSlink`, `scripts/sync_log.py` `sync_done` / `sync_link`. Class: DONE normal, link timing, FAILED error.
 
 ## Link health registers (regdb `re/regdb/RTD2795T-CG.tsv.gz`; D2 = page 71, D3 = page 72)
 - SCDC 20h is printed as raw evidence only: sources (Intel / NVIDIA) leave `TMDS_Bit_Clock_Ratio` 0 while the PHY runs 1:40 (docs/input-sync-timeline.md section 5; unit 1 4K60: PHY 1:40, scrambled data seen, SCDC bits 0). The PHY mode in the line head (1:10 / 1:40) and `scrambled data seen` are the authority.
@@ -66,7 +66,7 @@ Existing sync lines stay (C1 / C6 / C2 / F0..F4 / FC / system machine); the new 
 - A wake search that ends in POWER SAVING writes no FAILED line: the system line `wake search found no source` states it (a FAILED line there splits the system transition from its LED line: panel_sim LED gate).
 
 ## Console time columns and episode starts (Dan 2026-11-27, awto-ddc#354, #358)
-- Columns, 22 cells + ':' (`AWTO_LOG_TIME_W`, text at `AWTO_LOG_TXT0` = 23): real time, space, delta (`fw/osd/console.c` `AwtoPutReal` / `AwtoPutDelta`, host `sync_log.real_col` / `fmt_delta`):
+- Columns, 22 cells + ':' (`AWTO_LOG_TIME_W`, text at `AWTO_LOG_TXT0` = 23): real time, space, delta (`fw/osd/console_log.c` `AwtoPutReal` / `AwtoPutDelta`, host `sync_log.real_col` / `fmt_delta`):
   - real time, 13 cells: ` HH:MM:SS.mmm` = host clock (line of this boot, a host sync known); `uHH:MM:SS.mmm` = uptime since the MCU reset (fw ms + `g_usAwtoBootBase`; another boot's line: fw ms); `u-0:00:00.ddd` = another boot's line made before its Timer2 start; from 100 h `uhhhh:mm:ss.t`.
   - this boot: the line's absolute ring index >= `g_ulAwtoBootAbs` (index of this boot's `D0` line, set at the push, moved by `AwtoDlInit`); older lines keep their boot's uptime.
   - delta, 7 cells: ms since the ring line above. Up to 999 ms `+xxx ms`; up to 99.9 s `+xx.x s`; up to 9999 s `+xxxx s`; then `+xxxx h`; `-` = a step back (Timer2 re-base). Blank = no line above.

@@ -62,7 +62,7 @@ Tags: [hw] measured on a unit, [spec] regdb / datasheet text, [sdk-hypothesis] S
 - Not implemented: Get Menu Language, Set Menu Language, System Audio, ARC, Deck / Tuner, Vendor Command (answered with Feature Abort), Standby from the monitor's own power key, CEC wake from power saving.
 
 ## Log (sync ring row `EB`, fmt `cec`; `./dev.py synclog`, the on-screen console and the host print the same text)
-- Row: `fw/awto/sync.tsv` `EB * cec CEC %`. arg = flags | length << 3 | kind; value = header << 24 | opcode << 16 | operand 1 << 8 | operand 2. Decoder: `scripts/sync_log.py cec_line` (host), `AwtoPutCec` in `fw/osd/console.c` (screen); opcode names `fw/cec/opcodes.tsv` (a test keeps the firmware table in step).
+- Row: `fw/awto/sync.tsv` `EB * cec CEC %`. arg = flags | length << 3 | kind; value = header << 24 | opcode << 16 | operand 1 << 8 | operand 2. Decoder: `scripts/sync_log.py cec_line` (host), `AwtoPutCec` in `fw/osd/log_fmt.c` (screen); opcode names `fw/cec/opcodes.tsv` (a test keeps the firmware table in step).
 - Every frame and every reply is a row, repeats included (never dropped):
   - `CEC rx 4>? Give Physical Address`: `4` initiator, `?` destination unknown (gen type 0 has no register for it)
   - `CEC tx 0>F Report Physical Address 00 00+`: first two operands, `+` = more

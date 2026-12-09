@@ -3,7 +3,7 @@ SIZE = 21
 STALL_SIZE = 12                          # StAwtoStall: usGap[4] big endian (x 8.938 us), ucSite[4]
 STALL_UNIT_NS = 8938                     # AWTO_STALL_UNIT_NS
 STALL_CLASSES = ("main", "wait", "flash", "other")      # AWTO_STALL_* (RL6449_Project.h)
-POKE_MS = 293 / 64                       # ucMaxPoke unit, ms (console.c: x 293 >> 6 = 4.58 ms)
+POKE_MS = 293 / 64                       # ucMaxPoke unit, ms (con_panels.c: x 293 >> 6 = 4.58 ms)
 BOOT = {1: "cold power-up", 2: "watchdog bite", 3: "warm reset", 4: "watchdog probe", 5: "hardware watchdog"}   # AWTO_BOOT_* (sync.tsv D0 rows)
 
 

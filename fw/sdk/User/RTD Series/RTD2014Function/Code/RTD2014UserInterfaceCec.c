@@ -80,7 +80,7 @@ void UserInterfaceCecReceivedNotify(StructCecRxReceivedInfo *pstCecRxInfo)
 }
 
 //--------------------------------------------------
-// Description  : kind rx / tx / tx result / hook; the ring row is fmt cec (fw/awto/sync.tsv, fw/osd/console.c, scripts/sync_log.py)
+// Description  : kind rx / tx / tx result / hook; the ring row is fmt cec (fw/awto/sync.tsv, fw/osd/log_fmt.c, scripts/sync_log.py)
 // Input Value  : ucKind AWTO_CEC_K_*, ucFlags, ucHdr (initiator << 4 | destination), pucDb (opcode + operands), ucLen
 // Output Value : None
 //--------------------------------------------------

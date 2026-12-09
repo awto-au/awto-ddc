@@ -1,7 +1,7 @@
 # DRAM log: the sync / diag log ring in the DDR
 
 Issue: awto-ddc (design issue, see its number in the commit). Related: #284, #291, #139, #144. Build switch `_AWTO_DRAM_LOG` (header default `_ON`; `-D _AWTO_DRAM_LOG=_OFF` = the 718 B XDATA ring).
-Code: `fw/log/hostnote.c` (DDR access, flush, `AwtoSyncAt`), `fw/log/sync.c` (tail, collapse, T2 re-base), `fw/osd/console.c` (reads through `AwtoSyncAt`).
+Code: `fw/log/hostnote.c` (DDR access, flush, `AwtoSyncAt`), `fw/log/sync.c` (tail, collapse, T2 re-base), `fw/osd/console_log.c` (reads through `AwtoSyncAt`).
 Host: `scripts/dram_log.py`, `sync_log.py` (`read_ring` version 4, `--dram`), `unit_log.py` (`ingest_dram`). Gate: `scripts/dram_log_sim.py`.
 
 ## Why
@@ -73,7 +73,7 @@ Host: `scripts/dram_log.py`, `sync_log.py` (`read_ring` version 4, `--dram`), `u
 - Why not a ms wait: the static masked-section analysis (docs/irq-masks.md) sees the loop under `AwtoSyncPush` in boot sections, and a ms-long wait in a pass stage breaks the 1 ms stage budget.
 
 ## Console
-- Backfill: console open `AWTO_LOG_FILL_N` (54 lines), map-full redraw `AWTO_LOG_REDRAW_N` (27), under an episode start row `AWTO_LOG_VIEW_N` (`fw/osd/console.c`); `AwtoSyncAt` -> DDR for lines older than the XDATA tail; one burst read each, one row per pass.
+- Backfill: console open `AWTO_LOG_FILL_N` (54 lines), map-full redraw `AWTO_LOG_REDRAW_N` (27), under an episode start row `AWTO_LOG_VIEW_N` (`fw/osd/console_log.c`); `AwtoSyncAt` -> DDR for lines older than the XDATA tail; one burst read each, one row per pass.
 - Console open after a warm reset: the current episode from its start row (#358, [sync-log-design.md](sync-log-design.md)); older boots: `synclog --dram`.
 
 ## Host

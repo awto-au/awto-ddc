@@ -1,7 +1,7 @@
 # Note store in DDR (log-keep, option F)
 
 - Each host note's text (`./dev.py note`, #273) is also written to the top 128 KiB of the DDR; the console redraw and the host decoder read it back when the 119 B slot holds a newer note. No "text overwritten" for notes whose DDR line is intact.
-- Code: `fw/log/hostnote.c` (`AwtoDdrNoteWrite` / `AwtoDdrNoteRead`), `fw/osd/console.c` (`AwtoPutNote`), constants `AWTO_DDRN_*` in `RL6449_Project.h`. Host: `scripts/ddr_note_read.py` (`./dev.py ddr-notes`), `sync_log.py` (`NOTE_DDR`).
+- Code: `fw/log/hostnote.c` (`AwtoDdrNoteWrite` / `AwtoDdrNoteRead`), `fw/osd/log_fmt.c` (`AwtoPutNote`), constants `AWTO_DDRN_*` in `RL6449_Project.h`. Host: `scripts/ddr_note_read.py` (`./dev.py ddr-notes`), `sync_log.py` (`NOTE_DDR`).
 
 ## Layout
 - DDR = two 32 MiB chips (`ddr-map.md`); port A reaches chip A only, 2^22 units of 8 B (address wraps there). Store = chip A units 0x3FC000..0x3FFFFF: 1024 lines x 16 units (128 B = 8 bursts of 16 B).

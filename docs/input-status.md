@@ -1,9 +1,9 @@
 # Input selector status, sync / power-on log (#139)
 
-Firmware: `fw/osd/console.c` (selector, console), `fw/log/sync.c` (log); registry row 110 `console_mode` in `fw/rtdfw/settings/registry.tsv`.
+Firmware: `fw/osd/selector.c` (selector), `fw/osd/console.c` + `console_log.c` (console), `fw/log/sync.c` (log); registry row 110 `console_mode` in `fw/rtdfw/settings/registry.tsv`.
 Sim test: `scripts/sync_sim.py`; selector checks in `scripts/key_sim_test.py`; host decoder `scripts/sync_log.py`, `rtd_diag.py --sync`.
 
-## Selector (fw/osd/console.c)
+## Selector (fw/osd/selector.c)
 - Stays open until AUTO (take) or MENU (cancel). No SDK OSD timeout, no close by an earlier card's pending timer.
 - No picture (no signal / no cable / power saving / no support): `AWTO_SRC_SLEEP_SEC` (60 s) without a key, then the SDK power-saving card (2 s) and power saving. No-signal / no-cable cards do not replace an open selector.
 - A mode reset (signal lost, cable change) still closes it (SDK `UserInterfaceAdjustOsdResetProc`).

@@ -2,7 +2,7 @@
 """OSD fit, sim half: every card / selector / menu shot of card_shot.py, drawn with the firmware's own values; FAIL on a cut row.
 
 usage: AWTO_SIM_CORE=fast osd_fit_sim.py BIN MAP [--modes 1080p60,2160p60]
-- The firmware's fit guard (fw/osd/console.c AwtoFitCheck) pushes sync line ED 7E for a row whose text reaches the box's
+- The firmware's fit guard (fw/osd/con_text.c AwtoFitCheck) pushes sync line ED 7E for a row whose text reaches the box's
   last cell (under the frame) or was dropped past it. Every AwtoSyncPushW call is watched: any ED 7E = FAIL, named by shot.
 - Covers rows drawn by AwtoTextLine / AwtoFieldEnd with this sim's inputs (HDMI D2, the --modes timings). DP-only rows (DP link)
   and other widths come from the static half, scripts/osd_fit.py (fw/osd/osd_fit.tsv worst cases).

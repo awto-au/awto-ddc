@@ -181,7 +181,7 @@ Abbreviations in the table:
 | `AWTO_NV_SAVE_MS` | after the last change | 2000 ms | project header | derived: one write per slider drag | n/a | n/a | write |
 | `AWTO_NV_FORCE_MS` | first dirty -> written at the latest | 60000 ms | project header | Dan 2026-11-20 | n/a | n/a | forced write, sync row D4 12 |
 | `AWTO_NV_FORCE_STABLE_MS` | ACTIVE before a forced write may fire | 3000 ms | project header | past link training / sync (the pre-2026-11-20 stable window) | n/a | n/a | forced write waits |
-| `AWTO_SAVE_CARD_MS` (`fw/osd/console.c`) | "Saving to memory" card | 1000 ms | project header | derived: "one glance" | n/a | n/a | card off |
+| `AWTO_SAVE_CARD_MS` (`fw/osd/osd_cards.c`) | "Saving to memory" card | 1000 ms | project header | derived: "one glance" | n/a | n/a | card off |
 | **fw/rtdfw (settings / menu)** | | | | | | | |
 | `awto/include/settings.h:49` `SET_CONFIRM_MS`; `settings.c:259` | risky row auto-revert | 15000 ms | settings.h | derived: our UI choice | n/a | n/a | value reverts |
 | `settings.h:50` `SET_SAVE_MS`; `settings.c:261` | settings save debounce | 2000 ms | settings.h | derived: one save per slider drag | n/a | n/a | save |

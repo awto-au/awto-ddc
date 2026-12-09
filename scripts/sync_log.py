@@ -96,7 +96,7 @@ def _sat(x: int, mx: int) -> str:
 
 
 def sync_done(a: int, v: int, ms: int) -> str:
-    """fmt sdone (firmware copy: fw/osd/console.c AwtoPutSdone): arg = port idx | kind << 2 | scan retries << 4 | set-ups / trainings << 6,
+    """fmt sdone (firmware copy: fw/osd/log_fmt.c AwtoPutSdone): arg = port idx | kind << 2 | scan retries << 4 | set-ups / trainings << 6,
     value = scan ok ms << 20 | timing ms << 8 | PHY / link ms (0xFF = none); scan ok / timing are ms since the search reached the port (+N), ms = the line's own time since the episode start (ACTIVE)"""
     kind, r, n, phy = (a >> 2) & 3, (a >> 4) & 3, a >> 6, v & 0xFF
     tries = "first try" if r == 0 else f"after {_sat(r, 3)} retr{'y' if r == 1 else 'ies'}"
@@ -126,7 +126,7 @@ def sync_link(a: int, v: int) -> str:
 
 
 def sync_visit(a: int, v: int) -> str:
-    """fmt visit (firmware copy: fw/osd/console.c AwtoPutVisit): arg bit 7 = reached (bit 0 predetect on, bit 1 cable detected), else left
+    """fmt visit (firmware copy: fw/osd/log_fmt.c AwtoPutVisit): arg bit 7 = reached (bit 0 predetect on, bit 1 cable detected), else left
     (bit 2 predetect seen, bit 1 port disabled, bit 3 dwell re-armed); value = predetect edges << 24 | port << 16 | ms on the port"""
     port = f"D{((v >> 16) & 0xFF) - D0}"
     if a & 0x80:
@@ -195,7 +195,7 @@ def value(fmt: str, arg: int, v: int) -> str:
         return mon_text(arg, v)
     if fmt == "nvw":                                     # #151 NVRAM flush result
         return nv_flush(v)
-    if fmt == "cec":                                     # docs/cec.md (firmware copy: fw/osd/console.c AwtoPutCec)
+    if fmt == "cec":                                     # docs/cec.md (firmware copy: fw/osd/log_fmt.c AwtoPutCec)
         return cec_line(arg, v)
     if fmt == "pc":                                      # #29 boot reason: cause << 24 | bank << 16 | PC
         c, bank, pc = v >> 24, (v >> 16) & 0xFF, v & 0xFFFF
@@ -236,7 +236,7 @@ ADC_NAMES = ("A0 key ladder", "A1 key ladder", "A2 pin 96 (unused)", "A3 DP HPD 
 
 
 def mon_text(arg: int, v: int) -> str:
-    """health monitor rows in words; a heartbeat's rows share one row, joined by MON_JOIN (firmware copy: fw/osd/console.c AwtoPutMon)"""
+    """health monitor rows in words; a heartbeat's rows share one row, joined by MON_JOIN (firmware copy: fw/osd/log_fmt.c AwtoPutMon)"""
     if arg == 1:                                         # an ADC channel moved: channel << 16 | old << 8 | new
         ch = (v >> 16) & 0xFF
         return f"ADC {ADC_NAMES[ch] if ch < len(ADC_NAMES) else ch} {(v >> 8) & 0xFF:02X} -> {v & 0xFF:02X}"
@@ -271,7 +271,7 @@ NV_GROUPS = ("system data", "OSD data", "colour", "panel time", "awto settings")
 
 
 def nv_flush(v: int) -> str:
-    """#151 fmt nvw (firmware copy: fw/osd/console.c AwtoPutNvFlush): groups << 27 | erases << 25 | programs << 19 |
+    """#151 fmt nvw (firmware copy: fw/osd/log_fmt.c AwtoPutNvFlush): groups << 27 | erases << 25 | programs << 19 |
     bytes << 9 | ms; each field saturates at its max ("+")"""
     def f(x, mx):
         return f"{x}+" if x >= mx else str(x)
@@ -367,7 +367,7 @@ def is_start(ev: tuple) -> bool:
 
 
 def fmt_delta(d: int | None) -> str:
-    """console time column (fw/osd/console.c AwtoPutDelta): 7 cells, "+xxx ms" / "+xx.x s" / "+xxxx s" / "+xxxx h"; None = blank"""
+    """console time column (fw/osd/console_log.c AwtoPutDelta): 7 cells, "+xxx ms" / "+xx.x s" / "+xxxx s" / "+xxxx h"; None = blank"""
     if d is None:
         return " " * 7
     sg, u = ("-" if d < 0 else "+"), abs(d)
@@ -378,7 +378,7 @@ def fmt_delta(d: int | None) -> str:
     return f"{sg}{u // 1000:4d} s" if u <= 9_999_999 else f"{sg}{u // 3_600_000:4d} h"
 
 
-# Joined rows (fw/osd/console.c AWTO_LN_PAIR / AWTO_LN_JOIN_MS): the next line shares the row when the pair is listed and it came within JOIN_MS
+# Joined rows (fw/osd/console_log.c AWTO_LN_PAIR / AWTO_LN_JOIN_MS): the next line shares the row when the pair is listed and it came within JOIN_MS
 JOIN_MS = 3
 MON_EV = 0xEA                                            # AWTO_SYNC_EV_MON: a joined monitor line shows its values only
 JOIN_PAIRS = {(MON_EV, MON_EV), (0xF5, 0xF6), (0xF7, 0xF8), (0xF8, 0xF9), (0xC7, 0xC8)}
@@ -498,7 +498,7 @@ PASS_SLOW = 0x96
 
 
 def pass_names(header: Path | None = None) -> list[str]:
-    """AWTO_PSTG_NAMES of RL6449_Project.h: stage names by id, then the line words from AWTO_PSTG_WORD0 (firmware: fw/osd/console.c tAwtoPassName)"""
+    """AWTO_PSTG_NAMES of RL6449_Project.h: stage names by id, then the line words from AWTO_PSTG_WORD0 (firmware: fw/osd/log_fmt.c tAwtoPassName)"""
     h = header or Path(__file__).resolve().parents[1] / "fw/sdk/Project/Header/RL6449_Project.h"
     txt = h.read_text()
     m = re.search(r"^#define AWTO_PSTG_NAMES\s+(.*)$", txt, re.MULTILINE)
@@ -509,7 +509,7 @@ def pass_names(header: Path | None = None) -> list[str]:
 
 
 def pass_value(rows: list[dict], i: int, a: int, v: int) -> str:
-    """fmt pass (firmware copy: fw/osd/console.c AwtoPutPass): 96 slow stage (value = state << 24 | count << 16 | ms), 97 boot passes (state << 24 | ms)"""
+    """fmt pass (firmware copy: fw/osd/log_fmt.c AwtoPutPass): 96 slow stage (value = state << 24 | count << 16 | ms), 97 boot passes (state << 24 | ms)"""
     names, w0 = pass_names()
     st, stage, ms = name(rows, SYS_STATE, v >> 24), names[a] if a < w0 else f"{a:02X}", v & 0xFFFF
     if i == PASS_SLOW:

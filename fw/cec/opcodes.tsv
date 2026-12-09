@@ -1,5 +1,5 @@
 # CEC opcodes the monitor names in its log (docs/cec.md). Single source for the host decoder (scripts/sync_log.py); the firmware copy is
-# fw/osd/console.c tAwtoCecOp / tAwtoCecNameS, kept in step by tests/test_cec_msg.py. Opcode values: HDMI 1.4b CEC spec, linux/cec.h.
+# fw/osd/log_fmt.c tAwtoCecOp / tAwtoCecNameS, kept in step by tests/test_cec_msg.py. Opcode values: HDMI 1.4b CEC spec, linux/cec.h.
 # opcode	name
 00	Feature Abort
 04	Image View On

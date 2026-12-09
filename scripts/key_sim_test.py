@@ -153,7 +153,7 @@ class Keys:
         self.fails += 0 if ok else 1
 
 
-SRC_COLS = 46               # fw/osd/console.c AWTO_SRC_COLS (#139: per-port status lines)
+SRC_COLS = 46               # fw/osd/console.h AWTO_SRC_COLS (#139: per-port status lines)
 OSD_TIMEOUT_S = 30          # an SDK OSD timeout > 10 s (RTD2014Key: <= 10 = never); registry osd_timeout default is 30
 OSD_TIMEOUT_OFF = 4         # StructOSDUserDataType.ucOsdTimeout (RTD2014NVRamOsd.h: usBackLight, ucOsdHPos, ucOsdVPos first)
 SDK_PSAVE_S = 3 + 2         # SDK no-signal way in: power-saving card after 3 s, power saving 2 s later (RTD2014Osd.c)
@@ -392,7 +392,7 @@ def selector(k):
 
 
 PORT = {"D1": 0x04, "D2": 0x05, "D3": 0x06}                # Global.h _D1.._D3_INPUT_PORT
-ROW = {"Auto": 0, "D2": 1, "D3": 2, "D1": 3}                  # selector rows: Auto, HDMI 1, HDMI 2, DP (#137 q1, console.c tAwtoSrcType)
+ROW = {"Auto": 0, "D2": 1, "D3": 2, "D1": 3}                  # selector rows: Auto, HDMI 1, HDMI 2, DP (#137 q1, con_text.c tAwtoSrcType)
 CABLED = {0xFE33: 1, 0xFE34: 1, 0xFE35: 0, 0xFE2C: 0}        # D1 DP pins 15 / 16 high + 17 low, D3 P9.4 low = cable (deadport_sim)
 MODE_ACTIVE, MODE_NOSIGNAL = 3, 5
 SWITCH_S = 6.0              # take -> settled: DP search 3 s (no DP source in the sim) + display setting ~1 s; x1.25 + key time

@@ -26,7 +26,7 @@ OSD_EV_OFS_AT = 45                              # diag byte: offsetof(StructOsdI
 ITEM_OFS = 19                                   # g_stOSDUserData.ucOsdInputPort (selector_switch_unit.py, fw_sim probe)
 K_MENU, K_SOURCE = 4, 5                         # test cmd = key message + 1 (keymap_unit.py)
 OSDEV_NOSUPPORT = 3                             # RTD2014Include.h _OSDEVENT_SHOW_NOSUPPORT_MSG
-SRC_COLS = 46                                   # console.c AWTO_SRC_COLS
+SRC_COLS = 46                                   # console.h AWTO_SRC_COLS
 ITEM = {0: "Auto", 3: "D1 DP-1", 4: "D2 HDMI-1", 5: "D3 HDMI-2"}
 ORDER = [0, 4, 5, 3]                            # #137 q1: Auto, HDMI 1, HDMI 2, DisplayPort
 # A key: taken by the next AwtoKeyPoll (one main pass, ~3 ms at 300 passes/s) + the selector draw (~175 ms in the sim, #139)

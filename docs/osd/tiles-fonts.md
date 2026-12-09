@@ -52,4 +52,4 @@ Text is a grid of glyph cells. One map row = one row command + N char words; a c
 - Row totals `0x3A3E..40`: [pipeline.md](pipeline.md).
 
 ## Map size limit
-- Display fetch of a map crossing word 8192 corrupts / wraps [hw] unit 2, 2026-11-11 (160 x 48 clean; 160 x 63 wrong from map row 50 = word 8192; 160 x 72 / 90 blank). The explicit-address write / read port reaches 12287 with no hole at 4096 or 8192 [hw] unit 3, 2026-11-16 (#226). Whether the fetch limit is a silicon address width or a register effect is [?] OT-3. Rule used by `console.c`: `cols x rows + rows + 1 < 8192`.
+- Display fetch of a map crossing word 8192 corrupts / wraps [hw] unit 2, 2026-11-11 (160 x 48 clean; 160 x 63 wrong from map row 50 = word 8192; 160 x 72 / 90 blank). The explicit-address write / read port reaches 12287 with no hole at 4096 or 8192 [hw] unit 3, 2026-11-16 (#226). Whether the fetch limit is a silicon address width or a register effect is [?] OT-3. Rule used by `console.h`: `cols x rows + rows + 1 < 8192`.
