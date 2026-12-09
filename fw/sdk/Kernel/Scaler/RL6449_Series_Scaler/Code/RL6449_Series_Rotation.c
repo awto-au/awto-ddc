@@ -40,7 +40,7 @@
 // FUNCTION DECLARATIONS
 //****************************************************************************
 void ScalerRotationControl(const StructSDRAMDataInfo *pstFIFOSize);
-void ScalerRotationReset(void);
+void ScalerRotationReset(bit bRelease);
 void ScalerRotationSetRotInputSlowerFasterStyle(bit bInputFasterStatus);
 void ScalerRotationSetEnable(bit bEn);
 void ScalerRotationResetProc(void);
@@ -94,25 +94,29 @@ void ScalerRotationControl(const StructSDRAMDataInfo *pstFIFOSize)
 
 //--------------------------------------------------
 // Description  : Rotation Reset
-// Input Value  : None
+// Input Value  : bRelease --> _FALSE: CW180 low; _TRUE: CW180 back on (CW180 / VER_MIRROR, not 3 frame buffers)
 // Output Value : None
+// awto: the caller's IVS wait between the two calls is the reset frame; rotation_db_en latches CW180 at vsync
+//       (regdb CAP_M1_ROTATION 0x0549[1:0]), so the reset needs no IVS of its own (#216, was 1 IVS in here: #314)
 //--------------------------------------------------
-void ScalerRotationReset(void)
+void ScalerRotationReset(bit bRelease)
 {
+    if(bRelease == _FALSE)
+    {
+        // Set CW180 reset
+        ScalerSetBit(P5_49_CAP_M1_ROTATION, ~_BIT0, 0x00);
+        ScalerSetBit(P45_49_CAP_M2_ROTATION, ~_BIT0, 0x00);
+        return;
+    }
+
     switch(GET_ROT_TYPE())
     {
         case _ROT_CW180:
 #if(_DISPLAY_VER_MIRROR_SUPPORT == _ON)
         case _ROT_VER_MIRROR:
 #endif
-            // Set CW180 reset
-            ScalerSetBit(P5_49_CAP_M1_ROTATION, ~_BIT0, 0x00);
-            ScalerSetBit(P45_49_CAP_M2_ROTATION, ~_BIT0, 0x00);
-
             if(GET_MEMORY_FRAME_BUFFER() != _MEMORY_3_FRAME_BUFFER)
             {
-                // One frame boundary with the reset low is enough (#314)
-                ScalerTimerWaitForEvent(_EVENT_IVS);
                 ScalerSetBit(P5_49_CAP_M1_ROTATION, ~_BIT0, _BIT0);
                 ScalerSetBit(P45_49_CAP_M2_ROTATION, ~_BIT0, _BIT0);
             }
@@ -120,9 +124,6 @@ void ScalerRotationReset(void)
             break;
 
         default:
-
-            ScalerSetBit(P5_49_CAP_M1_ROTATION, ~_BIT0, 0x00);
-            ScalerSetBit(P45_49_CAP_M2_ROTATION, ~_BIT0, 0x00);
             break;
     }
 }

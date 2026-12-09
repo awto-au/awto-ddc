@@ -398,6 +398,10 @@ bit ScalerMDomainControl(void)
     }
 #endif
 
+#if((_DISPLAY_ROTATION_SUPPORT == _ON) && (_DISPLAY_ROTATION_TYPE == _DISPLAY_ROTATION_GEN_II))
+    ScalerRotationReset(_FALSE);                // awto: the reset frame is this IVS wait, not one more (#216)
+#endif
+
     AWTO_MSTEP(9, 0, 0);
     ScalerTimerWaitForEvent(_EVENT_IVS);
 
@@ -416,7 +420,7 @@ bit ScalerMDomainControl(void)
 
 #if(_DISPLAY_ROTATION_SUPPORT == _ON)
 #if(_DISPLAY_ROTATION_TYPE == _DISPLAY_ROTATION_GEN_II)
-    ScalerRotationReset();
+    ScalerRotationReset(_TRUE);
 #endif
 #endif
 
