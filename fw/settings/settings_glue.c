@@ -77,8 +77,6 @@ int set_status(BYTE ucId)
             return GET_INPUT_TIMING_HFREQ();                // 0.1 kHz
         case AWTO_SET_INFO_PCLK:
             return ScalerSyncGetInputPixelClk();            // 0.1 MHz
-        case AWTO_SET_INFO_HDCP:
-            return (ScalerSyncHdcpCheckEnabled(SysSourceGetInputPort()) != _FALSE) ? 1 : 0;
         case AWTO_SET_INFO_MODE:
             return SysModeGetModeState();
         case AWTO_SET_INFO_LOOP:
@@ -236,12 +234,12 @@ void set_ap_gamma(BYTE ucId, int iV)
     ucId = ucId;                                   // called on a change only (settings.c), or at boot
     SET_OSD_GAMMA((BYTE)iV);
 #if(_GAMMA_FUNCTION == _ON)
-    ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+    ScalerDDomainTearGuard();                      // no frame waits at boot / in display setting: background forced (#436)
     UserCommonAdjustGammaRegionEnable(_FUNCTION_OFF);
     if(GET_OSD_GAMMA() != _GAMMA_OFF)
     {
         UserAdjustGamma(GET_OSD_GAMMA());
-        ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+        ScalerDDomainTearGuard();
         UserCommonAdjustGammaRegionEnable(_FUNCTION_ON);
     }
 #endif

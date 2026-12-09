@@ -56,8 +56,8 @@ void ScalerOsdPosition(EnumOsdPositionType enumOsdPositionType, WORD usX, WORD u
 //--------------------------------------------------
 void ScalerOsdPosition(EnumOsdPositionType enumOsdPositionType, WORD usX, WORD usY)
 {
-    // Check Osd Double Buffer
-    if(ScalerGetBit(P0_93_OSD_MISC_PORT, _BIT7) == 0x00)
+    // No OSD double buffer and the overlay shows: wait out the frame (overlay off: nothing to tear, #436)
+    if((ScalerGetBit(P0_93_OSD_MISC_PORT, _BIT7) == 0x00) && (ScalerGetBit(P0_6C_OVERLAY_CTRL, _BIT0) == _BIT0))
     {
         ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
     }

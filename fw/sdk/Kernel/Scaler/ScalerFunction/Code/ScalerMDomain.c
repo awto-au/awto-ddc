@@ -230,6 +230,7 @@ void ScalerMDomainMemorySettings(StructSDRAMDataInfo *pstFIFOSize)
 // Input Value  : None
 // Output Value : M domain check pass or fail
 //--------------------------------------------------
+static __xdata WORD s_usAwtoMemFirst;           // #216: the first frame's status when the memory check ran again
 static __xdata BYTE s_ucAwtoMdFail;              // #353: the final check that failed (AWTO_MSTEP_FAIL_*), 0 = passed; XDATA: no DATA overlay cost
 bit ScalerMDomainControl(void)
 {
@@ -444,6 +445,19 @@ bit ScalerMDomainControl(void)
     s_ucAwtoMdFail = (ScalerMDomainMemoryCheck() == _FALSE) ? AWTO_MSTEP_FAIL_MEM :
                  (ScalerMeasureInputActiveRegionChange() == _TRUE) ? AWTO_MSTEP_FAIL_REGION :
                  (ScalerMDomainDisplayTimingGenCheck() == _FALSE) ? AWTO_MSTEP_FAIL_TGEN : 0;    // the SDK's || order
+    if(s_ucAwtoMdFail == AWTO_MSTEP_FAIL_MEM)
+    {
+        // #216: the first set-up since boot flags an M1 FIFO overflow (P0_02[1]) on its first frame; the next is clean.
+        // The SDK's in-line fine tune (2 DVS) hid it. One input frame more, then the SDK's checks: 1 frame, not a set-up.
+        s_usAwtoMemFirst = AWTO_MEAS_P0_02_0C();
+        ScalerSetByte(P0_02_STATUS0, 0xFF);
+        ScalerSetBit(P0_0C_WATCH_DOG_CTRL0, ~_BIT0, _BIT0);
+        ScalerTimerWaitForEvent(_EVENT_IVS);
+        s_ucAwtoMdFail = (ScalerMDomainMemoryCheck() == _FALSE) ? AWTO_MSTEP_FAIL_MEM :
+                         (ScalerMeasureInputActiveRegionChange() == _TRUE) ? AWTO_MSTEP_FAIL_REGION :
+                         (ScalerMDomainDisplayTimingGenCheck() == _FALSE) ? AWTO_MSTEP_FAIL_TGEN : 0;
+        AwtoSyncPush(AWTO_SYNC_EV_MSTEP, AWTO_MSTEP_MEM_AGAIN, s_usAwtoMemFirst);
+    }
     if(s_ucAwtoMdFail != 0)
     {
         DebugMessageScaler("MemoryCheck Fail in Display Setting", GET_MEMORY_SELECT());

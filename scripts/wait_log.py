@@ -17,6 +17,9 @@ from pathlib import Path
 from _log import log_line as _log_line
 from _repo import ROOT
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chip_mem as CM  # noqa: E402
+
 LOG = ROOT / "tmp/logs/wait_log.log"
 N = 64                      # AWTO_WAIT_N
 HDR = 3                     # ucTotal, ucQuick, ucSpMax
@@ -29,7 +32,7 @@ def say(s: str) -> None:
     _log_line(s, LOG)
 
 
-COMMON_END = 0x5000      # fw/rl6449_memory.toml common_end: below it an address is the same in every bank
+COMMON_END = CM.COMMON_END   # fw/rl6449_memory.toml common_end: below it an address is the same in every bank (was 0x5000: mis-named banked callers)
 BANK_SIZE = 0x10000
 
 

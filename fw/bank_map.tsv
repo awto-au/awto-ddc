@@ -3,12 +3,12 @@
 #local 1
 #mode dev
 #resid_end 0x890
-#stubs 38
+#stubs 40
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1438	11	0x404b	21
-const	_AwtoPutIniFlg_tName_10000_3011	7	0x05f1	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1440	11	0x404b	26
+const	_AwtoPutIniFlg_tName_10000_3017	7	0x05f1	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1416	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1418	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -304,7 +304,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1440	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1442	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -561,7 +561,7 @@ fn	_AwtoConTitlePoll	7	0x475f	59
 fn	_AwtoConVfRow	7	0x96d9	333
 fn	_AwtoConWrapBreak	13	0x3541	95
 fn	_AwtoConWrapLine	7	0x479a	336
-fn	_AwtoDBApply	1	0xa551	225
+fn	_AwtoDBApply	1	0x600b	154
 fn	_AwtoDbgIsrCmd_EXINT1	C	0x1ae6	489
 fn	_AwtoDbgLinkPoll	3	0x8b96	112
 fn	_AwtoDbgLinkSet	3	0x8a7e	65
@@ -709,7 +709,7 @@ fn	_AwtoKeyStep	5	0x550d	620
 fn	_AwtoKeyTestSet	5	0x5924	18
 fn	_AwtoLedSet	2	0x9906	94
 fn	_AwtoLnDelta	7	0x8e20	911
-fn	_AwtoLnJoins	10	0x7ef9	707
+fn	_AwtoLnJoins	10	0x7ef9	731
 fn	_AwtoLoopBusy	0	0x8a65	156
 fn	_AwtoLoopIdle	0	0x76e4	12
 fn	_AwtoLoopPace	0	0x76f0	1210
@@ -988,14 +988,14 @@ fn	_AwtoTmdsRx2Hs	6	0x3eed	14
 fn	_AwtoTmdsRx3Hs	6	0x413f	14
 fn	_AwtoTmdsStuck	9	0x871e	114
 fn	_AwtoTo255	6	0xa214	28
-fn	_AwtoTrimArg	5	0x876d	31
-fn	_AwtoTrimArm	1	0x5fbb	176
-fn	_AwtoTrimCheckLog	5	0x869d	208
-fn	_AwtoTrimLog	5	0x7937	152
-fn	_AwtoTrimOfsReg	1	0x607f	31
-fn	_AwtoTrimSame	1	0xa1ad	321
-fn	_AwtoTrimStop	1	0x609e	14
-fn	_AwtoTrimTask	1	0xa2ee	611
+fn	_AwtoTrimArg	5	0x47b5	31
+fn	_AwtoTrimArm	1	0x9677	212
+fn	_AwtoTrimCheckLog	5	0x869d	219
+fn	_AwtoTrimLog	5	0x940a	165
+fn	_AwtoTrimOfsReg	1	0x6155	31
+fn	_AwtoTrimSame	1	0x92c3	321
+fn	_AwtoTrimStop	1	0x6174	14
+fn	_AwtoTrimTask	1	0x9404	611
 fn	_AwtoTxt	7	0x9a7e	73
 fn	_AwtoUserRgb	5	0x6f5e	93
 fn	_AwtoVfArm	6	0x0300	263
@@ -1592,9 +1592,11 @@ fn	_ScalerDDR2DCSysInitial	12	0x36cd	364
 fn	_ScalerDDR2PowerControl	12	0x3839	67
 fn	_ScalerDDR2RotationSetClientMux	0	0x000e	189
 fn	_ScalerDDomainBackgroundEnable	0	0x00cb	33
+fn	_ScalerDDomainBackgroundForced	0	0x3edb	27
 fn	_ScalerDDomainBackgroundSetColor	0	0x00ec	54
+fn	_ScalerDDomainTearGuard	0	0x3ef6	45
 fn	_ScalerDPLLFineTuneFrameSyncFrameBuffer	1	0x84ab	3608
-fn	_ScalerDPLLFineTuneFrameSyncLineBuffer	1	0x92c3	1471
+fn	_ScalerDPLLFineTuneFrameSyncLineBuffer	1	0xa1ad	1882
 fn	_ScalerDebug	2	0x5232	869
 fn	_ScalerDebugGetDDCCIDebugMode	6	0x6d90	14
 fn	_ScalerDebugGetRegisters	2	0x5597	414
@@ -1792,7 +1794,6 @@ fn	_ScalerFRCInputCtrl	13	0x8aab	2335
 fn	_ScalerFRCOneFrameCtrl	1	0x0927	2173
 fn	_ScalerFRCSetDDomainSourceSelect	0	0x0437	80
 fn	_ScalerFRCSetOneFrameDVTotal	13	0x97ac	1244
-fn	_ScalerFRCWaitWriteFrameBufFinish	13	0x9c88	244
 fn	_ScalerFlashDetectFlashType	12	0x6ffe	672
 fn	_ScalerFlashErasePage	12	0x729e	197
 fn	_ScalerFlashRead	12	0x6c18	143
@@ -1842,7 +1843,7 @@ fn	_ScalerGlobalFirstActiveProc	6	0x7959	62
 fn	_ScalerGlobalGetDBStatus	C	0x099a	24
 fn	_ScalerGlobalGetIDCode	9	0x424c	14
 fn	_ScalerGlobalGetIRQControl	2	0x7191	14
-fn	_ScalerGlobalIDDomainDBApply	C	0x09b2	100
+fn	_ScalerGlobalIDDomainDBApply	C	0x240b	113
 fn	_ScalerGlobalIDDomainDBSetTriggerEvent	1	0x11a4	316
 fn	_ScalerGlobalIDomainDBApply	C	0x0a16	19
 fn	_ScalerGlobalIRQControl	2	0x719f	33
@@ -1866,13 +1867,14 @@ fn	_ScalerMDomainAspectOriginMode	0	0x48a5	18
 fn	_ScalerMDomainCalculateDclkDVtotal	1	0x558f	1578
 fn	_ScalerMDomainCheckDisplayFormat	13	0x45d1	225
 fn	_ScalerMDomainCheckDisplaySetting	1	0x5bb9	1018
-fn	_ScalerMDomainControl	1	0x9f5c	593
+fn	_ScalerMDomainControl	1	0xa907	869
 fn	_ScalerMDomainControlDBApply	1	0x12ea	797
 fn	_ScalerMDomainDHVtotalFinetune	C	0x0e07	669
 fn	_ScalerMDomainDHtotalFinetune	C	0x10a4	540
 fn	_ScalerMDomainDisplayTimingGenCheck	1	0x618f	10
 fn	_ScalerMDomainDisplayTimingGenDBApply	C	0x0a29	78
 fn	_ScalerMDomainDisplayTimingGenDBEnable	6	0x7a2e	33
+fn	_ScalerMDomainDisplayTimingGenDBWait	1	0x5fbb	36
 fn	_ScalerMDomainDtotalLastLineFinetune	1	0x6199	285
 fn	_ScalerMDomainFSLineBufferDclkDvtotalCheck	11	0x7132	238
 fn	_ScalerMDomainGetColorDepth	13	0x46b2	26
@@ -1913,6 +1915,7 @@ fn	_ScalerMcuSetISPSlaveAddr	2	0x7512	27
 fn	_ScalerMeasureAutoFuncHBoundInitial	4	0x66fc	90
 fn	_ScalerMeasureAutoFuncVBoundInitial	4	0x2da2	119
 fn	_ScalerMeasureAutoFuncWaitFinish	4	0x9186	98
+fn	_ScalerMeasureAutoSame	4	0x33fb	55
 fn	_ScalerMeasureCheckFirstLineShift	4	0x2e19	445
 fn	_ScalerMeasureCheckInterlaceVst	4	0x2fd6	474
 fn	_ScalerMeasureCheckVsBypass	0	0x0d5a	26
@@ -1924,7 +1927,7 @@ fn	_ScalerMeasureGetOfflineMeasureResult	0	0x0d74	905
 fn	_ScalerMeasureGetTmdsPageOffset	4	0x33dc	31
 fn	_ScalerMeasureInitialSetting	13	0x4a27	47
 fn	_ScalerMeasureInputActiveRegionChange	1	0x6d45	147
-fn	_ScalerMeasureInputInfo	4	0x33fb	716
+fn	_ScalerMeasureInputInfo	4	0x9f6d	861
 fn	_ScalerMeasureInterfaceInitial	4	0x36c7	59
 fn	_ScalerMeasureInterlaceCheck	4	0x3702	927
 fn	_ScalerMeasureInterlaceInitial	0	0x10fd	146
@@ -1932,6 +1935,7 @@ fn	_ScalerMeasureSetAuto	4	0x3aa1	99
 fn	_ScalerMeasureSetDisplayRegionCount	6	0x7a4f	38
 fn	_ScalerMeasureSetInputRegionCount	6	0x7a75	38
 fn	_ScalerMeasureSetOfflineMeasure	13	0x9d7c	416
+fn	_ScalerMeasureSyncInv	4	0x3432	65
 fn	_ScalerMeasureTimingChange	0	0x48b7	480
 fn	_ScalerMeasureUpdateInputTimingData	4	0x91e8	1625
 fn	_ScalerMeasureUpdateInputTimingPolarity	4	0x3b04	564
@@ -1988,6 +1992,7 @@ fn	_ScalerOsdFrameControlAllByte	13	0x7cd3	45
 fn	_ScalerOsdFrameControlByteGet	3	0x1686	55
 fn	_ScalerOsdGetDoubleFunctionH	9	0x35a1	30
 fn	_ScalerOsdGetDoubleFunctionV	9	0x35bf	30
+fn	_ScalerOsdGetGlobalDoubleBuffer	6	0x80d5	27
 fn	_ScalerOsdGetHorizontalDelayStep	9	0x35dd	22
 fn	_ScalerOsdGetOsdEnable	6	0x349e	30
 fn	_ScalerOsdGlobalDoubleBuffer	6	0x34bc	33
@@ -2272,6 +2277,7 @@ fn	_ScalerVgipSetCaptureVHeight	1	0x9c18	121
 fn	_ScalerVgipSetCaptureVStartPosition	1	0x9c91	108
 fn	_ScalerVgipSetDigitalCaptureStatus	6	0x849a	54
 fn	_ScalerVgipVgipDoubleBufferApply	C	0x143b	113
+fn	_ScalerVgipVgipDoubleBufferWait	1	0x5fdf	44
 fn	_ScalerVgipVsBypassEnable	4	0x9928	54
 fn	_SplashEnd	6	0xa7d9	37
 fn	_SysAudioAnalogAudioHandler	2	0x75e7	281
@@ -2314,7 +2320,7 @@ fn	_SysMachinePower	6	0x8672	35
 fn	_SysMachinePowerStep	2	0x80cb	722
 fn	_SysMachineRequest	5	0xb1e6	624
 fn	_SysMachineReset	2	0x839d	336
-fn	_SysMachineWork	6	0x8695	788
+fn	_SysMachineWork	6	0xb4f3	905
 fn	_SysMainPass	0	0x534b	532
 fn	_SysMainSystemInitial	2	0x84ed	123
 fn	_SysMainSytemPowerDetect	6	0x8a47	10
@@ -2401,7 +2407,7 @@ fn	_UserCommonAdjustOverScan	2	0x8ca3	230
 fn	_UserCommonAdjustPercentToRealValue	3	0x7704	521
 fn	_UserCommonAdjustRGBQuantizationRange	6	0x8d40	20
 fn	_UserCommonAdjustRealValueToPercent	3	0x790d	363
-fn	_UserCommonAdjustRotationDisplaySize	6	0xb7fa	752
+fn	_UserCommonAdjustRotationDisplaySize	8	0xb7fa	752
 fn	_UserCommonAdjustRotationInputSize	0	0x71ed	218
 fn	_UserCommonCecReceiveNotify	8	0x934a	65
 fn	_UserCommonDdcciHandler	0	0x72c7	11
@@ -2513,33 +2519,33 @@ fn	_UserInterfacePowerSwitch	3	0x36f7	111
 fn	_UserInterfaceTimerEventProc	5	0x17a0	114
 fn	_UserInterfaceUncallFunction	6	0x47ec	9
 fn	_UserOsdHandler	5	0x15b2	82
-fn	_VfBoot	6	0x058e	386
-fn	_VfCall	6	0x962a	27
-fn	_VfClockAdd	6	0x8544	92
-fn	_VfCopies	6	0x9645	31
-fn	_VfCopyCheck	6	0xb307	617
+fn	_VfBoot	6	0xb307	386
+fn	_VfCall	6	0x80f0	27
+fn	_VfClockAdd	6	0x9632	92
+fn	_VfCopies	6	0xb489	31
+fn	_VfCopyCheck	6	0xb87c	617
 fn	_VfCopyRecord_A	14	0x0457	440
 fn	_VfCopyRecord_B	13	0x0457	440
-fn	_VfCrcPage	6	0x228f	119
-fn	_VfCrcRead	6	0x26c3	123
-fn	_VfFail	6	0x85a0	17
+fn	_VfCrcPage	6	0x8544	119
+fn	_VfCrcRead	6	0x228f	123
+fn	_VfFail	6	0xb4a8	17
 fn	_VfFeedEnd_A	14	0x060f	70
 fn	_VfFeedEnd_B	13	0x060f	70
 fn	_VfFeed_A	14	0x0655	36
 fn	_VfFeed_B	13	0x0655	36
-fn	_VfFinish	6	0x0710	251
-fn	_VfFlashAt	6	0x9664	33
+fn	_VfFinish	6	0x0407	251
+fn	_VfFlashAt	6	0xb4b9	33
 fn	_VfFlashAt_A	14	0x0679	6
 fn	_VfFlashAt_B	13	0x0679	6
-fn	_VfFlashOff	6	0x9685	17
+fn	_VfFlashOff	6	0xb4da	17
 fn	_VfFlashOff_A	14	0x067f	8
 fn	_VfFlashOff_B	13	0x067f	8
 fn	_VfGap_A	14	0x0687	58
 fn	_VfGap_B	13	0x0687	58
-fn	_VfGuard	6	0x0407	314
+fn	_VfGuard	6	0x058e	314
 fn	_VfIssue_A	14	0x06c1	252
 fn	_VfIssue_B	13	0x06c1	252
-fn	_VfLedHold	6	0xa6a4	126
+fn	_VfLedHold	6	0x26c3	126
 fn	_VfManOff	6	0xd75d	157
 fn	_VfMs_A	14	0x07bd	44
 fn	_VfMs_B	13	0x07bd	44
@@ -2547,10 +2553,10 @@ fn	_VfOk_A	14	0x07e9	209
 fn	_VfOk_B	13	0x07e9	209
 fn	_VfOrient_A	14	0x08ba	95
 fn	_VfOrient_B	13	0x08ba	95
-fn	_VfPass	6	0xb570	410
+fn	_VfPass	6	0x8695	410
 fn	_VfPreReport	6	0xbe38	415
-fn	_VfReadSr	6	0x0541	26
-fn	_VfRec	6	0x080b	41
+fn	_VfReadSr	6	0xa6a4	26
+fn	_VfRec	6	0xa6be	41
 fn	_VfReg_A	14	0x0919	18
 fn	_VfReg_B	13	0x0919	18
 fn	_VfRun_A	14	0x092b	419
@@ -2561,15 +2567,15 @@ fn	_VfSectorScan_B	13	0x0ace	137
 fn	_VfStepArm	6	0xbfd7	427
 fn	_VfStepEngine	6	0x802f	166
 fn	_VfStepEntry	6	0xc182	510
-fn	_VfStepErase	6	0xcee4	369
-fn	_VfStepHdr	6	0xd055	690
-fn	_VfStepOrient	6	0x0834	28
-fn	_VfStepPage	6	0xd307	355
-fn	_VfStepProg	6	0xd46a	492
-fn	_VfStepVerify	6	0xb70a	172
+fn	_VfStepErase	6	0x882f	369
+fn	_VfStepHdr	6	0xcee4	690
+fn	_VfStepOrient	6	0xa6e7	28
+fn	_VfStepPage	6	0x06c8	355
+fn	_VfStepProg	6	0xd196	492
+fn	_VfStepVerify	6	0xc380	172
 fn	_VfTake_A	14	0x0b57	132
 fn	_VfTake_B	13	0x0b57	132
-fn	_VfWrReport	6	0xc380	243
+fn	_VfWrReport	6	0xd382	281
 fn	_VfuAddr_A	14	0x0bdb	16
 fn	_VfuAddr_B	13	0x0bdb	16
 fn	_VfuEntry_A	14	0x0beb	168
@@ -2580,7 +2586,7 @@ fn	_VfuGo_A	14	0x0ca6	25
 fn	_VfuGo_B	13	0x0ca6	25
 fn	_VfuHalt_A	14	0x0cbf	41
 fn	_VfuHalt_B	13	0x0cbf	41
-fn	_VfuLed	6	0x055b	28
+fn	_VfuLed	6	0xa703	28
 fn	_VfuNum_A	14	0x0ce8	132
 fn	_VfuNum_B	13	0x0ce8	132
 fn	_VfuPage_A	14	0x0d6c	234
@@ -2688,6 +2694,7 @@ fn	_osd_tc_place_top_right	9	0x3012	722
 fn	_osd_tc_rowh	3	0xa110	62
 fn	_osd_tc_scroll	3	0xa14e	424
 fn	_osd_tc_show	6	0xad08	30
+fn	_osd_tc_tear_guard	9	0x3378	22
 fn	_osd_tc_viewport	9	0x9234	37
 fn	_osd_tc_vlc_begin	0	0x9f83	119
 fn	_osd_tc_vlc_end	6	0xad26	32
@@ -2819,6 +2826,7 @@ stub	0__AwtoConStepRun	0	0xa21a	8
 stub	0__AwtoDbgLinkPoll	0	0xa222	8
 stub	0__AwtoDdcciPoll	0	0xa22a	8
 stub	0__AwtoDeadPortPoll	0	0xa232	8
+stub	0__AwtoDiagT3Mark	0	0xa434	8
 stub	0__AwtoDiagTestCmd	0	0xa2e2	8
 stub	0__AwtoDlFlush	0	0xa242	8
 stub	0__AwtoFastScalerMeasureOk	0	0xa23a	8
@@ -2847,7 +2855,7 @@ stub	0__AwtoSyncRow	0	0xa2d2	8
 stub	0__AwtoSyncSettle	0	0xa2f2	8
 stub	0__AwtoSyncTail	0	0xa2da	8
 stub	0__AwtoTmdsMemNote	0	0xa02a	8
-stub	0__AwtoTrimTask	0	0x3edb	8
+stub	0__AwtoTrimTask	0	0x3f23	8
 stub	0__AwtoWdtShow	0	0xa2ea	8
 stub	0__ScalerAudioDACDepopToNormal	0	0xa0aa	8
 stub	0__ScalerAudioDACSetState	0	0xa0b2	8
@@ -3339,15 +3347,15 @@ stub	13__set_ap_volume	13	0x7b67	8
 stub	13__set_row	13	0x7aa7	8
 stub	13__st_mark	13	0x6ad2	8
 stub	1__AwtoFreqUpdate	1	0x9f54	8
-stub	1__AwtoMparts	1	0x60ac	8
+stub	1__AwtoMparts	1	0x6182	8
 stub	1__AwtoMsg0	1	0x9e9c	8
 stub	1__AwtoMsgVL	1	0x9ea4	8
 stub	1__AwtoMsub	1	0x5fb3	8
 stub	1__AwtoRbPrime	1	0x3458	8
 stub	1__AwtoSyncPushL	1	0x335a	8
 stub	1__AwtoSyncPushW	1	0x3362	8
-stub	1__AwtoTrimCheckLog	1	0x60b4	8
-stub	1__AwtoTrimLog	1	0x60bc	8
+stub	1__AwtoTrimCheckLog	1	0x9667	8
+stub	1__AwtoTrimLog	1	0x966f	8
 stub	1__ScalerDpScanInitial	1	0x9e54	8
 stub	1__ScalerFRCDisplayCtrl	1	0x9e5c	8
 stub	1__ScalerFRCEn	1	0x3448	8
@@ -3384,7 +3392,6 @@ stub	2__AudioHdmiSetDpByte	2	0xa20f	8
 stub	2__AwtoAudioGain	2	0xa367	8
 stub	2__AwtoBootReason	2	0xa39f	8
 stub	2__AwtoDiagStage	2	0xa347	8
-stub	2__AwtoDiagT3Mark	2	0xa33f	8
 stub	2__AwtoDpOneFrameMs	2	0xa34f	8
 stub	2__AwtoFastScalerStatus	2	0xa35f	8
 stub	2__AwtoSyncBegin	2	0xa377	8
@@ -3479,6 +3486,7 @@ stub	3__RTDFlashSaveSixColorData	3	0xa33e	8
 stub	3__ScalerColorContrastEnable	3	0xa366	8
 stub	3__ScalerDDomainBackgroundEnable	3	0xa306	8
 stub	3__ScalerDDomainBackgroundSetColor	3	0xa30e	8
+stub	3__ScalerDDomainTearGuard	3	0x1122	8
 stub	3__ScalerFlashRead	3	0xa376	8
 stub	3__ScalerFlashWrite	3	0xa37e	8
 stub	3__ScalerOsdDoubleFunction	3	0xa316	8
@@ -3573,9 +3581,9 @@ stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
 stub	5__AwtoVfArm	5	0x6e4e	8
-stub	5__AwtoVfPoll	5	0x79cf	8
-stub	5__AwtoVfStart	5	0x66e2	8
-stub	5__AwtoVfWriteStart	5	0x66ea	8
+stub	5__AwtoVfPoll	5	0x94af	8
+stub	5__AwtoVfStart	5	0x47d4	8
+stub	5__AwtoVfWriteStart	5	0x66e2	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__OsdFuncEnableOsd	5	0xa081	8
@@ -3705,10 +3713,10 @@ stub	6__ScalerColorGetColorSpaceRGB	6	0x97eb	8
 stub	6__ScalerColorSpaceConvert	6	0x089c	8
 stub	6__ScalerDDomainBackgroundEnable	6	0x08a4	8
 stub	6__ScalerDDomainBackgroundSetColor	6	0x7430	8
+stub	6__ScalerDDomainTearGuard	6	0x7438	8
 stub	6__ScalerDisplayDPTx1Initial	6	0x40d2	8
 stub	6__ScalerDisplayDPTx1LinkConfig	6	0x40da	8
 stub	6__ScalerDisplayDPTx1LinkTraining	6	0x40e2	8
-stub	6__ScalerFRCWaitWriteFrameBufFinish	6	0x7438	8
 stub	6__ScalerFlashDetectFlashType	6	0x97f3	8
 stub	6__ScalerFlashReadSR	6	0x97fb	8
 stub	6__ScalerGlobalWatchDog	6	0x7440	8
@@ -3762,6 +3770,7 @@ stub	6__UserCommonAdjustAspectRatio	6	0x1ec8	8
 stub	6__UserCommonAdjustIDither	6	0x1ed0	8
 stub	6__UserCommonAdjustOverScan	6	0x78c5	8
 stub	6__UserCommonAdjustPercentToRealValue	6	0x78cd	8
+stub	6__UserCommonAdjustRotationDisplaySize	6	0x962a	8
 stub	6__UserCommonAdjustRotationInputSize	6	0x78d5	8
 stub	6__UserCommonFlashErasePage	6	0x78ed	8
 stub	6__UserCommonFlashSaveItem	6	0x78f5	8
@@ -3864,6 +3873,8 @@ stub	9__ScalerOsdCircuitActivated	9	0x92f7	8
 stub	9__ScalerOsdCommandAllByte	9	0x93e7	8
 stub	9__ScalerOsdCommandByte	9	0x71bd	8
 stub	9__ScalerOsdDrawWindow	9	0x92ff	8
+stub	9__ScalerOsdGetGlobalDoubleBuffer	9	0x338e	8
+stub	9__ScalerOsdGetOsdEnable	9	0x71c5	8
 stub	9__ScalerOsdGlobalDoubleBuffer	9	0x9307	8
 stub	9__ScalerOsdScaleUpBoundaryCodition	9	0x931f	8
 stub	9__ScalerOsdSramBaseAddressSet	9	0x9327	8
@@ -3900,6 +3911,7 @@ stub	_ScalerDebugIntProc_EXINT1	C	0x22d5	8
 stub	_ScalerDpAuxJudgeHandler_EXINT0	C	0x2285	8
 stub	_ScalerDpExitIntSetting_EXINT0	C	0x228d	8
 stub	_ScalerDpIntHandler_EXINT0	C	0x2295	8
+stub	_ScalerMDomainDisplayTimingGenDBWait	C	0x09b2	8
 stub	_ScalerOsdAddrMsb	C	0x227d	8
 stub	_ScalerSyncDdcDetect_EXINT1	C	0x22dd	8
 stub	_ScalerSyncDpAuxManualModeSetting_EXINT	C	0x22e5	8
@@ -3908,6 +3920,7 @@ stub	_ScalerTMDSPSIntHandler_EXINT0	C	0x22a5	8
 stub	_ScalerTMDSPhySetDeferred	C	0x22ad	8
 stub	_ScalerTimerClrEventStatus	C	0x22b5	8
 stub	_ScalerTimerGetEventStatus	C	0x22bd	8
+stub	_ScalerVgipVgipDoubleBufferWait	C	0x09ba	8
 stub	_SysMainPass	C	0x22ed	8
 stub	_SysMainSystemInitial	C	0x22f5	8
 stub	_SysMainSytemPowerDetect	C	0x22fd	8

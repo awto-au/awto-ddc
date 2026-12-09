@@ -754,9 +754,8 @@ extern void AwtoTrimCheckLog(unsigned char ucHow, unsigned int usMs, unsigned in
 #define AWTO_TRIM_OFS_VAL                                       0x0FFF  // the offset ScalerPLLSetDPLLOffset writes
 #define AWTO_TRIM_EV_MEAS                                       0x24    // E2 args: measured (msn) -> check 27 (msn) -> status 2A (n), one row
 #define AWTO_TRIM_EV_REUSE                                      0x2C    // stored offset reused (n) -> check 2F -> status 32
-#define AWTO_TRIM_EV_INLINE                                     0x34    // first set-up since boot, measured in line (n) -> check 37 -> status 3A
+#define AWTO_MSTEP_MEM_AGAIN                                    0x3C    // memory check failed on the first frame: once more, 1 frame later (x)
 #define AWTO_TRIM_HOW_REUSE                                     1       // AwtoTrimLog ucHow: 0 = measured after picture on
-#define AWTO_TRIM_HOW_INLINE                                    2
 // #216 part ids (AwtoMsub): ms of the part that just ended, kept in XDATA; AwtoMparts logs them as one joined row per step
 #define AWTO_MSUB_SETTINGS                                      0x40    // M-domain parts: E2 40 / 43 / 46 lines, 3 parts each
 #define AWTO_MSUB_IHV                                           0x41

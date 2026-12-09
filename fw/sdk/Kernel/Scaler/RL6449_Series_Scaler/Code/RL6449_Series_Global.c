@@ -317,11 +317,16 @@ void ScalerGlobalIDDomainDBApply(EnumDBApply enumDBApply)
     {
         if(enumDBApply != _DB_APPLY_NONE)
         {
-            // I-domain double buffer apply
-            ScalerVgipVgipDoubleBufferApply(enumDBApply);
+            // I-domain (IVS) and display timing gen (DVS) applies armed together, then both waited: one wait for the later
+            // edge; armed one after the other, the D apply missed the DVS when the IVS / DVS phase is unrelated (frame buffer, #436)
+            ScalerVgipVgipDoubleBufferApply(_DB_APPLY_NO_POLLING);
+            ScalerMDomainDisplayTimingGenDBApply(_DB_APPLY_NO_POLLING);
 
-            // Display timing gen double buffer apply
-            ScalerMDomainDisplayTimingGenDBApply(enumDBApply);
+            if(enumDBApply == _DB_APPLY_POLLING)
+            {
+                ScalerVgipVgipDoubleBufferWait();
+                ScalerMDomainDisplayTimingGenDBWait();
+            }
         }
     }
 }

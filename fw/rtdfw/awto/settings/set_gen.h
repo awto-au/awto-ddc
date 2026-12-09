@@ -3,11 +3,11 @@
 #define AWTO_SET_GEN_H
 #include <stdint.h>
 
-#define SET_COUNT   125u
+#define SET_COUNT   124u
 #define SET_PAGES   15u
 #define SET_SCHEMA  0x5B82u    /* CRC-16 of the NV rows (id, type, min, max) */
 #define SET_NV_COUNT 97u
-#define SET_TEXT_LEN 2189u
+#define SET_TEXT_LEN 2177u
 #define SET_AUX_MAX 48u    /* aux block: check byte + stored rows without an SDK field (awto-ddc#151) */
 
 #define SET_ID_BRIGHTNESS           1u
@@ -111,7 +111,6 @@
 #define SET_ID_INFO_SCHEMA          101u
 #define SET_ID_INFO_HFREQ           107u
 #define SET_ID_INFO_PCLK            108u
-#define SET_ID_INFO_HDCP            109u
 #define SET_ID_INFO_CPU             128u
 #define SET_ID_INFO_PLL             129u
 #define SET_ID_INFO_SPI             130u

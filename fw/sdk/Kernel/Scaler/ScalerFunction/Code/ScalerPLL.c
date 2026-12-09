@@ -1929,8 +1929,15 @@ void ScalerDPLLFineTuneFrameSyncLineBuffer(void)
     else
 #endif
     {
-        // The display count measured here was overwritten in the loop below: only the input count is popped (2 IVS).
-        g_ulInputActiveRegionBackUp = ScalerMeasureGetInputRegionCountResult(_WAIT);
+        // awto #436: input region count (armed in ScalerMDomainControl), DVtotal / last line and display region count measure
+        // the same frames: armed together, one wait (2 IVS, then the DVS that follows the 2nd in frame sync), all read after
+        ScalerSetBit(P0_43_FS_DELAY_FINE_TUNE, ~_BIT5, 0x00);
+        ScalerSetBit(P0_44_LAST_LINE_H, ~_BIT7, _BIT7);
+        ScalerMeasureSetDisplayRegionCount(_ACTIVE_REGION_TYPE);
+        ScalerTimerWaitForEvent(_EVENT_IVS);
+        ScalerTimerWaitForEvent(_EVENT_IVS);
+        ScalerTimerWaitForEvent(_EVENT_DVS);
+        g_ulInputActiveRegionBackUp = ScalerMeasureGetInputRegionCountResult(_NOT_WAIT);
 
         DebugMessageFS("InputRegionCount", g_ulInputActiveRegionBackUp);
     }
@@ -2032,7 +2039,23 @@ void ScalerDPLLFineTuneFrameSyncLineBuffer(void)
         //=====================================
         // Measure input/ display active region
         //=====================================
-        ulDisplayActiveRegion = ScalerMDomainGetDisplayActiveRegion();
+        // Display count from the shared window; DVtotal too short for the full active region (ScalerMDomainGetDisplayActiveRegion's
+        // half-height case, FreeSync) = that function's own measure
+        GET_DVTOTAL_LASTLINE(usDVtotal);
+#if(_FREESYNC_SUPPORT == _ON)
+        if((GET_FREESYNC_ENABLED() == _ENABLE) ||
+#else
+        if(
+#endif
+           (usDVtotal < ((ScalerMemoryGetIVS2DVSDelayPixel() / GET_MDOMAIN_INPUT_HTOTAL() * GET_MDOMAIN_OUTPUT_VHEIGHT() / GET_MDOMAIN_INPUT_VHEIGHT()) +
+                         GET_MDOMAIN_OUTPUT_VSTART() + GET_MDOMAIN_OUTPUT_VHEIGHT() + 2)))
+        {
+            ulDisplayActiveRegion = ScalerMDomainGetDisplayActiveRegion();
+        }
+        else
+        {
+            ulDisplayActiveRegion = ScalerMeasureGetDisplayRegionCountResult(_NOT_WAIT);
+        }
         DebugMessageScaler("DisplayRegionCount", ulDisplayActiveRegion);
 
         /////////////////////////////////////////////////////////////////////////
@@ -2554,15 +2577,14 @@ void ScalerDPLLFineTuneFrameSyncFrameBuffer(void)
 
 //--------------------------------------------------
 // awto #216: the frame-buffer DCLK fine tune after the picture is on (Dan 2026-12-09): AwtoTrimArm in the set-up,
-// AwtoTrimTask each main-loop pass counts DVS events (no waits), then measures + trims once. Same timing as the last trim:
-// its offset again at arm, no measure; first set-up since boot: in line. All log the last line + buffer status 2 frames later.
+// AwtoTrimTask each main-loop pass counts DVS events (no waits), then measures + trims once. Same timing as the last
+// finished trim: its offset again at arm, no measure. Boot too (#216). All log the last line + buffer status 2 frames later.
 //--------------------------------------------------
-static __xdata BYTE s_ucAwtoTrimHow;            // AWTO_TRIM_HOW_*: 0 measured here, 1 stored trim reused, 2 measured in the set-up
-static __xdata BYTE s_ucAwtoTrimHave;           // a set-up since boot armed a trim
+static __xdata BYTE s_ucAwtoTrimHow;            // AWTO_TRIM_HOW_*: 0 measured here, 1 stored trim reused
 static __xdata WORD s_usAwtoTrimT;              // (WORD)AwtoMs() at ACTIVE, then at the trim
 static __xdata WORD s_usAwtoTrimMs;             // ACTIVE to the trim done
 static __xdata WORD s_usAwtoTrimOfs;            // offset register after the trim (P1_C4[4:0] << 8 | P1_C5)
-static __xdata DWORD s_ulAwtoTrimDclk;          // GET_D_CLK_FREQ() after the trim
+static __xdata DWORD s_ulAwtoTrimDclk;          // GET_D_CLK_FREQ() after the trim; 0 = no finished trim for the stored key
 static __xdata WORD s_pusAwtoTrimKey[AWTO_TRIM_KEY_N];     // input H / V total, H width, V height, V freq, offset register: before the trim
 static __xdata DWORD s_ulAwtoTrimKeyDclk;       // GET_D_CLK_FREQ() before the trim; 0 = nothing stored
 static __xdata WORD s_pusAwtoTrimNow[AWTO_TRIM_KEY_N];
@@ -2592,6 +2614,14 @@ static BYTE AwtoTrimSame(void)                  // 1 = the set-up's timing is th
         s_pusAwtoTrimKey[ucI] = s_pusAwtoTrimNow[ucI];
     }
     s_ulAwtoTrimKeyDclk = GET_D_CLK_FREQ();
+    if(s_ulAwtoTrimDclk == 0)
+    {
+        ucSame = 0;                             // no finished trim for this key: a failed set-up stored the key only
+    }
+    if(ucSame == 0)
+    {
+        s_ulAwtoTrimDclk = 0;                   // the stored result is for the old key until this one's trim finishes
+    }
     return ucSame;
 }
 
@@ -2614,15 +2644,6 @@ void AwtoTrimArm(void)                          // the set-up's fine tune point 
         ScalerPLLSetDPLLOffset(s_usAwtoTrimOfs & AWTO_TRIM_OFS_VAL);
         SET_D_CLK_FREQ(s_ulAwtoTrimDclk);
     }
-    else if(s_ucAwtoTrimHave == 0)
-    {
-        // first set-up since boot: in line, as the SDK (untrimmed it failed its memory check with a FIFO overflow, then NO SUPPORT; #216)
-        ScalerDPLLFineTuneFrameSyncFrameBuffer();
-        s_usAwtoTrimOfs = AwtoTrimOfsReg();
-        s_ulAwtoTrimDclk = GET_D_CLK_FREQ();
-        s_ucAwtoTrimHow = AWTO_TRIM_HOW_INLINE;
-    }
-    s_ucAwtoTrimHave = 1;
     s_ucAwtoTrimSt = AWTO_TRIM_ARMED;
 #else
     ScalerDPLLFineTuneFrameSyncFrameBuffer();

@@ -281,7 +281,10 @@ bit ScalerDisplayDPTxLinkSequence(void)
 #endif // End of #if(_PANEL_DPTX_LINK_SEQUENCE_SWAP == _OFF)
         ucLTRetryNum += 1;
 
-        ScalerTimerDelayXms(5);
+        if(bLTCheck != _SUCCESS)
+        {
+            ScalerTimerDelayXms(5);                 // between tries only (SDK: after the passing try too, #436)
+        }
     }
     while((ucLTRetryNum < 5) && (bLTCheck != _SUCCESS));
 

@@ -123,8 +123,7 @@ void OsdWindowDrawing(BYTE ucWindow, WORD usXStart, WORD usYStart, WORD usXEnd, 
 
     SET_OSD_WINDOW_BLEND_ENABLE(_ENABLE);
     SET_OSD_WINDOW_ENABLE(_ENABLE);
-    ScalerTimerWaitForEvent(_EVENT_DVS);
-    ScalerOsdDrawWindow(usXStart, usYStart, usXEnd, usYEnd);
+    ScalerOsdDrawWindow(usXStart, usYStart, usXEnd, usYEnd);   // no DVS wait: a window drawn mid-frame shows from the next line on, one part frame (#436)
 }
 
 

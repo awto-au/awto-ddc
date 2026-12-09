@@ -72,6 +72,7 @@ void ScalerVgipSetDigitalCaptureStatus(bit bEnable);
 #if(_HW_GLOBAL_DB_TYPE != _GLOBAL_DB_GEN_I)
 void ScalerVgipDoubleBufferEnable(bit bEnable);
 void ScalerVgipVgipDoubleBufferApply(EnumDBApply enumDBApply);
+void ScalerVgipVgipDoubleBufferWait(void);
 #endif
 
 //****************************************************************************
@@ -658,22 +659,34 @@ void ScalerVgipVgipDoubleBufferApply(EnumDBApply enumDBApply)
 
         if(enumDBApply == _DB_APPLY_POLLING)
         {
+            ScalerVgipVgipDoubleBufferWait();
+        }
+    }
+}
+
+//--------------------------------------------------
+// Description  : Wait for an armed VGIP double buffer apply (at IVS); none armed returns at once (#436)
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+void ScalerVgipVgipDoubleBufferWait(void)
+{
 #if(_FORMAT_CONVERSION_SUPPORT == _ON)
-            // Wait VGIP double buffer
-            if(ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P40_10_M2_VGIP_CTRL, _BIT5, 0) == _FALSE)
+    // Wait VGIP double buffer; DB off = nothing armed (the apply returns before arming)
+    if((ScalerGetBit(P40_10_M2_VGIP_CTRL, _BIT4) != 0x00) &&
+       (ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P40_10_M2_VGIP_CTRL, _BIT5, 0) == _FALSE))
 #else
-            // Wait VGIP double buffer
-            if(ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_10_M1_VGIP_CTRL, _BIT5, 0) == _FALSE)
+    // Wait VGIP double buffer; DB off = nothing armed (the apply returns before arming)
+    if((ScalerGetBit(P0_10_M1_VGIP_CTRL, _BIT4) != 0x00) &&
+       (ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_10_M1_VGIP_CTRL, _BIT5, 0) == _FALSE))
 #endif
-            {
-                // Disable Double Buffer
-                ScalerSetBit(P0_10_M1_VGIP_CTRL, ~_BIT4, 0x00);
+    {
+        // Disable Double Buffer
+        ScalerSetBit(P0_10_M1_VGIP_CTRL, ~_BIT4, 0x00);
 
 #if(_FORMAT_CONVERSION_SUPPORT == _ON)
-                ScalerSetBit(P40_10_M2_VGIP_CTRL, ~_BIT4, 0x00);
+        ScalerSetBit(P40_10_M2_VGIP_CTRL, ~_BIT4, 0x00);
 #endif
-            }
-        }
     }
 }
 #endif

@@ -1,6 +1,6 @@
 function	context	budget_us	extra_us	reason	review
 AwtoCardShow	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
-AwtoDiagDelayCal	masked	416		diag delay cal, once per boot in the panel T3 wait: 1.25 x 332.6 us = the 4 measured bodies (unit 3 f56975e2 2026-12-09, ./dev.py diag; docs/irq-masks.tsv rows; Dan 2026-12-08, #309)	ok
+AwtoDiagDelayCal	masked	416		diag delay cal, once per boot on the first 1 s tick after sync settles (#436): 1.25 x 332.6 us = the 4 measured bodies (unit 3 f56975e2 2026-12-09, ./dev.py diag; docs/irq-masks.tsv rows; Dan 2026-12-08, #309)	ok
 AwtoFastScalerApply	main	270000		3 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 AwtoFlashFreeze	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 AwtoMemFlashReady	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
@@ -10,9 +10,12 @@ OsdWindowDrawing	main	90000		1 wait(s) of the SDK / our sequence at their bound;
 RTDFactoryOsdFuncDrawWindow	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerColorIDitherEnable	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerColorOutputGammaAdjust	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
+ScalerDDomainTearGuard	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerDPLLFineTuneFrameSyncFrameBuffer	main	450000		5 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
+ScalerDPLLFineTuneFrameSyncLineBuffer	main	270000		3 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerDisplayDPTx1AuxRead	main	5635	4830	AUX hardware reply wait x 7 retries, 805 us per try = 5635 us; extra = 5635 - the 805 us of own waits counted since #309 (the function is reachable now); issue #281 step 5	ok
 ScalerDisplayDPTx1AuxWrite	main	5635	4830	AUX hardware reply wait x 7 retries, 805 us per try = 5635 us; extra = 5635 - the 805 us of own waits counted since #309 (the function is reachable now); issue #281 step 5	ok
+ScalerDisplayDPTx1DisplayFormatSetting	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerDisplayDPTx1MeasureInputInfo	main	270000		3 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerDpRx1NormalPreDetect	main	45057000		45057 ms is a misread of ScalerTimerDelayXms(2) (stale DPTR, Keil ABI arg in R6:R7, #424); real waits: 2 ms + variable frame waits; drop this row with the #424 fix	unreviewed
 ScalerDpRx1PhyCTS	masked	165		5 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
@@ -31,7 +34,7 @@ ScalerFlashErasePage	main	200000	200000	sector erase halts the MCU until the fla
 ScalerFmtCnv420To422FinalSetting	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerFmtCnvFinalSetting	main	360000		4 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerGlobalResetProc	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
-ScalerMDomainControl	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
+ScalerMDomainControl	main	270000		3 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerMDomainControlDBApply	main	1080000		12 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerMDomainGetDisplayActiveRegion	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerMcuGpioInitial	main	20000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
@@ -63,5 +66,6 @@ SysTimerIntProc2	isr-path	1190		Timer2 tick handler incl. the HPD-IRQ pulse loop
 UserAdjustContrast	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 UserCommonInterfaceAdjustColorProc	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 osd_tc_b_show	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
+osd_tc_tear_guard	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 osd_tc_win_draw	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 set_ap_gamma	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed

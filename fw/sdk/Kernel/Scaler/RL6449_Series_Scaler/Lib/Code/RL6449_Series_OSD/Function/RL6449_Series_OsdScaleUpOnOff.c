@@ -54,8 +54,9 @@ void ScalerOsdScaleUpOnOff(bit bOnOff);
 void ScalerOsdScaleUpOnOff(bit bOnOff)
 {
     BYTE ucOSDOffsetCorrect = _DISABLE;
+    bit bChange = ((bit)ScalerGetBit(P3A_C0_OSD_SU_CRTL, _BIT7) != bOnOff);
 
-    if(((bit)ScalerGetBit(P3A_C0_OSD_SU_CRTL, _BIT7) != bOnOff) && (ScalerOsdPositionCorrectSupport() == _ON))
+    if((bChange == _TRUE) && (ScalerOsdPositionCorrectSupport() == _ON))
     {
         ucOSDOffsetCorrect = _ENABLE;
     }
@@ -67,9 +68,9 @@ void ScalerOsdScaleUpOnOff(bit bOnOff)
         ScalerOsdPositionOffsetCorrection();
     }
 
-    if(ScalerGlobalGetIDCode() == _RL6449_VER_A_ID_CODE)
+    if((bChange == _TRUE) && (ScalerGlobalGetIDCode() == _RL6449_VER_A_ID_CODE))
     {
-        // Read value effective not immediately
+        // Read value effective not immediately; an unchanged bit has nothing to wait for (#436)
         ScalerTimerWaitForEvent(_EVENT_DVS);
     }
 }

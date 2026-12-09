@@ -40,6 +40,8 @@
 //****************************************************************************
 
 void ScalerDDomainBackgroundEnable(bit bEnable);
+bit ScalerDDomainBackgroundForced(void);
+bit ScalerDDomainTearGuard(void);
 void ScalerDDomainBackgroundSetColor(BYTE ucRed, BYTE ucGreen, BYTE ucBlue);
 
 #if((_OGC_SUPPORT == _ON) || (_OCC_SUPPORT == _ON) || (_OGC_DICOM_SUPPORT == _ON))
@@ -66,6 +68,34 @@ void ScalerDDomainBackgroundEnable(bit bEnable)
         // M1 Disable Force to Back Ground
         ScalerSetBit(P0_28_VIDEO_DISPLAY_CONTROL_REG, ~_BIT5, 0x00);
     }
+}
+
+//--------------------------------------------------
+// Description  : Display output forced to the background colour (P0_28 force_bg_en)
+// Input Value  : None
+// Output Value : _TRUE = nothing of the picture path is on screen
+//--------------------------------------------------
+bit ScalerDDomainBackgroundForced(void)
+{
+    return (ScalerGetBit(P0_28_VIDEO_DISPLAY_CONTROL_REG, _BIT5) == _BIT5);
+}
+
+//--------------------------------------------------
+// Description  : DEN_STOP before a plain-RW colour write, only while the picture is on screen (forced background: no tear, #436)
+// Input Value  : None
+// Output Value : _FALSE = D-domain not running (no DEN events, as ScalerTimerWaitForEvent), or the wait expired
+//--------------------------------------------------
+bit ScalerDDomainTearGuard(void)
+{
+    if((ScalerGetBit(P0_28_VIDEO_DISPLAY_CONTROL_REG, _BIT0) == 0x00) || (GET_DPLL_POWER_STATUS() == _FALSE))
+    {
+        return _FALSE;
+    }
+    if(ScalerDDomainBackgroundForced() == _TRUE)
+    {
+        return _TRUE;
+    }
+    return ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
 }
 
 //--------------------------------------------------
