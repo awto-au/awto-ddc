@@ -223,18 +223,20 @@ def adapter_name(bus: int) -> str:
 
 # Nominal time of one I2C message per adapter family, pause not included (values + sources: docs/monitor-gui.md "Job limits").
 # Unknown adapter: the slowest known (NVIDIA), so a limit is never short on a new bus.
-NOMINAL_MSG_S = {"nvidia": 0.025, "i915": 0.0005, "amdgpu": 0.0038}
+NOMINAL_MSG_S = {"nvidia": 0.025, "i915": 0.0005, "amdgpu": 0.0038, "amdgpu-ddc": 0.0005}
 
 
 def adapter_family(name: str) -> str:
-    """'nvidia' | 'i915' (gmbus DDC or DP AUX) | 'amdgpu' (DM DP AUX) | 'unknown', from an adapter name.
-    'AMDGPU DM i2c hw bus' (amdgpu DDC) is not measured: unknown (#425)."""
+    """'nvidia' | 'i915' (gmbus DDC or DP AUX) | 'amdgpu' (DM DP AUX) | 'amdgpu-ddc' (DM HW I2C, HDMI DDC) | 'unknown',
+    from an adapter name."""
     if name.startswith(NVIDIA_ADAPTER_PREFIX):
         return "nvidia"
     if name.startswith(("i915 gmbus", "AUX ")):
         return "i915"
     if name.startswith("AMDGPU DM aux"):
         return "amdgpu"
+    if name.startswith("AMDGPU DM i2c hw bus"):
+        return "amdgpu-ddc"
     return "unknown"
 
 
@@ -362,55 +364,81 @@ def gmbus_nudge(bus: int) -> None:
             b.probe(NUDGE_ADDR)
 
 
-# ---- bus rate (tools/gmbus_rate kernel module, #12) -----------------------------------------------------------
-FAST_KHZ = 1000
+# ---- bus rate (kernel modules: tools/gmbus_rate i915 #12, tools/amdgpu_ddc_rate amdgpu #433) -------------------
+# Fast ISP clock per DDC controller family; rated max | allowed | run | why: docs/flash-burst.md "Bus rate".
+FAST_KHZ = {"i915": 1000, "amdgpu": 800}
 RATE_PARAM = Path("/sys/module/gmbus_rate/parameters/reg0")
+AMD_RATE_PARAM = Path("/sys/module/amdgpu_ddc_rate/parameters/rate")
 RATE_KHZ = {0: 100, 1: 50, 2: 100, 3: 1000}      # GMBUS0 bits 10:8; code 2 ("400 kHz") measured at 100 kHz on UHD 770
-# gmbus_rate.py: make <= 60 s cold, sudo steps <= 10 s each; stall backstop 3x measured (load ~1 s warm).
+RATE_SCRIPT = {"i915": "gmbus_rate.py", "amdgpu": "amdgpu_ddc_rate.py"}
+# gmbus_rate.py / amdgpu_ddc_rate.py: make <= 60 s cold, sudo steps <= 10 s each; stall backstop 3x measured (load ~1 s warm).
 T_LOAD, T_UNLOAD = 90, 20
 
 
+def adapter_driver(bus: int) -> str:
+    """Kernel driver of the device that registered i2c-N ('i915', 'amdgpu', 'nvidia', ...); '' if none."""
+    d = Path(f"/sys/class/i2c-dev/i2c-{bus}/device/../driver")
+    return d.resolve().name if d.exists() else ""
+
+
+def ddc_rate_family(bus: int) -> str | None:
+    """'i915' (GMBUS) / 'amdgpu' (DM HW I2C engine): a DDC controller whose clock a module can raise; else None
+    (NVIDIA, DP AUX: no I2C clock of their own)."""
+    name, drv = adapter_name(bus), adapter_driver(bus)
+    if drv == "i915" and name.startswith("i915 gmbus"):
+        return "i915"
+    if drv == "amdgpu" and name.startswith("AMDGPU DM i2c hw bus"):
+        return "amdgpu"
+    return None
+
+
 def rate_khz() -> int:
-    """Live DDC clock: 100 when the module is not loaded (i915 default)."""
+    """Live DDC clock of a raised bus (either module): 100 when neither module is loaded (driver default)."""
     try:
         return RATE_KHZ.get((int(RATE_PARAM.read_text().strip(), 16) >> 8) & 7, 100)
+    except (OSError, ValueError):
+        pass
+    try:
+        return int(AMD_RATE_PARAM.read_text().strip())
     except (OSError, ValueError):
         return 100
 
 
-def _gmbus(*args, timeout) -> int:
-    cmd = [sys.executable, str(Path(__file__).resolve().parent / "gmbus_rate.py"), *map(str, args)]
+def _rate_tool(fam: str, *args, timeout) -> int:
+    cmd = [sys.executable, str(Path(__file__).resolve().parent / RATE_SCRIPT[fam]), *map(str, args)]
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False).returncode
     except subprocess.TimeoutExpired:
-        print(f"gmbus_rate {' '.join(map(str, args))}: timeout {timeout}s", file=sys.stderr)
+        print(f"{RATE_SCRIPT[fam]} {' '.join(map(str, args))}: timeout {timeout}s", file=sys.stderr)
         return 124
 
 
 def reset_rate() -> bool:
-    """Back to the 100 kHz default (unload the module if a crashed session left it). True if it was loaded."""
-    if not RATE_PARAM.exists():
-        return False
-    _gmbus("unload", timeout=T_UNLOAD)
-    return True
+    """Back to the 100 kHz default (unload a module a crashed session left). True if one was loaded."""
+    left = [f for f, p in (("i915", RATE_PARAM), ("amdgpu", AMD_RATE_PARAM)) if p.exists()]
+    for f in left:
+        _rate_tool(f, "unload", timeout=T_UNLOAD)
+    return bool(left)
 
 
 @contextmanager
-def fast_bus(bus: int, khz: int = FAST_KHZ):
-    """1 MHz DDC clock around ISP flashing (slave 0x4A) only; unloaded in finally. Yields the rate in effect.
-    Debug slave 0x35 NAKs intermittently at 1 MHz (#12), so diag/OSD/EDID/DDC stay at 100 kHz.
-    Not an i915 GMBUS adapter (NVIDIA, DP AUX), or load refused (sudo): yields 100, flash proceeds slowly."""
-    if "i915 gmbus" not in adapter_name(bus):
+def fast_bus(bus: int, khz: int | None = None):
+    """Fast DDC clock (FAST_KHZ of the bus's driver) around ISP flashing (slave 0x4A) only; unloaded in finally.
+    Yields the rate in effect. Debug slave 0x35 stays at 100 kHz (#12), so diag/OSD/EDID/DDC run unraised.
+    No raisable DDC controller (NVIDIA, DP AUX), or load refused (sudo): yields 100, flash proceeds slowly."""
+    fam = ddc_rate_family(bus)
+    if fam is None:
         yield 100
         return
+    khz = khz or FAST_KHZ[fam]
     try:
-        rc = _gmbus("load", khz, "--adapter", bus, timeout=T_LOAD)
+        rc = _rate_tool(fam, "load", khz, "--adapter", bus, timeout=T_LOAD)
         got = rate_khz()
         if rc or got != khz:
             print(f"fast_bus: load rc={rc} rate={got} kHz (wanted {khz}); continuing at {got} kHz", file=sys.stderr)
         yield got
     finally:
-        _gmbus("unload", timeout=T_UNLOAD)
+        _rate_tool(fam, "unload", timeout=T_UNLOAD)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,13 @@ tools/gmbus_rate/*.mod.c
 tools/gmbus_rate/.*.cmd
 tools/gmbus_rate/Module.symvers
 tools/gmbus_rate/modules.order
+tools/amdgpu_ddc_rate/*.ko
+tools/amdgpu_ddc_rate/*.o
+tools/amdgpu_ddc_rate/*.mod
+tools/amdgpu_ddc_rate/*.mod.c
+tools/amdgpu_ddc_rate/.*.cmd
+tools/amdgpu_ddc_rate/Module.symvers
+tools/amdgpu_ddc_rate/modules.order
 
 # built firmware images + maps (fw_archive.py; not tracked: Dan 2026-11-12, image commits were noise)
 /build-debris/

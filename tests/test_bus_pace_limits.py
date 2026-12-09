@@ -23,7 +23,7 @@ def test_msg_cost_follows_the_adapter(monkeypatch):
     assert i2cbus.msg_cost_s(NV) == i2cbus.NOMINAL_MSG_S["nvidia"] + i2cbus.NVIDIA_YIELD_MS / 1000
     assert i2cbus.msg_cost_s(INTEL) == i2cbus.NOMINAL_MSG_S["i915"]
     assert i2cbus.msg_cost_s("AMDGPU DM aux hw bus 0") == i2cbus.NOMINAL_MSG_S["amdgpu"]      # unit 3 card1-DP-4 (#425)
-    assert i2cbus.msg_cost_s("AMDGPU DM i2c hw bus 0") == i2cbus.NOMINAL_MSG_S["nvidia"]      # amdgpu DDC: not measured
+    assert i2cbus.msg_cost_s("AMDGPU DM i2c hw bus 0") == i2cbus.NOMINAL_MSG_S["amdgpu-ddc"]  # unit 1 HDMI DDC (#433)
     assert i2cbus.msg_cost_s("Synopsys DesignWare I2C adapter") == i2cbus.NOMINAL_MSG_S["nvidia"]   # unknown: slowest known
     monkeypatch.setenv(i2cbus.YIELD_ENV, "5")
     assert i2cbus.msg_cost_s(NV) == i2cbus.NOMINAL_MSG_S["nvidia"] + 0.005
