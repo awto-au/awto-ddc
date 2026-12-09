@@ -4,9 +4,9 @@ import os
 import host_pixel_format as H
 
 
-def _edid(feat: int, cta3: int) -> bytes:
+def _edid(feat: int, cta3: int, rev: int = 3) -> bytes:
     base = bytearray(128)
-    base[H.FEAT] = feat
+    base[H.FEAT], base[H.REV] = feat, rev
     cta = bytearray(128)
     cta[0], cta[1], cta[H.CTA_FLAGS] = H.CTA_TAG, 3, cta3
     return bytes(base + cta)
@@ -25,6 +25,9 @@ def test_edid_flags():
     assert H.edid_ycbcr444(_edid(0x2B, 0xF1))          # unit 1 (2026-12-09): feature bits 4:3 = 01, CTA byte 3 = 0xF1
     assert H.edid_ycbcr444(_edid(0x00, 0x20))          # CTA flag alone
     assert not H.edid_ycbcr444(_edid(0x00, 0x40))      # RGB only, basic audio
+    assert not H.edid_ycbcr444(_edid(0x2B, 0xC1))      # 1.3: bits 4:3 = 01 is "RGB colour display", drm ignores them
+    assert H.edid_ycbcr444(_edid(0x3B, 0xC1, rev=4))   # 1.4: bits 4:3 = 11 lists YCbCr 4:4:4 + 4:2:2
+    assert not H.edid_ycbcr444(_edid(0x23, 0xC1, rev=4))
 
 
 def test_refusal_only_on_amdgpu_hdmi_with_ycbcr(tmp_path):
