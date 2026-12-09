@@ -204,10 +204,11 @@ static void AwtoKeyRouteDo(BYTE ucK, BYTE ucEv)
         return;
     }
     if(AWTO_KEY_TEST_ON() && (bRep == 0) && (g_ucAwtoConAuto != 0) && (g_stAwtoGpio.ucOpen != AWTO_CON_GPIO) &&
-       ((ucK == AWTO_K_SOURCE) || (AWTO_SET(CONSOLE_MODE) == AWTO_CON_MODE_UNTIL)))
+       ((ucK == AWTO_K_SOURCE) || (AwtoConMode() == AWTO_CON_MODE_UNTIL)))
     {                                           // #132 / #218: a console that opened by itself closes on a key (Always: only SOURCE).
         AwtoKeyTestSet(0);                      // SOURCE then opens the selector (its log pane shows the same lines); any other key
         AwtoSyncPush(AWTO_SYNC_EV_SEL, (ucK == AWTO_K_SOURCE) ? AWTO_SEL_EV_CON_CLOSE : AWTO_SEL_EV_CON_KEY, 0xFF);
+        g_ucAwtoPostFlash = 0;                  // the post-flash hold ends with the console it kept
         if(ucK != AWTO_K_SOURCE)
         {
             return;                             // only dismisses it: no menu, no backlight step

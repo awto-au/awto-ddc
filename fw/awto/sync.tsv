@@ -193,6 +193,7 @@ C5	*	portres	timing %	timing
 C7	*	porthz3	refresh %	timing
 C8	*	portmhz3	pixel clock %	timing
 CA	01	ms	console open done after % ({AWTO_CON_STEPS} passes)	boot
+CA	02	x	boot after a flash:device manifest image id % is new; console held {AWTO_CON_FLASH_HOLD_MS/1000}s after the picture	boot
 CA	*	-	console opened (sync log)	boot
 CB	*	port	cable plugged in:wake
 CC	*	port	EDID read while asleep:wake
@@ -277,6 +278,7 @@ E0	09	vport	input selector closed by a mode reset (SDK OSD reset):% kept
 E0	0A	-	console (opened by itself) closed by SOURCE:input selector next	boot
 E0	0B	-	console (opened by itself) closed by a key	boot
 E0	0C	-	console (opened by itself) closed {AWTO_CON_HOLD_MS/1000}s after the picture came	boot
+E0	0D	-	console (opened by itself) closed {AWTO_CON_FLASH_HOLD_MS/1000}s after the picture came (boot after a flash)	boot
 E1	01	vport	% disabled by setting (stored):HPD low, EDID off, receiver off, not searched
 E1	02	vport	% disabled by setting:HPD low, EDID off, receiver off, not searched
 E1	03	vport	% enabled by setting:HPD up, EDID on, receiver on, searched
@@ -320,10 +322,19 @@ E2	42	ms	M-domain set-up:display format took %
 E2	43	ms	M-domain set-up:memory initial took %
 E2	44	ms	M-domain set-up:input region count (wait) took %
 E2	45	ms	M-domain set-up:FIFO freq took %
-E2	46	ms	M-domain set-up:rotation / FRC control took %
+E2	46	ms	M-domain set-up:rotation / FRC control, the rest took %
 E2	47	ms	M-domain set-up:DCLK fine tune (frame buffer) took %
 E2	48	ms	M-domain set-up:double buffer apply took %
 E2	49	ms	M-domain set-up:spread spectrum took %
+E2	4A	ms	M-domain set-up:FRC IVS-to-DVS delay took %
+E2	4B	ms	M-domain set-up:FRC input / display rate compare took %
+E2	4C	ms	M-domain set-up:FRC capture set-up took %
+E2	4D	ms	M-domain set-up:FRC display set-up took %
+E2	4E	ms	M-domain set-up:FRC wait IVS (I-domain stable) took %
+E2	4F	ms	M-domain set-up:FRC capture + display enable (DEN start wait) took %
+E2	50	ms	M-domain set-up:FRC wait IVS (single buffer run) took %
+E2	51	ms	M-domain set-up:FRC wait IEN start took %
+E2	52	ms	M-domain set-up:FRC buffer count + DVS wait took %
 E2	21	x	M-domain set-up FAILED:memory check (P0_0C << 8 | P0_02 = %)	error
 E2	22	x	M-domain set-up FAILED:input active region changed (P0_0C << 8 | P0_02 = %)	error
 E2	23	x	M-domain set-up FAILED:display timing gen check (P0_0C << 8 | P0_02 = %)	error

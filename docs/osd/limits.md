@@ -4,14 +4,14 @@ Format: rated by the chip | what we use | why the gap. A gap with no reason is a
 
 | item | rated | we use | why / evidence |
 |---|---|---|---|
-| OSD SRAM | 12288 words x 24 bit, M1 + M2 | up to the whole (Scope 2 uses 616 + glyphs; console map 136 x 56 + map B room 496 + glyphs, #357) | extent [hw] 2026-11-16 (#226); no hole at 4096 / 8192 on the explicit port |
+| OSD SRAM | 12288 words x 24 bit, M1 + M2 | up to the whole (Scope 2 uses 616 + glyphs; console map 135 x 56 + map B room 526 + glyphs, #357) | extent [hw] 2026-11-16 (#226); no hole at 4096 / 8192 on the explicit port |
 | budget | `rows + 1 + cells + 9 U1 + 18 U2 + 36 U4 <= 12288` | same | arithmetic [spec] |
 | 1-bit glyph ids | 9 bit = 512 (B0[5] = id bit 8) | Asteroids 330, text layer 95 | [hw] ids > 255 rendered by Asteroids |
 | 2-bit glyph ids | 8 bit = 256 (B0[5] is a colour bit) | Scope 2: 67 static + 161 dynamic ids at 960 x 540 = exactly full | ids bind before SRAM [emu: `gen_scope2.py (removed, docs/games.md) --raster 960`] |
 | char words per row | 255 (8 bit) | 160 tested clean, console 118 columns shown | [hw] unit 2, 2026-11-11 |
 | rows | row command count 8 bit (`0x3A3E` row total) | console 57 map rows, map B card <= 12 | [?] hardware row limit OT-27 |
 | row height | 1..64 px (B1[5:0] in the sim) | font cell heights 5..18 | [sdk-hypothesis] |
-| display fetch of the map | crosses word 8192 wrong | `cols x rows + rows + 1 < 8192` | [hw] unit 2, 2026-11-11; cause [?] OT-3 |
+| display fetch of the map | crosses word 8192 wrong | `cols x rows + rows + 1 < 8192` | [hw] unit 2, 2026-11-11: 160 x 63 breaks in map row 50, the row holding absolute word 8192 (an offset-from-`fs_base` limit would break in row 51); regdb: `fs_base` 12 bit, `row_base` 8 bit, only `font_base` has bits 14:12 (`FRAME_CTRL_17`), glyph fetch past 8192 works (Asteroids ids to 329). Cause [?] OT-3 |
 | explicit port address | 15 bit (`0x90[6:0]` + `0x91`); storage ends at 12287 | same | [hw] 2026-11-16 |
 | `fs_base` | 12 bit (4095) | below 4096 + map; map B card at 71 (#357) | [spec]; `fs_base1` not effective with roll-up [spec] |
 | `font_base` | 15 bit | glyphs after the map | [spec] |

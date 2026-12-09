@@ -2,7 +2,7 @@
 
 ## Double size (x2) [spec] [hw]
 - `0x3A0A[1]` db_width, `[0]` db_height: every OSD element (windows and chars) doubled. Picture: [double_size](img/double_size.png).
-- [hw] the Dahua firmware ran x2 at boot (`0x3A0A = 0x0B`: x2 both + alpha type 10, ISP read 2026-11-04); our console runs x2 on unit 3 (136 columns x 50 rows = 2176 x 1836 px of 3840 x 2160). Our default image: off until a screen asks (`osd_tc_place(..., big)`).
+- [hw] the Dahua firmware ran x2 at boot (`0x3A0A = 0x0B`: x2 both + alpha type 10, ISP read 2026-11-04); our console runs x2 on unit 3 (135 columns x 50 rows = 2160 x 1836 px of 3840 x 2160). Our default image: off until a screen asks (`osd_tc_place(..., big)`).
 - Position units multiply with it: origin = delay x step x 2.
 - Excludes the chip's auto rotation: with x2 on, auto rotation showed boxes without text [hw] unit 3 (`text_layer.c`).
 
