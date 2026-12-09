@@ -608,9 +608,15 @@ void SysSourceDetectPort(BYTE ucSearchIndex)
             {
                 if((GET_SOURCE_SEARCH_DELAY_MODE() != _SOURCE_SEARCH_POLLING_MODE) && (GET_SOURCE_PREDETECT(ucSearchIndex) == _TRUE))
                 {
-                    AWTO_SCAN_BEGIN(AWTO_SCAN_DP_LT);
+                    if(AwtoDpScanBusy() == 0)   // #438: a scan in flight keeps its start time and logs once, at its end
+                    {
+                        AWTO_SCAN_BEGIN(AWTO_SCAN_DP_LT);
+                    }
                     SET_SOURCE_TYPE(ucSearchIndex, ScalerDpScanInputPort(enumSearchPort));
-                    AwtoSyncScan(enumSearchPort, GET_SOURCE_TYPE(ucSearchIndex));
+                    if(AwtoDpScanBusy() == 0)
+                    {
+                        AwtoSyncScan(enumSearchPort, GET_SOURCE_TYPE(ucSearchIndex));
+                    }
                 }
             }
 

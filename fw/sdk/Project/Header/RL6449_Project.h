@@ -1102,6 +1102,23 @@ extern void AwtoDpFrameClear(void);
 #define AWTO_DP_FRAME_SET(n)
 #define AWTO_DP_FRAME_CLEAR()
 #endif
+// #438 DP Rx1 scan = state machine, one step per main-loop pass (ScalerDPRx1_SeptPhy.c). One MN_MEAS window (frames N, N + 1)
+// feeds display format, interlace check and stream clock (one block, B858..B85C, regdb).
+typedef struct
+{
+    unsigned long ulN;                          // V BS-to-BS of frame N, crystal clocks (21 bits)
+    unsigned long ulN1;                         // frame N + 1
+    unsigned long ulPCode;                      // stream clock tracking: final P code (part A -> part B)
+    unsigned int usHln;                         // H BS-to-BS, 1/2 link clocks (frame N + 1)
+    unsigned char ucVbidN;                      // VB-ID 2 ms after frame N / at frame N + 1
+    unsigned char ucVbidN1;
+} StAwtoDpMeas;
+extern __xdata StAwtoDpMeas g_stAwtoDpMeas;
+extern unsigned char AwtoDpScanBusy(void);
+extern void AwtoDpScanSettle(void);
+#define AWTO_DPS_LOG_MEAS                                       0x3A    // sync F2 rows: MN_MEAS not done (expired)
+#define AWTO_DPS_LOG_VBLK                                       0x3B    // vertical blanking not seen (expired, scan goes on)
+#define AWTO_DPS_LOG_STALE                                      0x3C    // scan not stepped: restarted
 #ifndef _AWTO_TMDS_MODE_MEM
 #define _AWTO_TMDS_MODE_MEM                                     _ON     // #78: per port RAM bit "worked at 1:40 last": the PHY set-up tries it first (RL6449_Series_TMDSRx2/3.c)
 #endif

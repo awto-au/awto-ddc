@@ -194,7 +194,7 @@ BYTE ScalerDpScanInputPort(BYTE ucInputPort)
             {
                 BYTE ucScan = ScalerDpRx1ScanInputPort();
 
-                if(ucScan == _SOURCE_NONE)
+                if((ucScan == _SOURCE_NONE) && (AwtoDpScanBusy() == 0))     // #438: busy = scan in flight, not failed
                 {
                     AWTO_DP_FRAME_CLEAR();     // a failed scan: the next try waits the worst case until measured again
                 }
