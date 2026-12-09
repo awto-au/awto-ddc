@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1432	11	0x404b	19
-const	_AwtoPutIniFlg_tName_10000_3004	7	0x05f1	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1438	11	0x404b	21
+const	_AwtoPutIniFlg_tName_10000_3011	7	0x05f1	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1410	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1416	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -304,7 +304,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1434	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1440	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -561,6 +561,7 @@ fn	_AwtoConTitlePoll	7	0x475f	59
 fn	_AwtoConVfRow	7	0x96d9	333
 fn	_AwtoConWrapBreak	13	0x3541	95
 fn	_AwtoConWrapLine	7	0x479a	336
+fn	_AwtoDBApply	1	0xa551	225
 fn	_AwtoDbgIsrCmd_EXINT1	C	0x1ae6	489
 fn	_AwtoDbgLinkPoll	3	0x8b96	112
 fn	_AwtoDbgLinkSet	3	0x8a7e	65
@@ -708,7 +709,7 @@ fn	_AwtoKeyStep	5	0x550d	620
 fn	_AwtoKeyTestSet	5	0x5924	18
 fn	_AwtoLedSet	2	0x9906	94
 fn	_AwtoLnDelta	7	0x8e20	911
-fn	_AwtoLnJoins	10	0x797a	498
+fn	_AwtoLnJoins	10	0x7ef9	707
 fn	_AwtoLoopBusy	0	0x8a65	156
 fn	_AwtoLoopIdle	0	0x76e4	12
 fn	_AwtoLoopPace	0	0x76f0	1210
@@ -723,6 +724,7 @@ fn	_AwtoMonCacheOn	9	0x9224	15
 fn	_AwtoMonCnt	9	0x32e4	148
 fn	_AwtoMonMoved	9	0x68fc	74
 fn	_AwtoMonSample	9	0x6946	1691
+fn	_AwtoMparts	5	0x9266	420
 fn	_AwtoMs	C	0x1e54	127
 fn	_AwtoMsg0	9	0x4235	23
 fn	_AwtoMsgLoad	6	0xac54	20
@@ -730,7 +732,7 @@ fn	_AwtoMsgVL	2	0xa3a7	266
 fn	_AwtoMsgVW	2	0x454f	26
 fn	_AwtoMsgWait	13	0x372b	62
 fn	_AwtoMstep	1	0x9db3	161
-fn	_AwtoMsub	5	0x3a85	47
+fn	_AwtoMsub	5	0x1f37	104
 fn	_AwtoNoCableHold	3	0x8e2b	59
 fn	_AwtoNvCommitSel	3	0x8f49	56
 fn	_AwtoNvDefer	3	0x8f81	343
@@ -768,6 +770,7 @@ fn	_AwtoOsdWord	9	0x71ce	145
 fn	_AwtoPanel	7	0x617b	53
 fn	_AwtoPanelForeign	2	0x9b2a	35
 fn	_AwtoPanelPinLog	2	0x9b4d	138
+fn	_AwtoPart3	5	0x474f	102
 fn	_AwtoPassEnd	0	0x8e48	148
 fn	_AwtoPassFm	5	0x85ca	211
 fn	_AwtoPassReport	5	0x75e6	206
@@ -843,6 +846,7 @@ fn	_AwtoPutNvF	7	0x7790	63
 fn	_AwtoPutNvFlush	7	0x77cf	506
 fn	_AwtoPutNvG	7	0x79c9	100
 fn	_AwtoPutPad	7	0x5516	176
+fn	_AwtoPutPart	10	0x6f52	36
 fn	_AwtoPutPass	7	0x7a2d	231
 fn	_AwtoPutPassName	6	0x9493	72
 fn	_AwtoPutPins	7	0xa97f	192
@@ -984,6 +988,14 @@ fn	_AwtoTmdsRx2Hs	6	0x3eed	14
 fn	_AwtoTmdsRx3Hs	6	0x413f	14
 fn	_AwtoTmdsStuck	9	0x871e	114
 fn	_AwtoTo255	6	0xa214	28
+fn	_AwtoTrimArg	5	0x876d	31
+fn	_AwtoTrimArm	1	0x5fbb	176
+fn	_AwtoTrimCheckLog	5	0x869d	208
+fn	_AwtoTrimLog	5	0x7937	152
+fn	_AwtoTrimOfsReg	1	0x607f	31
+fn	_AwtoTrimSame	1	0xa1ad	321
+fn	_AwtoTrimStop	1	0x609e	14
+fn	_AwtoTrimTask	1	0xa2ee	611
 fn	_AwtoTxt	7	0x9a7e	73
 fn	_AwtoUserRgb	5	0x6f5e	93
 fn	_AwtoVfArm	6	0x0300	263
@@ -2835,6 +2847,7 @@ stub	0__AwtoSyncRow	0	0xa2d2	8
 stub	0__AwtoSyncSettle	0	0xa2f2	8
 stub	0__AwtoSyncTail	0	0xa2da	8
 stub	0__AwtoTmdsMemNote	0	0xa02a	8
+stub	0__AwtoTrimTask	0	0x3edb	8
 stub	0__AwtoWdtShow	0	0xa2ea	8
 stub	0__ScalerAudioDACDepopToNormal	0	0xa0aa	8
 stub	0__ScalerAudioDACSetState	0	0xa0b2	8
@@ -3326,12 +3339,15 @@ stub	13__set_ap_volume	13	0x7b67	8
 stub	13__set_row	13	0x7aa7	8
 stub	13__st_mark	13	0x6ad2	8
 stub	1__AwtoFreqUpdate	1	0x9f54	8
+stub	1__AwtoMparts	1	0x60ac	8
 stub	1__AwtoMsg0	1	0x9e9c	8
 stub	1__AwtoMsgVL	1	0x9ea4	8
 stub	1__AwtoMsub	1	0x5fb3	8
 stub	1__AwtoRbPrime	1	0x3458	8
 stub	1__AwtoSyncPushL	1	0x335a	8
 stub	1__AwtoSyncPushW	1	0x3362	8
+stub	1__AwtoTrimCheckLog	1	0x60b4	8
+stub	1__AwtoTrimLog	1	0x60bc	8
 stub	1__ScalerDpScanInitial	1	0x9e54	8
 stub	1__ScalerFRCDisplayCtrl	1	0x9e5c	8
 stub	1__ScalerFRCEn	1	0x3448	8
@@ -3529,7 +3545,6 @@ stub	5__AwtoInfoRelease	5	0x033b	8
 stub	5__AwtoInputSelect	5	0xa2b1	8
 stub	5__AwtoKeyShow	5	0xa2d1	8
 stub	5__AwtoMenuForget	5	0xa341	8
-stub	5__AwtoMstep	5	0x6e4e	8
 stub	5__AwtoNvFlashPrep	5	0x0333	8
 stub	5__AwtoNvLoad	5	0xa2d9	8
 stub	5__AwtoNvService	5	0xa2e1	8
@@ -3557,10 +3572,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x66e2	8
-stub	5__AwtoVfPoll	5	0x66ea	8
-stub	5__AwtoVfStart	5	0x51be	8
-stub	5__AwtoVfWriteStart	5	0x51c6	8
+stub	5__AwtoVfArm	5	0x6e4e	8
+stub	5__AwtoVfPoll	5	0x79cf	8
+stub	5__AwtoVfStart	5	0x66e2	8
+stub	5__AwtoVfWriteStart	5	0x66ea	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__OsdFuncEnableOsd	5	0xa081	8
@@ -3778,6 +3793,7 @@ stub	7__AwtoInText	7	0xa7e8	8
 stub	7__AwtoKeyConSet	7	0xa820	8
 stub	7__AwtoLnJoins	7	0x02e4	8
 stub	7__AwtoOsdRoll	7	0xa848	8
+stub	7__AwtoPutPart	7	0x5d75	8
 stub	7__AwtoPutPassName	7	0xa7f0	8
 stub	7__AwtoPutReal	7	0x0d37	8
 stub	7__AwtoRbPrime	7	0xa828	8

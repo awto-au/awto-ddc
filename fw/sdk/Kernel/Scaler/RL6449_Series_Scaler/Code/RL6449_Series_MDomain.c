@@ -45,6 +45,56 @@ void ScalerMDomainDisplayTimingGenDBApply(EnumDBApply enumDBApply);
 //****************************************************************************
 // FUNCTION DEFINITIONS
 //****************************************************************************
+// awto #216: I + D double buffer apply in ONE wait, each domain timed (AWTO_MSUB_DB_I / _DB_D). IMD DB on: imd_db_ready (I_DB_CTRL
+// 0x31C0[6]), I at IVS then D at DVS. IMD DB off (display setting re-runs): VGIP DB (IVS) and display timing gen DB (DVS) armed
+// together, each latches at its own edge (regdb P0_10[5], P0_2F[6]); the SDK armed them one after the other, a wait each.
+// Timeouts: the SDK's own _DOUBLE_BUFFER_WAIT_TIME per apply; on expiry that DB goes off, as the SDK does.
+static __xdata BYTE s_ucAwtoDbBoth;             // 1 = AwtoDBApply applied the D domain too
+static void AwtoDBApply(BYTE ucBoth)
+{
+    s_ucAwtoDbBoth = 1;
+    if(ScalerGlobalGetDBStatus() == _ENABLE)
+    {
+        ScalerSetByte(P31_C2_IMD_DB_STATUS, (_BIT1 | _BIT0));
+        ScalerGlobalIDDomainDBApply(_DB_APPLY_NO_POLLING);
+        if(ScalerGlobalGetDBStatus() == _DISABLE)
+        {
+            s_ucAwtoDbBoth = 0;                 // I or D domain not running: the SDK turned the IMD DB off
+            return;
+        }
+        ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P31_C2_IMD_DB_STATUS, _BIT1, _TRUE);
+        AwtoMsub(AWTO_MSUB_DB_I);
+        if(ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P31_C0_I_DB_CTRL, _BIT6, 0) == _FALSE)
+        {
+            ScalerSetBit(P31_C0_I_DB_CTRL, ~_BIT7, 0x00);
+        }
+        AwtoMsub(AWTO_MSUB_DB_D);
+        return;
+    }
+    if(ucBoth == 0)
+    {
+        s_ucAwtoDbBoth = 0;                     // free-run switch: the SDK's waits sit between the I and the D apply
+        ScalerGlobalIDomainDBApply(_DB_APPLY_POLLING);
+        AwtoMsub(AWTO_MSUB_DB_I);
+        return;
+    }
+    ScalerVgipVgipDoubleBufferApply(_DB_APPLY_NO_POLLING);
+    ScalerMDomainDisplayTimingGenDBApply(_DB_APPLY_NO_POLLING);
+    if((ScalerGetBit(P40_10_M2_VGIP_CTRL, _BIT4) != 0x00) &&
+       (ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P40_10_M2_VGIP_CTRL, _BIT5, 0) == _FALSE))
+    {
+        ScalerSetBit(P0_10_M1_VGIP_CTRL, ~_BIT4, 0x00);
+        ScalerSetBit(P40_10_M2_VGIP_CTRL, ~_BIT4, 0x00);
+    }
+    AwtoMsub(AWTO_MSUB_DB_I);
+    if((ScalerGetBit(P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, _BIT7) != 0x00) &&
+       (ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, _BIT6, 0) == _FALSE))
+    {
+        ScalerSetBit(P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, ~_BIT7, 0x00);
+    }
+    AwtoMsub(AWTO_MSUB_DB_D);
+}
+
 //--------------------------------------------------
 // Description  : Special Double Buffer Apply Procedure for FS
 // Input Value  : None
@@ -82,7 +132,7 @@ void ScalerMDomainControlDBApply(void)
             ScalerSetDataPortBit(P0_2A_DISPLAY_FORMAT_ADDR_PORT, _P0_2B_PT_25_MN_FRAME_RATE_EN, ~_BIT7, 0x00);
         }
 
-        ScalerGlobalIDomainDBApply(_DB_APPLY_POLLING);
+        AwtoDBApply((bFreeRunEn == _TRUE) ? 0 : 1);
 
         if(bFreeRunEn == _TRUE)
         {
@@ -157,13 +207,13 @@ void ScalerMDomainControlDBApply(void)
     }
     else
     {
-        ScalerGlobalIDomainDBApply(_DB_APPLY_POLLING);
+        AwtoDBApply(1);
     }
 
-    // awto: IMD DB on -> the apply above was the I + D one (imd_db_ready, regdb I_DB_CTRL 0x31C0[6]); a second is one frame of nothing (#216)
-    if(ScalerGlobalGetDBStatus() == _DISABLE)
+    if(s_ucAwtoDbBoth == 0)                     // awto #216: the D domain once, never after a combined apply (AwtoDBApply)
     {
         ScalerGlobalDDomainDBApply(_DB_APPLY_POLLING);
+        AwtoMsub(AWTO_MSUB_DB_D);
     }
 
 #if(_LOCAL_DIMMING_SUPPORT == _ON)

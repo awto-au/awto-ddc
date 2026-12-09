@@ -161,6 +161,8 @@ def value(fmt: str, arg: int, v: int) -> str:
         return sync_visit(arg, v)
     if fmt == "iniflg":                                  # #359 arg = flags seen, value = ms / 4 per flag from bit 31 (console AwtoPutIniFlg)
         return ",".join(f" {w} {((v >> (24 - 8 * k)) & 0xFF) << 2}ms" for k, w in enumerate(INI_FLAGS) if (arg >> k) & 1)
+    if fmt == "ms3":                                     # #216 three parts' ms from bit 23, 255 = "255+" (console AwtoPutPart)
+        return "/".join(f"{b}+" if b == 255 else str(b) for b in ((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF))
     if fmt == "pins":                                    # #359 value = changed mask << 8 | levels: "D1 low, D2 high" (console AwtoPutPins)
         return ", ".join(f"D{i + 1} {'high' if (v >> i) & 1 else 'low'}" for i in range(3) if (v >> (8 + i)) & 1)
     if fmt == "pms":                                     # #139 value = port << 16 | ms: "D2, 188ms"
@@ -379,7 +381,9 @@ def fmt_delta(d: int | None) -> str:
 # Joined rows (fw/osd/console.c AWTO_LN_PAIR / AWTO_LN_JOIN_MS): the next line shares the row when the pair is listed and it came within JOIN_MS
 JOIN_MS = 3
 MON_EV = 0xEA                                            # AWTO_SYNC_EV_MON: a joined monitor line shows its values only
-JOIN_PAIRS = {(MON_EV, MON_EV), (0xF5, 0xF6), (0xF7, 0xF8), (0xF8, 0xF9), (0xC7, 0xC8)}    # heartbeat rows (not an ADC move, arg 1), FBUF -> MCFG, DVF -> SCALE -> LIMIT, VFREQ -> PCLK (#359)
+JOIN_PAIRS = {(MON_EV, MON_EV), (0xF5, 0xF6), (0xF7, 0xF8), (0xF8, 0xF9), (0xC7, 0xC8)}
+MSTEP_EV = 0xE2                                          # #216 AwtoMparts rows (console AWTO_LN_PART): E2 40 -> 43 -> 46 -> 49, 4B -> 4E -> 51; fine tune 24 / 2C / 34 -> +3 -> +6
+PART_LEADS = (0x40, 0x43, 0x46, 0x4B, 0x4E, 0x24, 0x27, 0x2C, 0x2F, 0x34, 0x37)    # heartbeat rows (not an ADC move, arg 1), FBUF -> MCFG, DVF -> SCALE -> LIMIT, VFREQ -> PCLK (#359)
 MON_ADC = 1
 MON_OWN = (MON_ADC,)                                     # own row, never joined: ADC move (the cache rate joins the heartbeat, #422)
 HOST_EV, HOSTFW_EV = 0xD7, 0xD8                          # AWTO_SYNC_EV_HOST / _HOSTFW
@@ -393,7 +397,8 @@ def joins(a: tuple, b: tuple) -> bool:
     """b (id, arg, ms16, ...) shares a's row"""
     if any(x in MON_OWN for x in ((a[1] if a[0] == MON_EV else None), (b[1] if b[0] == MON_EV else None))):
         return False
-    return (a[0], b[0]) in JOIN_PAIRS and (b[2] - a[2]) & 0xFFFF <= JOIN_MS
+    part = a[0] == b[0] == MSTEP_EV and a[1] in PART_LEADS and b[1] == a[1] + 3
+    return ((a[0], b[0]) in JOIN_PAIRS or part) and (b[2] - a[2]) & 0xFFFF <= JOIN_MS
 
 
 INIT_EV, INIT_T2 = 0xD2, 2                               # AWTO_SYNC_EV_INIT arg 2: Timer2 start, value = ms from the MCU reset (fw ms 0)

@@ -142,6 +142,7 @@ static void SysMainPass(void)
     if(g_ucAwtoFlashMode == 0)              // #403 flash mode: held until the self-write ends
     {
         SysMachineWork();                       // #162 step 3: the state's scaler work (was SysModeHandler)
+        AwtoTrimTask((GET_MODE_STATE() == _MODE_STATUS_ACTIVE) ? 1 : 0);    // #216 DCLK fine tune after the picture is on
     }
     AWTO_PSTG(AWTO_PSTG_WORK);
 

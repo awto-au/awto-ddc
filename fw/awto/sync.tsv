@@ -16,6 +16,7 @@
 #   slink link health (FF): HDMI = SCDC ratio / scrambling + CED error counters, DP = rate / lanes / DPCD 202 203 (docs/sync-log-design.md)
 #   pins  value = changed mask << 8 | levels (bit n = D(n+1)) -> "D1 low, D2 high, D3 high" (#359: one line per poll)
 #   msn   two % marks: value = number << 16 | ms -> "0ms" ... "6" (#359 EDID load)
+#   ms3   value = three parts' ms from bit 23 -> "3/0/12" (255 = "255+"); #216 AwtoMparts: a step's lines share one console row
 #   iniflg INITIAL flags (93): arg = flags seen (bit 0 source, 1 mode, 2 OSD, 3 other), value = their last ms / 4, one byte each from bit 31 -> " source 36ms, mode 36ms"
 #   visit search visit (F3): arg bit 7 = reached (bit 0 predetect on, bit 1 cable), else left (bit 2 predetect seen, bit 1 port disabled, bit 3 dwell re-armed), value = predetect edges << 24 | port << 16 | ms on the port
 #   pass  main-loop stage timing (#311), the fmt prints the whole line (words + stage names: RL6449_Project.h AWTO_PSTG_NAMES): 96 slow: arg = stage id, value = state << 24 | count << 16 | ms -> "slow pass stage OSD handler took 268ms in INITIAL (#1)"; 97 boot passes: arg = stage, value = state << 24 | ms -> "boot passes:INITIAL longest 268ms in stage OSD handler"
@@ -316,25 +317,22 @@ E2	09	-	M-domain set-up:config done, waiting for IVS
 E2	0B	n	M-domain set-up:memory check (WD ctrl0 x 256 + status0 = %)
 E2	0D	n	M-domain set-up:memory + timing gen check OK (WD ctrl0 x 256 + status0 = %)
 E2	20	n	DCLK fine tune:final offset %
-E2	40	ms	M-domain set-up:memory settings + capture window took %
-E2	41	ms	M-domain set-up:IHV delay took %
-E2	42	ms	M-domain set-up:display format took %
-E2	43	ms	M-domain set-up:memory initial took %
-E2	44	ms	M-domain set-up:input region count (wait) took %
-E2	45	ms	M-domain set-up:FIFO freq took %
-E2	46	ms	M-domain set-up:rotation / FRC control, the rest took %
-E2	47	ms	M-domain set-up:DCLK fine tune (frame buffer) took %
-E2	48	ms	M-domain set-up:double buffer apply took %
-E2	49	ms	M-domain set-up:spread spectrum took %
-E2	4A	ms	M-domain set-up:FRC IVS-to-DVS delay took %
-E2	4B	ms	M-domain set-up:FRC input / display rate compare took %
-E2	4C	ms	M-domain set-up:FRC capture set-up took %
-E2	4D	ms	M-domain set-up:FRC display set-up took %
-E2	4E	ms	M-domain set-up:FRC wait IVS (I-domain stable) took %
-E2	4F	ms	M-domain set-up:FRC capture + display enable (DEN start wait) took %
-E2	50	ms	M-domain set-up:FRC wait IVS (single buffer run) took %
-E2	51	ms	M-domain set-up:FRC wait IEN start took %
-E2	52	ms	M-domain set-up:FRC buffer count + DVS wait took %
+E2	24	msn	DCLK fine tune (frame buffer):measured % after picture on, offset %
+E2	27	msn	check % later:last line %
+E2	2A	n	buffer status % (WD ctrl0 x 256 + status0)
+E2	2C	n	DCLK fine tune (frame buffer):same timing as the last trim, offset % reused, no measure
+E2	2F	msn	check % later:last line %
+E2	32	n	buffer status % (WD ctrl0 x 256 + status0)
+E2	34	n	DCLK fine tune (frame buffer):first set-up since boot, measured in the set-up, offset %
+E2	37	msn	check % later:last line %
+E2	3A	n	buffer status % (WD ctrl0 x 256 + status0)
+E2	40	ms3	M-domain set-up ms:settings/IHV/format %
+E2	43	ms3	mem init/region wait/FIFO %
+E2	46	ms3	FRC/fine tune/spread %
+E2	49	ms2	double buffer:I-domain %, D-domain % later
+E2	4B	ms3	FRC control ms:IVS-DVS delay/rate compare/capture %
+E2	4E	ms3	display/IVS wait/DEN start wait %
+E2	51	ms3	IVS wait/IEN wait/buffer DVS wait %
 E2	21	x	M-domain set-up FAILED:memory check (P0_0C << 8 | P0_02 = %)	error
 E2	22	x	M-domain set-up FAILED:input active region changed (P0_0C << 8 | P0_02 = %)	error
 E2	23	x	M-domain set-up FAILED:display timing gen check (P0_0C << 8 | P0_02 = %)	error

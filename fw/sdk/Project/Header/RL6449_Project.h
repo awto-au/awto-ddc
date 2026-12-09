@@ -735,7 +735,30 @@ extern void AwtoDbgSelectChannel(unsigned char ucInputPort);   // ScalerMcuDdcci
 #define AWTO_MSTEP(id, arg, val)                                { AwtoMstep((id), (arg), (val)); AwtoMeasEvent((id), (arg), (val)); }
 extern void AwtoMstep(unsigned char ucId, unsigned char ucArg, unsigned int usVal);
 extern void AwtoMsub(unsigned char ucId);
-#define AWTO_MSUB_SETTINGS                                      0x40    // #216 sub-steps (AwtoMsub, E2 40..49): ms of the part that just ended
+extern void AwtoMparts(void);
+// #216 frame-buffer DCLK fine tune after the picture is on (ScalerPLL.c AwtoTrimTask): states, log lines (E2 24 .. 3A)
+extern void AwtoTrimArm(void);
+extern void AwtoTrimStop(void);
+extern void AwtoTrimTask(unsigned char ucActive);
+extern void AwtoTrimLog(unsigned char ucHow, unsigned int usMs, unsigned int usOfs);
+extern void AwtoTrimCheckLog(unsigned char ucHow, unsigned int usMs, unsigned int usLast, unsigned int usStat);
+#define AWTO_TRIM_IDLE                                          0
+#define AWTO_TRIM_ARMED                                         1       // waiting for ACTIVE
+#define AWTO_TRIM_DVS                                           2       // 2..3: DVS events since ACTIVE
+#define AWTO_TRIM_DVS_N                                         2       // the SDK fine tune's own 2 DVS waits before its measure
+#define AWTO_TRIM_CHECK                                         4       // 4..5: DVS events since the trim
+#define AWTO_TRIM_CHECK_DVS                                     2       // a frame fully on the trimmed clock, latched (same 2 as the measure)
+#define AWTO_TRIM_RUN                                           0xFF    // the task runs the fine tune: its DVS waits already counted
+#define AWTO_TRIM_KEY_N                                         6
+#define AWTO_TRIM_OFS_MSB                                       0x1F    // P1_C4 offset bits 11:8 + bit 4 (direction): both in the key
+#define AWTO_TRIM_OFS_VAL                                       0x0FFF  // the offset ScalerPLLSetDPLLOffset writes
+#define AWTO_TRIM_EV_MEAS                                       0x24    // E2 args: measured (msn) -> check 27 (msn) -> status 2A (n), one row
+#define AWTO_TRIM_EV_REUSE                                      0x2C    // stored offset reused (n) -> check 2F -> status 32
+#define AWTO_TRIM_EV_INLINE                                     0x34    // first set-up since boot, measured in line (n) -> check 37 -> status 3A
+#define AWTO_TRIM_HOW_REUSE                                     1       // AwtoTrimLog ucHow: 0 = measured after picture on
+#define AWTO_TRIM_HOW_INLINE                                    2
+// #216 part ids (AwtoMsub): ms of the part that just ended, kept in XDATA; AwtoMparts logs them as one joined row per step
+#define AWTO_MSUB_SETTINGS                                      0x40    // M-domain parts: E2 40 / 43 / 46 lines, 3 parts each
 #define AWTO_MSUB_IHV                                           0x41
 #define AWTO_MSUB_FORMAT                                        0x42
 #define AWTO_MSUB_MEMINIT                                       0x43
@@ -743,17 +766,19 @@ extern void AwtoMsub(unsigned char ucId);
 #define AWTO_MSUB_FIFO                                          0x45
 #define AWTO_MSUB_FRC                                           0x46
 #define AWTO_MSUB_FINETUNE                                      0x47
-#define AWTO_MSUB_DB                                            0x48
-#define AWTO_MSUB_SSC                                           0x49
-#define AWTO_MSUB_FRC_IVS2DVS                                   0x4A    // ScalerFRCControl parts (#216), inside AWTO_MSUB_FRC (0x46 = its rest)
-#define AWTO_MSUB_FRC_IHFDHF                                    0x4B
-#define AWTO_MSUB_FRC_CAPTURE                                   0x4C
-#define AWTO_MSUB_FRC_DISPLAY                                   0x4D
-#define AWTO_MSUB_FRC_IVS1                                      0x4E
-#define AWTO_MSUB_FRC_DEN                                       0x4F
-#define AWTO_MSUB_FRC_IVS2                                      0x50
-#define AWTO_MSUB_FRC_IEN                                       0x51
-#define AWTO_MSUB_FRC_BUFDVS                                    0x52
+#define AWTO_MSUB_SSC                                           0x48
+#define AWTO_MSUB_DB_I                                          0x49    // double buffer apply: I-domain applied (E2 49 line: I + D, ms2)
+#define AWTO_MSUB_DB_D                                          0x4A    // D-domain applied, ms after the I-domain
+#define AWTO_MSUB_FRC_IVS2DVS                                   0x4B    // ScalerFRCControl parts: E2 4B / 4E / 51 lines, inside AWTO_MSUB_FRC (its rest)
+#define AWTO_MSUB_FRC_IHFDHF                                    0x4C
+#define AWTO_MSUB_FRC_CAPTURE                                   0x4D
+#define AWTO_MSUB_FRC_DISPLAY                                   0x4E
+#define AWTO_MSUB_FRC_IVS1                                      0x4F
+#define AWTO_MSUB_FRC_DEN                                       0x50
+#define AWTO_MSUB_FRC_IVS2                                      0x51
+#define AWTO_MSUB_FRC_IEN                                       0x52
+#define AWTO_MSUB_FRC_BUFDVS                                    0x53
+#define AWTO_MSUB_N                                             20      // 0x40..0x53
 extern __xdata unsigned char g_ucAwtoMstepN;   // step lines logged this boot; AWTO_MSTEP_MAX = done (write 0 over the debug slave to log the next set-up)
 #if(_AWTO_MEAS4K == _ON)
 #define AWTO_MEAS_PERIOD_MS                                     25

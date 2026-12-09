@@ -237,6 +237,7 @@ bit ScalerMDomainControl(void)
     memset(&stFIFOScaling, 0, sizeof(StructSDRAMDataInfo));
 
     AWTO_MSTEP(1, 0, 0);
+    AwtoTrimStop();
     AwtoFreqInvalidate();
     ScalerMDomainMemorySettings(&stFIFOScaling);
 
@@ -342,7 +343,7 @@ bit ScalerMDomainControl(void)
 
             if(GET_MEMORY_SELECT() == _FRAME_SYNC_MEMORY)
             {
-                ScalerDPLLFineTuneFrameSyncFrameBuffer();
+                AwtoTrimArm();                          // awto #216: measured + trimmed after the picture is on (Dan 2026-12-09)
             }
 #if(_MN_FINE_TUNE_LASTLINE_SUPPORT == _ON)
             else if(GET_MEMORY_SELECT() == _MN_FRAME_SYNC_MEMORY)
@@ -350,7 +351,7 @@ bit ScalerMDomainControl(void)
                 ScalerDPLLFineTuneFrameSyncFrameBuffer();
             }
 #endif
-            AwtoMsub(AWTO_MSUB_FINETUNE);               // 0 ms on free-run memory (no fine tune)
+            AwtoMsub(AWTO_MSUB_FINETUNE);               // the arm (or a stored trim) only; MN: the in-line fine tune
 
             break;
 
@@ -371,8 +372,7 @@ bit ScalerMDomainControl(void)
     {
         // Enable double buffer
     AwtoMeasEvent(7, 0, 0);
-        ScalerMDomainControlDBApply();
-        AwtoMsub(AWTO_MSUB_DB);
+        ScalerMDomainControlDBApply();          // its parts: AWTO_MSUB_DB_I / _DB_D
     }
 
     // Enable Spread Spectrum
@@ -448,10 +448,12 @@ bit ScalerMDomainControl(void)
     {
         DebugMessageScaler("MemoryCheck Fail in Display Setting", GET_MEMORY_SELECT());
         AwtoSyncPush(AWTO_SYNC_EV_MSTEP, s_ucAwtoMdFail, AWTO_MEAS_P0_02_0C());      // #353: every failed set-up, not only the first
+        AwtoMparts();
         return _FALSE;
     }
 
     // If M domain setup success, set I domain DB trigger event to IEN_STOP
+    AwtoMparts();                               // #216 one row of the set-up's part times, after its checks (before LAST: step cap)
     AWTO_MSTEP(13, 0, AWTO_MEAS_P0_02_0C());
     ScalerGlobalIDDomainDBSetTriggerEvent();
 
