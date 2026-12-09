@@ -230,8 +230,13 @@ def main() -> int:
     want = sent3.hour * 3600 + sent3.minute * 60 + sent3.second + sent3.microsecond / 1e6
     s.check(got is not None and abs(got - want) < 0.5, "console line real-time column = host wall time HH:MM:SS.mmm (synced: ' ', not 'u')",
             f"{row.strip()[:40]!r} vs sent {sent3.time().isoformat('milliseconds')}")
-    mu = next((r for r in s.text() if re.search(r"u\s?\d+:\d\d:\d\d\.\d+ [+-].*boot:", r)), None)
-    s.check(mu is None, "after a sync, this boot's lines show host time (no 'u' uptime row for this boot)", repr((mu or "")[:40]))
+    # rows drawn before the sync keep 'u' (no redraw at a sync): reopen so the boot start row is composed after it (#438)
+    s.cmd(0x27)
+    s.cmd(0x26)
+    scr = s.text()
+    rb = next((r for r in scr if re.search(r"[u ][ \d-]\d:\d\d:\d\d\.\d+ [+-].*boot:", r)), None)
+    s.check(rb is not None and re.match(r"\s* \d\d:\d\d:\d\d\.\d{3} ", rb) is not None,
+            "after a sync + reopen, this boot's start row shows host time (not 'u' uptime)", repr((rb or "no boot row")[:40]))
 
     # changed cells only: OSD writes in one idle tick vs the whole title
     s.bus.wait(TICK_S)
