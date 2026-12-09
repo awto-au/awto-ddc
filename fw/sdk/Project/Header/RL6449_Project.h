@@ -1291,13 +1291,13 @@ typedef char tAwtoVfResPin[(AWTO_VFRES_ADDR == 0xF531) ? 1 : -1];     // pinned:
 #endif
 // Post-flash console hold (Dan 2026-12-09): the device manifest's image id this boot saw, 6 B no-init below the run result (pool end).
 // A warm boot whose manifest id differs (or no record: an older image ran) came after a flash (fw/diag/wdt.c AwtoPostFlashCheck).
-#define AWTO_IMGSEEN_N                                          6       // magic, image id (manifest bytes 0x0C..0x0F), check
+#define AWTO_IMGSEEN_N                                          6       // magic, image id (manifest bytes 0x08..0x0B), check
 #define AWTO_IMGSEEN_ADDR                                       (AWTO_VFRES_ADDR - AWTO_IMGSEEN_N)
 #define AWTO_IMGSEEN_MAGIC                                      0x49
 #define AWTO_IMGSEEN_SEED                                       0x3C    // check = seed ^ magic ^ id bytes
 #define AWTO_MAN_BANK                                           0x0F    // device manifest sector 0xFD000 (scripts/flash_manifest.py MANIFEST_ADDR)
 #define AWTO_MAN_ADDR                                           0xD000
-#define AWTO_MAN_ID_OFS                                         0x0C    // header: "AWFM", version, flags, count u16, image_id u32 LE (SHA-256 bytes 0..3)
+#define AWTO_MAN_ID_OFS                                         0x08    // header: "AWFM", version, flags, count u16, image_id u32 LE (SHA-256 bytes 0..3)
 #define AWTO_MAN_COMMIT                                         0xDF00  // commit page: "AWOK" programmed last (blank / torn = no manifest)
 #define AWTO_PF_IMAGE                                           1       // g_ucAwtoPostFlash: the manifest image id changed over a warm reset
 #define AWTO_PF_VFLASH                                          2       // a flash-in-video run record was reported this boot
