@@ -6,6 +6,7 @@ freeze record, video-flash result head, M-domain info). Answers "is the capture 
 usage: ./dev.py cap-state --unit 3        (scripts/cap_state.py --unit N --bus B [--map MAP])
 Log: ./tmp/logs/cap_state.log"""
 import argparse
+import time
 from pathlib import Path
 
 import ddr_frame_test as T
@@ -28,15 +29,74 @@ def sym(mp: str, name: str) -> int | None:
     return None
 
 
+LOG_SAMPLES = 48                                         # bursts spread over the DRAM log + note store region (chip A, port A)
+MODE_WAIT_S = 2.5                                        # test cmd -> P5_AC frame buffer: video_flash_check.MODE_WAIT_S; expiry is logged
+CAPTURE_WAIT_S = 0.1                                     # 6 frames at 60 Hz (16.7 ms each) so the capture has written after the set-up
+
+
+def log_units() -> list[int]:
+    import dram_log as D
+    lo, hi = D.C["AWTO_DLOG_HDR_UNITS"], CHIP_UNITS
+    return [(lo + k * (hi - lo) // LOG_SAMPLES) & ~1 for k in range(LOG_SAMPLES)]   # bursts at even units (docs/ddr-draw.md)
+
+
+def log_samples(d) -> dict[int, bytes | None]:
+    return {u: T.dc_burst_read(d, "a", u, 2) for u in log_units()}
+
+
+def flash_mode_probe(d) -> int:
+    import ddr_freeze_test as FT2
+    import frc_buf_regs as R
+
+    def state(tag: str) -> dict[int, bytes | None]:
+        T.log(f"[{tag}] {R.fmt(R.snapshot(d.rdv))}")
+        T.log(f"[{tag}] addresses (8 B units): {R.fmt_addresses(R.addresses(d.rdv))}")
+        return log_samples(d)
+
+    def diff(tag: str, a: dict, b: dict) -> None:
+        ch = [u for u in a if a[u] != b[u]]
+        T.log(f"[{tag}] DRAM log region: {len(ch)} of {len(a)} sampled bursts changed" + (f", units {', '.join(hex(u) for u in ch)}" if ch else ""))
+        for u in ch[:6]:
+            T.log(f"    {u:#08x}: {a[u].hex() if a[u] else None} -> {b[u].hex() if b[u] else None}")
+
+    s0 = state("normal")
+    s1 = log_samples(d)
+    diff("normal, re-read", s0, s1)
+    FT2.cmd(d.io, 0x19)                                  # AWTO_TC_MEM_FLASH: frame buffer, rotation off
+    t = time.monotonic()
+    while time.monotonic() - t < MODE_WAIT_S and FT2.prd(d.io, FT2.P5_AC) != 0x01:
+        pass
+    T.log(f"flash-frame mode: P5_AC {FT2.prd(d.io, FT2.P5_AC):#04x} after {time.monotonic() - t:.2f} s (limit {MODE_WAIT_S} s)")
+    t = time.monotonic()
+    while time.monotonic() - t < CAPTURE_WAIT_S:
+        pass
+    s2 = state("flash-frame")
+    diff("flash-frame vs normal", s1, s2)
+    FT2.cmd(d.io, FT2.TC_SDK)                            # 0x0D: SDK memory choice + user rotation back
+    t = time.monotonic()
+    while time.monotonic() - t < MODE_WAIT_S and FT2.prd(d.io, FT2.P5_AC) == 0x01:
+        pass
+    s3 = state("after 0x0D")
+    diff("after 0x0D vs flash-frame", s2, s3)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--unit", type=int, required=True)
     ap.add_argument("--bus", type=int, required=True)
     ap.add_argument("--map", type=Path)
     ap.add_argument("--scan", type=int, default=0, help="N bursts spread over chip A: where is there data at all")
+    ap.add_argument("--flash-mode", action="store_true", help="#431: capture addresses + DRAM log region samples before, in flash-frame mode "
+                    "(test cmd 0x19) and after 0x0D; changes only the memory mode, no flash write")
     a = ap.parse_args()
     T.LOG = ROOT / "tmp/logs/cap_state.log"
     d = T.Dbg(a.unit, a.bus)
+    if a.flash_mode:
+        try:
+            return flash_mode_probe(d)
+        finally:
+            d.io.close()
     try:
         for name, reg in REGS.items():
             v = FT.prd(d.io, reg)

@@ -27,6 +27,7 @@
 | M2 capture -> chip B | same as M1 | same | same | yes | `RL6449_Series_FRC.c:562-672` |
 | M1/M2 display read (read only) | same blocks | same | frame-buffer mode | yes | `RL6449_Series_FRC.c:681-961` |
 | Rotation / mirror | BL3 = 0x17B560 | none in 1-buffer; 2/3 blocks at non-1:1 frame rate | rotate != off | yes | `RL6449_Series_FRC.c:512-533`, `RL6449_Series_DDR2.c:385-415` |
+| CW180 backward write (bug, fixed #431) | from BL3 down: BL3 = 0 wraps to 0x284AA0-0x3FFFFF | 1 block, every other frame | rotation off set-up with `rotation_cw180_en` left on from Rotate 180 (flash-frame mode 0x19 on unit 3) | fixed: `ScalerFRCInputCtrl` clears it on the rotation-off path; gate `capfoot` | #431 |
 | 1/2/3 buffer choice | 2-buffer at MN / free-run / rotation at non-1:1 rate; 3-buffer at rotation with input faster | 3-buffer at 4K = 4,199,040 units > 2^22: wraps [SDK] | per mode set (sync event FBUF) | yes | `RL6449_Series_Scaling.c` (#348) |
 | OD (overdrive) | top rows | - | `_OD_SUPPORT` | no (`_OFF`) | `RL6449_Project.h:2169` |
 | DRAM log + note store (port A) | chip A 0x3EBFFE-0x3FFFFF | 655,376 B | every main pass with log lines | yes | `fw/log/hostnote.c:84-96`, `dram-log-design.md`, `note-store.md` |
@@ -45,6 +46,7 @@
 | B 0x17BB00-0x3FFFFF | 21,112,832 | free in this mode |
 
 ## Free in every 1- or 2-buffer mode (above 0x3B5380)
+- Holds only while `rotation_cw180_en` is off with BL3 = 0 (#431); `./dev.py cap-state --flash-mode` prints the capture addresses and log-region samples in and out of flash-frame mode.
 - A 0x3B5380-0x3EBFFD: 1,795,056 B.
 - B 0x3B5380-0x3FFFFF: 2,450,432 B.
 - 3-buffer mode overruns the whole chip, log included [SDK arithmetic].
@@ -62,7 +64,7 @@
   - [HW] DRAM log entries written during a 17 h fake saving read back intact (#353); a real 394 s saving lost most of them.
 - #353: after 2 failed frame-buffer M-domain set-ups in one display setting, `SysMachineMemReinit` (`SysJudge.c`) runs memory power off / on once (DDR PLL, DC SYS / PHY, DRAM init); DDR clock off ~4 ms by the SDK delays (up to ~85 ms if both PLL lock polls run to their 40 ms limit); content after it not measured.
 - [HW] 4K60 rotate off = line-buffer mode: `cap_cap_en` stays 1 and blocks stay programmed, but neither chip is written (marker unchanged 2 s; rotate 180 control overwritten within 23 ms; #348). DDR is then free except the log; any switch to rotate 180 rewrites block 1.
-  - [HW] test cmd 0x0C / 0x19 at rotate off: P5_AC 0x01 (frame buffer), CAP_Mx_ROTATION 0x02. The rotation block (P20_F0) x-mirrors the line before capture: without it a frame drawn for Rotate 180 has its ladder at the line end (the #418 18:13 "nothing in DDR" run); drawn unmirrored, the ladder is at line 0 on both ports (2026-12-02 18:54, ee548d64, #418).
+  - [HW] test cmd 0x0C / 0x19 at rotate off: P5_AC 0x01 (frame buffer), CAP_Mx_ROTATION 0x02. 0x19 at Rotate 180 (before #431): CAP_Mx_ROTATION 0x03 with BL3 = 0, all 48 log-region samples rewritten. The rotation block (P20_F0) x-mirrors the line before capture: without it a frame drawn for Rotate 180 has its ladder at the line end (the #418 18:13 "nothing in DDR" run); drawn unmirrored, the ladder is at line 0 on both ports (2026-12-02 18:54, ee548d64, #418).
 - DRAM log guard (#358): no DDR op while `ScalerMemoryPowerControl(_OFF)` has the memory off after this boot's first power up (`g_ucAwtoDdrOff`); lines wait in the XDATA tail ([dram-log-design.md](dram-log-design.md) "Memory powered off").
 - Keep the DDR powered and clocked over power saving and POWER off (Dan 2026-11-27: "all I want is the backlight off"): design + phase 2 in progress, #365. Until it lands, the loss figures above stand.
 - No clear / fill path in our build. Cold power-up: content undefined. Writes before the first main-loop pass are lost [HW].

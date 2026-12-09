@@ -11,6 +11,7 @@ Host: `scripts/dram_log.py`, `sync_log.py` (`read_ring` version 4, `--dram`), `u
 ## Region (chip A, 8 B units, 2^22 units)
 - Header burst: units 0x3EBFFE. Ring: units 0x3EC000.. = 32768 slots x 16 B = 512 KiB (31.375 MB .. 31.875 MB), ends at the note store (0x3FC000, 31.98 MB).
 - Clear of everything: 4K capture writes one 12,441,600 B block per chip (E/O mode); 1- and 2-buffer modes stay below unit 0x3B5380 (docs/ddr-map.md, #348); panel is 3840 x 2160 only.
+  - Needs rotation_cw180_en off whenever BL3 is not the last line: CW180 left on with BL3 = 0 wrote 0x284AA0..0x3FFFFF on both chips (#431, fixed in `ScalerFRCInputCtrl`). Gate `capfoot`.
 - 32768 entries = ~375 boots at 87 lines.
 
 ## Entry (16 B = one burst)
