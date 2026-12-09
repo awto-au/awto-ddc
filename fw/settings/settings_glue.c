@@ -236,12 +236,12 @@ void set_ap_gamma(BYTE ucId, int iV)
     ucId = ucId;                                   // called on a change only (settings.c), or at boot
     SET_OSD_GAMMA((BYTE)iV);
 #if(_GAMMA_FUNCTION == _ON)
-    ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+    ScalerDDomainTearGuard();                      // no frame waits at boot / in display setting: background forced (#436)
     UserCommonAdjustGammaRegionEnable(_FUNCTION_OFF);
     if(GET_OSD_GAMMA() != _GAMMA_OFF)
     {
         UserAdjustGamma(GET_OSD_GAMMA());
-        ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+        ScalerDDomainTearGuard();
         UserCommonAdjustGammaRegionEnable(_FUNCTION_ON);
     }
 #endif

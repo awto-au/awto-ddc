@@ -84,8 +84,8 @@ static void AwtoDiagDelayCal(void)
     AWTO_CAL_RUN(isr_g_stAwtoDiag.usDelay5usIsr10, AWTO_X10(DELAY_5US_EXINT()));
 }
 
-// #162 panel machine marks: 0 = stream start, 1 = backlight on. The first pair per boot sets usT3Wait64 (health) and
-// runs the delay measurement once at the stream start (diag only: the loop counts are compile time, AWTO_DELAY_CNT).
+// Mark pair 0 / 1 (diag.c, first 1 s tick after sync settles, #436): once per boot, runs the delay measurement and sets
+// usT3Wait64 = its length (health). Diag only: the loop counts are compile time, AWTO_DELAY_CNT.
 void AwtoDiagT3Mark(unsigned char ucEnd)
 {
     if((TR2 == _OFF) || (isr_g_stAwtoDiag.usT3Wait64 != 0))         // as ScalerTimerDelayXms: no tick, no measurement

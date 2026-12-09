@@ -223,7 +223,10 @@ void OsdFuncSetPosition(EnumOsdPositionType enumOsdPositionType, WORD usX, WORD 
     ScalerOsdPosition(enumOsdPositionType, usX, usY);
 #endif
 
-    ScalerTimerWaitForEvent(_EVENT_DVS);
+    if(ScalerOsdGetGlobalDoubleBuffer() == _ENABLE)  // only the OSD double buffer defers the position to DVS; off, it is live at once (#436)
+    {
+        ScalerTimerWaitForEvent(_EVENT_DVS);
+    }
 }
 
 //--------------------------------------------------

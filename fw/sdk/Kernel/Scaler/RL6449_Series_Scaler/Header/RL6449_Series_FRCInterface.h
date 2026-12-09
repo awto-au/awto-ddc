@@ -43,7 +43,6 @@ extern void ScalerFRCEn(BYTE ucSettingPath, bit bEn);
 #endif
 
 #if(_FRC_SUPPORT == _ON)
-extern void ScalerFRCWaitWriteFrameBufFinish(void);
 
 #if(_FREEZE_SUPPORT == _ON)
 extern void ScalerFRCDisplayFreeze(bit bEn);

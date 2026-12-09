@@ -307,8 +307,8 @@ void ScalerMeasureSetOfflineMeasure(EnumSourceTypeDef enumSourceType, EnumSource
         }
     }
 
-    // Delay for measure reset
-    ScalerTimerDelayXms(_MEASURE_RESET_TIME);
+    // Measure reset: wait only while a measurement is still running (meas_one_frame_finished, bound = the SDK's fixed delay, #436)
+    ScalerTimerPollingFlagProc(_MEASURE_RESET_TIME, P30_02_MEAS_CTL1, _BIT7, 0x00);
 
     // Enable off-line measure
     ScalerSetBit(P30_02_MEAS_CTL1, ~(_BIT5 | _BIT0), (_BIT5 | _BIT0));
@@ -387,6 +387,48 @@ bit ScalerMeasureGetAutoResult(StructAutoActiveData *pstActiveRegion, bit bWait)
 
     return _TRUE;
 }
+static __xdata BYTE s_ucAwtoSyncInv;             // #436: sync inversion the auto-function ran with
+static __xdata StructAutoActiveData s_stAwtoAuto; // #436: first auto-function result, the re-check must match it
+
+//--------------------------------------------------
+// Description  : Auto-function result equal to the saved first one (byte loop: library memcmp needs a DATA overlay, #436)
+// Input Value  : None
+// Output Value : _TRUE = same
+//--------------------------------------------------
+static bit ScalerMeasureAutoSame(void)
+{
+    BYTE ucI;
+
+    for(ucI = 0; ucI < sizeof(StructAutoActiveData); ucI++)
+    {
+        if(((BYTE *)&g_stActiveRegion)[ucI] != ((BYTE *)&s_stAwtoAuto)[ucI])
+        {
+            return _FALSE;
+        }
+    }
+    return _TRUE;
+}
+
+//--------------------------------------------------
+// Description  : Sync inversion seen by the auto-function: VGIP HS / VS invert (P0_11) and, TMDS, the MAC invert (P71_AF)
+// Input Value  : enumSourceType, enumSourceSearchPort
+// Output Value : invert bits, compared before / after the polarity update (#436)
+//--------------------------------------------------
+static BYTE ScalerMeasureSyncInv(EnumSourceTypeDef enumSourceType, EnumSourceSearchPort enumSourceSearchPort)
+{
+    BYTE ucInv = ScalerGetBit(P0_11_M1_VGIP_SIGINV, (_BIT3 | _BIT2));
+
+    enumSourceType = enumSourceType;
+    enumSourceSearchPort = enumSourceSearchPort;
+#if((_HDMI_SUPPORT == _ON) || (_DVI_SUPPORT == _ON))
+    if((enumSourceType == _SOURCE_HDMI) || (enumSourceType == _SOURCE_DVI))
+    {
+        ucInv |= (ScalerGetBitVar((ScalerMeasureGetTmdsPageOffset(enumSourceSearchPort) + P71_AF_TMDS_WDC), (_BIT3 | _BIT2)) << 2);
+    }
+#endif
+    return ucInv;
+}
+
 //--------------------------------------------------
 // Description  : Measure Input Timing
 // Input Value  : ucSourceType --> Input source type
@@ -438,7 +480,11 @@ bit ScalerMeasureInputInfo(EnumSourceTypeDef enumSourceType, EnumSourceSearchPor
         // 1. Start measure block & pop-out result
         //===========================================================================================
 
-        // Wait for 2 raw IVS for digital; Pop out measure result
+        // awto #436: off-line measure (armed in ScalerMeasureInitialSetting), auto-function and the interlace toggle flags
+        // (cleared in ScalerMeasureInterlaceInitial) share one window: 2 raw IVS, then all three are read
+        ScalerMeasureSetAuto(_NORMAL_MEASURE);
+        s_ucAwtoSyncInv = ScalerMeasureSyncInv(enumSourceType, enumSourceSearchPort);
+
         if((ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
            (ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
            (ScalerMeasureGetOfflineMeasureResult(&g_stMeasureSyncHV, enumSourceSearchPort) == _FALSE))
@@ -464,8 +510,18 @@ bit ScalerMeasureInputInfo(EnumSourceTypeDef enumSourceType, EnumSourceSearchPor
         // 3. Start auto-function
         //===========================================================================================
 
-        // Set auto-function digital measure
-        ScalerMeasureSetAuto(_NORMAL_MEASURE);
+        // Ran in the window above; again (2 latched IVS) only if the measured polarity changed the sync inversion it saw
+        if(ScalerMeasureSyncInv(enumSourceType, enumSourceSearchPort) != s_ucAwtoSyncInv)
+        {
+            ScalerMeasureSetAuto(_NORMAL_MEASURE);
+
+            if((ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
+               (ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE))
+            {
+                DebugMessageMeasure("Digital auto-function fail", 0x00);
+                return _FALSE;
+            }
+        }
 
 #if(_URGENT_EVENT_CHECK_MODE == _ON)
         if((ScalerSyncCheckUrgentEvent() == _TRUE))
@@ -474,14 +530,12 @@ bit ScalerMeasureInputInfo(EnumSourceTypeDef enumSourceType, EnumSourceSearchPor
         }
 #endif
 
-        // Wait for 2 latched IVS; Pop out auto-function result
-        if((ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
-           (ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
-           (ScalerMeasureGetAutoResult(&g_stActiveRegion, _NOT_WAIT) == _FALSE))
+        if(ScalerMeasureGetAutoResult(&g_stActiveRegion, _NOT_WAIT) == _FALSE)
         {
             DebugMessageMeasure("Digital auto-function fail", 0x00);
             return _FALSE;
         }
+        s_stAwtoAuto = g_stActiveRegion;
 
 #if(_URGENT_EVENT_CHECK_MODE == _ON)
         if((ScalerSyncCheckUrgentEvent() == _TRUE))
@@ -565,6 +619,9 @@ bit ScalerMeasureInputInfo(EnumSourceTypeDef enumSourceType, EnumSourceSearchPor
     // Decide I-domain path setting in format conversion
     if(ScalerFmtCnvGetHalfDataPathEvenOddModeStatus() == _FALSE)
     {
+        // awto #436: the auto-function re-check runs in the F-to-P settle window (2 IVS) of ScalerFmtCnvFinalSetting
+        ScalerMeasureSetAuto(_NORMAL_MEASURE);
+
         // Final format conversion setting
         ScalerFmtCnvFinalSetting();
 
@@ -585,17 +642,21 @@ bit ScalerMeasureInputInfo(EnumSourceTypeDef enumSourceType, EnumSourceSearchPor
     else
 #endif
     {
-        // Double-cheeck auto-function again
-        // Set auto-function digital measure
-        ScalerMeasureSetAuto(_NORMAL_MEASURE);
-
-        // Pop out auto result
-        if((ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
-           (ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
-           (ScalerMeasureGetAutoResult(&g_stActiveRegion, _NOT_WAIT) == _FALSE))
+        // Double-check auto-function: the F-to-P window's result stands if it matches the first one, else a clean
+        // 2-IVS run (a frame measured while F-to-P switched may differ, #436)
+        if((ScalerFmtCnvGetHalfDataPathEvenOddModeStatus() != _FALSE) ||
+           (ScalerMeasureGetAutoResult(&g_stActiveRegion, _NOT_WAIT) == _FALSE) ||
+           (ScalerMeasureAutoSame() == _FALSE))
         {
-            DebugMessageMeasure("Digital format conversion fail", 0x00);
-            return _FALSE;
+            ScalerMeasureSetAuto(_NORMAL_MEASURE);
+
+            if((ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
+               (ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
+               (ScalerMeasureGetAutoResult(&g_stActiveRegion, _NOT_WAIT) == _FALSE))
+            {
+                DebugMessageMeasure("Digital format conversion fail", 0x00);
+                return _FALSE;
+            }
         }
     }
 
@@ -1055,6 +1116,20 @@ bit ScalerMeasureInterlaceCheck(BYTE ucSourceType, EnumSourceSearchPort enumSour
 #endif
 
             usHdmiPage = ScalerMeasureGetTmdsPageOffset(enumSourceSearchPort);
+
+            // awto #436: the toggle flags are sticky, cleared >= 2 IVS ago (ScalerMeasureInterlaceInitial before the measure
+            // window, or the end of the last check): none set = progressive, no frame wait; a set flag is re-checked below
+#if(_DVI_DE_ONLY_SUPPORT == _ON)
+            if(((ScalerGetBitVar((usHdmiPage + P71_A4_TMDS_CTRL), (_BIT4 | _BIT3)) != (_BIT4 | _BIT3)) &&
+                (ScalerGetBitVar((usHdmiPage + P71_72_IVHS_CTRL_2), _BIT6) == 0x00)) ||
+               ((ScalerGetBitVar((usHdmiPage + P71_A4_TMDS_CTRL), (_BIT4 | _BIT3)) == (_BIT4 | _BIT3)) &&
+                (ScalerGetDataPortBit((usHdmiPage + P71_C9_HDMI_AP), _P71_CA_PT_50_PORT_PAGE71_HDMI_VCR, _BIT6) == 0x00)))
+#else
+            if(ScalerGetDataPortBit((usHdmiPage + P71_C9_HDMI_AP), _P71_CA_PT_50_PORT_PAGE71_HDMI_VCR, _BIT6) == 0x00)
+#endif
+            {
+                return _FALSE;
+            }
 
             // Clear VGIP Interlace Toggle Flag
             ScalerSetBit((usHdmiPage + P71_72_IVHS_CTRL_2), ~_BIT6, _BIT6);

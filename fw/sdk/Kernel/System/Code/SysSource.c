@@ -3732,6 +3732,8 @@ void SysSourceInfoReset(void)
 
 //--------------------------------------------------
 // Description  : Source Cable Status Detection
+//                The 10 ms debounce per changed pin stays blocking (#436: a non-blocking one let the boot search run on
+//                the reset cable state, then reset the search twice when it settled)
 // Input Value  : None
 // Output Value : None
 //--------------------------------------------------

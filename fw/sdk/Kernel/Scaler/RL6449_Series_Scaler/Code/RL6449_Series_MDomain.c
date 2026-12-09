@@ -41,6 +41,7 @@
 void ScalerMDomainControlDBApply(void);
 bit ScalerMDomainMemoryCheck(void);
 void ScalerMDomainDisplayTimingGenDBApply(EnumDBApply enumDBApply);
+void ScalerMDomainDisplayTimingGenDBWait(void);
 
 //****************************************************************************
 // FUNCTION DEFINITIONS
@@ -259,13 +260,23 @@ void ScalerMDomainDisplayTimingGenDBApply(EnumDBApply enumDBApply)
 
         if(enumDBApply == _DB_APPLY_POLLING)
         {
-            // Wait Display Timing Gen double buffer
-            if(ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, _BIT6, 0) == _FALSE)
-            {
-                // Disable Double Buffer
-                ScalerSetBit(P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, ~_BIT7, 0x00);
-            }
+            ScalerMDomainDisplayTimingGenDBWait();
         }
+    }
+}
+
+//--------------------------------------------------
+// Description  : Wait for an armed display timing gen double buffer apply (at DVS); none armed returns at once (#436)
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+void ScalerMDomainDisplayTimingGenDBWait(void)
+{
+    // Wait Display Timing Gen double buffer
+    if(ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, _BIT6, 0) == _FALSE)
+    {
+        // Disable Double Buffer
+        ScalerSetBit(P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, ~_BIT7, 0x00);
     }
 }
 

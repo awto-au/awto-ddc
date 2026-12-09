@@ -655,8 +655,8 @@ void ScalerMeasureUpdateOnlineMeasureResult(void)
         ScalerSetByte(P16_15_MEAS_HS_VS_DELTA_CTL, (_BIT7 | _BIT5 | _BIT4 | _BIT3 | _BIT2 | _BIT0));
     }
 
-    // Delay for measure reset
-    ScalerTimerDelayXms(_MEASURE_RESET_TIME);
+    // Measure reset: wait only while a measurement is still running (meas_one_frame_finished, bound = the SDK's fixed delay, #436)
+    ScalerTimerPollingFlagProc(_MEASURE_RESET_TIME, P16_02_MEAS_CTL1, _BIT7, 0x00);
 
     // Enable on-line measure
     ScalerSetBit(P16_02_MEAS_CTL1, ~(_BIT5 | _BIT0), (_BIT5 | _BIT0));

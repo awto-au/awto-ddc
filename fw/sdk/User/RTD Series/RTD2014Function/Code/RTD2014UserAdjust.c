@@ -424,7 +424,7 @@ void UserAdjustColorEffectMode(void)
     switch(GET_OSD_COLOR_EFFECT())
     {
         case _COLOREFFECT_STANDARD:
-            ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+            ScalerDDomainTearGuard();
 #if(_DCC_FUNCTION == _ON)
             ScalerColorDCCEnable(_FUNCTION_OFF);
 #endif
@@ -435,7 +435,7 @@ void UserAdjustColorEffectMode(void)
             break;
 
         case _COLOREFFECT_USER:
-            ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+            ScalerDDomainTearGuard();
 #if(_DCC_FUNCTION == _ON)
             ScalerColorDCCEnable(_FUNCTION_OFF);
 #endif
@@ -460,7 +460,7 @@ void UserAdjustColorEffectMode(void)
         case _COLOREFFECT_GAME:
         case _COLOREFFECT_PHOTO:
         case _COLOREFFECT_VIVID:
-            ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+            ScalerDDomainTearGuard();
 #if(_DCC_FUNCTION == _ON)
             ScalerColorDCCEnable(_FUNCTION_OFF);
 #endif
@@ -564,7 +564,7 @@ void UserAdjustContrast(WORD usContrast)
 #endif
 #endif
 
-    ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+    ScalerDDomainTearGuard();                   // P0_65 coefficients are plain RW: a wait only while the picture is on screen (#436)
 
 #if(_HIGHLIGHT_WINDOW_SUPPORT == _ON)
     if(GET_OSD_HLWIN_TYPE() == _HL_WIN_OFF)

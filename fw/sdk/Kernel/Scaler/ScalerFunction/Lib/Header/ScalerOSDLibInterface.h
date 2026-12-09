@@ -774,6 +774,7 @@ extern EnumOsdHorizontalDelayStepType ScalerOsdGetHorizontalDelayStep(void);
 extern void ScalerOsdHorizontalDelayStep(EnumOsdHorizontalDelayStepType enumOsdHorizontalDelayStepType);
 extern void ScalerOsdDoubleBufferOnOff(EnumOsdDBufType enumOnOff);
 extern void ScalerOsdGlobalDoubleBuffer(bit bEnableDisable);
+extern bit ScalerOsdGetGlobalDoubleBuffer(void);
 extern void ScalerOsdFontWindowVericalAlignemnt(bit bOnOff);
 extern bit ScalerOsdGetDoubleFunctionH(void);
 extern bit ScalerOsdGetDoubleFunctionV(void);

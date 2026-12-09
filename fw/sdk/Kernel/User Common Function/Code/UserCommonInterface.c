@@ -492,11 +492,9 @@ static WORD UserCommonInterfacePanelVideoOn(void)
     return (WORD)AwtoMs();
 }
 
-static void UserCommonInterfacePanelVideoMarks(void)    // after the VIDEO line: the delay calibration blocks ~13 ms
+static void UserCommonInterfacePanelVideoMarks(void)
 {
-    AwtoDiagStage(8);
-    AwtoDiagT3Mark(0);                          // first stream start of the boot: delay calibration (#53)
-    AwtoDiagT3Mark(1);                          // no T3 wait any more (Dan 2026-11-13): the mark pair spans the calibration only
+    AwtoDiagStage(8);                           // delay calibration: diag.c 1 s tick once sync settled, off the sync path (#436)
 }
 
 static void UserCommonInterfacePanelStreamOff(void)
@@ -1035,7 +1033,8 @@ void UserCommonInterfaceAdjustColorProc(void)
         return;
     }
 
-    if(ScalerTimerWaitForEvent(_EVENT_DEN_STOP) == _FALSE)
+    // D-domain running check; the DEN_STOP only while the picture is on screen (display setting forces the background, #436)
+    if(ScalerDDomainTearGuard() == _FALSE)
     {
         return;
     }
@@ -1200,10 +1199,8 @@ void UserCommonInterfaceOsdActiveProc(void)
     }
 #endif
 
-#if(_FRC_SUPPORT == _ON)
-    ScalerFRCWaitWriteFrameBufFinish();
-#endif
-
+    // awto #436: no frame-buffer write wait before the unblank: the display setting's memory check already followed 2 IVS
+    // of capture, plus the ACTIVE timer (full path) / 4 frames (fast path)
     UserInterfaceAdjustOsdActiveProc();
 }
 

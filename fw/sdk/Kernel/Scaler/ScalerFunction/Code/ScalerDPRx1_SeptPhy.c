@@ -2637,7 +2637,7 @@ bit ScalerDpRx1DisplayFormatSetting(void)
     if(GET_AIO_MODERN_STANDBY_MODE() == _FALSE)
 #endif
     {
-        // Delay a Complete Frame
+        // Delay a Complete Frame: kept (#436: without it unit 3's first boot scan expired a B858 poll and retried)
         AWTO_DP_FRAME_SET(ulVBs2BsCount);
         ScalerTimerDelayXms(AWTO_DP_TWO_FRAMES());
     }

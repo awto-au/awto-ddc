@@ -1927,8 +1927,15 @@ void ScalerDPLLFineTuneFrameSyncLineBuffer(void)
     else
 #endif
     {
-        // The display count measured here was overwritten in the loop below: only the input count is popped (2 IVS).
-        g_ulInputActiveRegionBackUp = ScalerMeasureGetInputRegionCountResult(_WAIT);
+        // awto #436: input region count (armed in ScalerMDomainControl), DVtotal / last line and display region count measure
+        // the same frames: armed together, one wait (2 IVS, then the DVS that follows the 2nd in frame sync), all read after
+        ScalerSetBit(P0_43_FS_DELAY_FINE_TUNE, ~_BIT5, 0x00);
+        ScalerSetBit(P0_44_LAST_LINE_H, ~_BIT7, _BIT7);
+        ScalerMeasureSetDisplayRegionCount(_ACTIVE_REGION_TYPE);
+        ScalerTimerWaitForEvent(_EVENT_IVS);
+        ScalerTimerWaitForEvent(_EVENT_IVS);
+        ScalerTimerWaitForEvent(_EVENT_DVS);
+        g_ulInputActiveRegionBackUp = ScalerMeasureGetInputRegionCountResult(_NOT_WAIT);
 
         DebugMessageFS("InputRegionCount", g_ulInputActiveRegionBackUp);
     }
@@ -2030,7 +2037,23 @@ void ScalerDPLLFineTuneFrameSyncLineBuffer(void)
         //=====================================
         // Measure input/ display active region
         //=====================================
-        ulDisplayActiveRegion = ScalerMDomainGetDisplayActiveRegion();
+        // Display count from the shared window; DVtotal too short for the full active region (ScalerMDomainGetDisplayActiveRegion's
+        // half-height case, FreeSync) = that function's own measure
+        GET_DVTOTAL_LASTLINE(usDVtotal);
+#if(_FREESYNC_SUPPORT == _ON)
+        if((GET_FREESYNC_ENABLED() == _ENABLE) ||
+#else
+        if(
+#endif
+           (usDVtotal < ((ScalerMemoryGetIVS2DVSDelayPixel() / GET_MDOMAIN_INPUT_HTOTAL() * GET_MDOMAIN_OUTPUT_VHEIGHT() / GET_MDOMAIN_INPUT_VHEIGHT()) +
+                         GET_MDOMAIN_OUTPUT_VSTART() + GET_MDOMAIN_OUTPUT_VHEIGHT() + 2)))
+        {
+            ulDisplayActiveRegion = ScalerMDomainGetDisplayActiveRegion();
+        }
+        else
+        {
+            ulDisplayActiveRegion = ScalerMeasureGetDisplayRegionCountResult(_NOT_WAIT);
+        }
         DebugMessageScaler("DisplayRegionCount", ulDisplayActiveRegion);
 
         /////////////////////////////////////////////////////////////////////////

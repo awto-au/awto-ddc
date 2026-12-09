@@ -274,8 +274,7 @@ void OsdDispDisableOsd(void)
     SET_OSD_STATE(_MENU_NONE);
     AwtoMenuForget();
     SET_OSD_IN_FACTORY_MENU_STATUS(_FALSE);
-    ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
-    OsdFuncDisableOsd();
+    OsdFuncDisableOsd();                        // no DEN_STOP wait: overlay off (plain RW) mid-frame = one part frame (#436)
     OsdFuncCloseWindow(_OSD_WINDOW_ALL);
     g_ucOsdWidth = 0;
     g_ucOsdHeight = 0;
