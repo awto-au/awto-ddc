@@ -123,9 +123,9 @@ void AwtoAudioTestStep(BYTE ucHi, BYTE ucLo)
 #define AWTO_DVC_STEP_1DB                       0x00    // DVC_EN dvc_down_db / dvc_up_db = 00: +-1 dB per step (gain * 7/8 down, 9/8 up)
 #define AWTO_DVC_ZC_SAMPLES                     1       // DVC_ZC_WIN: samples a step waits for a zero crossing before it applies anyway
 #define AWTO_DVC_RAMP_POLL_US                   50      // DVC_GAIN_DONE poll period (DELAY_XUS); a ScalerTimerDelayXms(1) ends at the next tick (0..1 ms)
-// Ramp down: 68 steps (ln 8191 / ln 8/7) x 1 sample; the generator path's sample rate is not known (#430). Bound until unit 3 measures it:
-// 68 samples at 8 kHz = 8.5 ms x 1.25 = 10.6 ms -> 11 ms. Expiry: E5 07 with the gain read, the gate closes anyway.
-#define AWTO_DVC_RAMP_LIMIT_US                  11000
+// Waits for the ramp down (68 steps, ln 8191 / ln 8/7, 1 sample each): unit 3 measured 2100 us (E5 08, #430) x 1.25 = 2625 -> 2650 us
+// (a whole poll). Expiry: E5 07 with the gain read, the gate closes anyway.
+#define AWTO_DVC_RAMP_LIMIT_US                  2650
 #define AWTO_DVC_RAMP_POLLS                     (AWTO_DVC_RAMP_LIMIT_US / AWTO_DVC_RAMP_POLL_US)
 #define AWTO_PS_MS_HALF                         0x8000  // WORD ms difference below this = the time has passed
 #define AWTO_PS_SCAPR_SLC                       0x80    // SCAPR bit 7 = S1 div 2, as the SDK 48 kHz code 0xA0
