@@ -11,6 +11,7 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
     stage 4: test cmd 0x13 writes the scratch sector of a flash model: address guard, no erase before a clean pre-pass, flash mode ignores events, power LED;
     dual writer: own-bank refusal per copy, stale copy refused, power cut in either copy's run, self-reset + boot report).
   vflash_full (extensive): video_flash_sim d-a-full / d-b-full (#403: copy A, then copy B, rewrites the whole image except its own bank).
+  capfoot: mem_mode_sim --flash --rotate (#431: Rotate 180, flash-frame mode 0x19 / 0x1A / 0x0D; the capture footprint at every capture / rotation write stays off the DRAM log + note store).
   vfdual: vf_writer check (#403: copy zones, bank 14 = copy A only, no call out of a copy but into common, descriptors + main's CRCs, EDID sector, no writer XDATA under the page window #427).
   conkeep: con_keep_sim (awto-ddc log-keep: console close / reopen / new episode / flood keep the ring lines on screen; a watchdog reset keeps the previous boot's lines).
   conwrap: con_wrap_sim (#162: console lines whole, a wide line on two rows; widest lines + map end, no watchdog bite).
@@ -143,6 +144,7 @@ SKIP_IF_MISSING = {      # gate -> map symbols the image must define, else SKIP 
     "sysm": ("_g_ucAwtoSysOwn",),
     "pacewake": ("_g_stAwtoHead", "_g_stAwtoSync", "_AwtoWakePoll"),
     "memreinit": ("_g_stAwtoSync", "_SysMachineMemReinit"),
+    "capfoot": ("_g_stAwtoFrz", "_g_stAwtoSync"),
     "nvlog": ("_g_stAwtoNv", "_AwtoNvLog"),
     "dramlog": ("_AwtoDlFlush",),
     "vflash": ("_g_stAwtoVf",),
@@ -271,6 +273,7 @@ def gates(b: Path, m: Path, ref, tree):
     g["edgesweep_full"] = [*PY, f"{s}/edge_sweep_sim.py", b, m]                      # extensive: every registry row
     g["ctemp"] = [*PY, f"{s}/ctemp_sim.py", b, m]                                     # #278: each colour-temperature preset writes its own CTS gains
     g["memreinit"] = [*PY, f"{s}/mem_reinit_sim.py", b, m]                           # #353: memory power cycle after 2 failed frame-buffer set-ups (~3 s CPU)
+    g["capfoot"] = [*PY, f"{s}/mem_mode_sim.py", b, m, "--flash", "--rotate"]        # #431: Rotate 180 -> flash-frame mode -> back; capture never writes the DRAM log region
     fast = sibling(b, "clk87")                                        # `--build-inputs`: dev.py build --tag <tag>-clk87 -D AWTO_CLOCK_MHZ=87 (stock clock): measured too when present
     dv = ["--variant", "hwtest"] if V["hwtest"] else ["--variant", "freeze"] if V.get("freeze") else []    # docs/delay-audit-<variant>.tsv
     base = [*PY, f"{s}/delay_sim.py", b, m, *(["--tree", tree, "--audit", *dv] if tree else [])]

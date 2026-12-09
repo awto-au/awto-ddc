@@ -21,6 +21,10 @@ REGS = [("05", "CAP_M1_DDR_CTRL1"), ("45", "CAP_M2_DDR_CTRL1"), ("05", "CAP_M1_D
         ("05", "DISP_M1_DISP_CTRL1"), ("45", "DISP_M2_DISP_CTRL1"), ("05", "DISP_STATUS"), ("45", "DISP_STATUS"),
         ("05", "DISP_M1_DISP_CTRL2"), ("45", "DISP_M2_DISP_CTRL2"), ("05", "DISP_M1_DISP_CTRL3"), ("45", "DISP_M2_DISP_CTRL3"),
         ("20", "ROTATION_CTRL0"), ("31", "I_DB_CTRL0"), ("31", "D_DB_CTRL0")]
+# capture write addresses (#431): 28-bit values in 8 B units, regdb MSB register = first of 4 bytes (MSB, H, M, L); LINE_NUM 2 bytes (H, L)
+ADDR_REGS = [(pg, f"CAP_{m}_{r}_MSB") for pg, m in (("05", "M1"), ("45", "M2"))
+             for r in ("MEM_ADDR", "BL2_ADDR", "BL3_ADDR", "BL4_ADDR", "BLOCK_STEP", "LINE_STEP")]
+LINE_NUM = [("05", "CAP_M1_LINE_NUM_H"), ("45", "CAP_M2_LINE_NUM_H")]
 # fast-changing status pair sampled back to back (does a block select toggle frame to frame?)
 STATUS = [("05", "CAP_M1_STATUS"), ("05", "DISP_STATUS"), ("45", "CAP_M2_STATUS"), ("45", "DISP_STATUS")]
 SKIP = ("dummy", "reserved", "rsv")
@@ -59,6 +63,20 @@ def decode(page: str, name: str, v: int | None) -> str:
 def snapshot(rd) -> dict[str, int | None]:
     """rd(addr) -> byte | None. Keys 'PP:NAME'."""
     return {f"{p}:{n}": rd(addr(p, n)) for p, n in REGS}
+
+
+def addresses(rd) -> dict[str, int | None]:
+    """Capture block addresses / steps (28 bit, 8 B units) and line counts; None if any byte NAKed. Keys = regdb name without _MSB / _H."""
+    out: dict[str, int | None] = {}
+    for regs, n, cut in ((ADDR_REGS, 4, "_MSB"), (LINE_NUM, 2, "_H")):
+        for p, nm in regs:
+            b = [rd(addr(p, nm) + k) for k in range(n)]
+            out[nm.removesuffix(cut)] = None if None in b else int.from_bytes(bytes(b), "big") & 0x0FFFFFFF
+    return out
+
+
+def fmt_addresses(a: dict[str, int | None]) -> str:
+    return " ".join(f"{k}={'NAK' if v is None else hex(v)}" for k, v in a.items())
 
 
 def fmt(snap: dict[str, int | None]) -> str:

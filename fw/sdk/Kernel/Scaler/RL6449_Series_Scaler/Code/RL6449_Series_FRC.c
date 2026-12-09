@@ -544,6 +544,12 @@ void ScalerFRCInputCtrl(WORD usHorSize, WORD usVerSize)
         }
         PDATA_DWORD(2) = 0x00;
         PDATA_DWORD(3) = 0x00;
+
+#if(_DISPLAY_ROTATION_SUPPORT == _ON)
+        // #431: CW180 off before the capture runs; left on from Rotate 180 it writes backward from BL3 = 0, over the chip top (DRAM log)
+        ScalerSetBit(P5_49_CAP_M1_ROTATION, ~_BIT0, 0x00);
+        ScalerSetBit(P45_49_CAP_M2_ROTATION, ~_BIT0, 0x00);
+#endif
     }
     PDATA_DWORD(0) = 0x00;
 
