@@ -846,12 +846,7 @@ bit ScalerDpRx1InterlaceCheck(WORD *pusVTotal, BYTE *pucOddFlg)
     }
 #endif
 
-#if(_DP_RX_INTERLACE_NEW_MODE_SUPPORT == _ON)
-    // Field inverse disable and Clr Fake Interlace Flag
-    ScalerSetBit(PB8_57_INTERLACE_MODE_CONFIG, ~(_BIT5 | _BIT4 | _BIT0), (_BIT5 | _BIT0));
-#else
-    ScalerSetBit(PB8_57_INTERLACE_MODE_CONFIG, ~(_BIT5 | _BIT4 | _BIT0), _BIT0);
-#endif
+    // #438: field inverse disable + fake interlace flag clear moved to the scan's measure arm (ScalerDpRx1ScanInputPort)
 
 #if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
     if(GET_AIO_MODERN_STANDBY_MODE() == _TRUE)
@@ -896,49 +891,12 @@ bit ScalerDpRx1InterlaceCheck(WORD *pusVTotal, BYTE *pucOddFlg)
         DebugMessageRx1("Current Link Clk", ulLinkClk);
         // =========== Link Clock Measure End ===========
 
-        // =========== Continue Measure Two Frame Start ===========
-        // Start to Measure Vertical BS to BS Counter by GDI Clock
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, _BIT7);
-
-        if(ScalerTimerPollingFlagProc(_DP_MEASURE_POLLING_TIMEOUT, PB8_58_MN_MEAS_CTRL, _BIT6, _TRUE) == _FALSE)
-        {
-            return _FALSE;
-        }
-
-        // Pop up The result
-        SET_DP_RX1_MEASURE_POP_UP();
-
-        // Get Measure Result
-        ScalerRead(PB8_58_MN_MEAS_CTRL, 3, &pData[5], _AUTOINC);
-
-        // Delay 2ms To Get VBID
-        ScalerTimerDelayXms(2);
-
-        // Get VBID
-        ScalerRead(PB9_01_DP_VBID, 1, &pData[1], _NON_AUTOINC);
-
-        // Delay 1 frame
-        ScalerTimerDelayXms((((PDATA_DWORD(1) & 0x001FFFFF) / (_GDI_CLK_KHZ)) + 2));
-
-        // Pop up Measure Result
-        SET_DP_RX1_MEASURE_POP_UP();
-
-        // Get Measure Result
-        ScalerRead(PB8_58_MN_MEAS_CTRL, 3, &pData[9], _AUTOINC);
-
-        // Get Measure Htotal Counts
-        ScalerRead(PB8_5B_MN_MEAS_HLN_M, 2, &pData[12], _AUTOINC);
-
-        // Get VBID
-        ScalerRead(PB9_01_DP_VBID, 1, &pData[2], _NON_AUTOINC);
-
-        PDATA_DWORD(1) = (PDATA_DWORD(1) & 0x001FFFFF);
-        PDATA_DWORD(2) = (PDATA_DWORD(2) & 0x001FFFFF);
-
-        // Disable Measure Block
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
-        // =========== Continue Measure Two Frame End ===========
+        // #438: frames N / N + 1 from the scan's measure window (same block, same timing: N + 1 one frame + 2 ms after N)
+        PDATA_DWORD(1) = g_stAwtoDpMeas.ulN;
+        PDATA_DWORD(2) = g_stAwtoDpMeas.ulN1;
+        PDATA_WORD(6) = g_stAwtoDpMeas.usHln;
+        pData[1] = g_stAwtoDpMeas.ucVbidN;
+        pData[2] = g_stAwtoDpMeas.ucVbidN1;
 
 #if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
         // Backup DP Info
@@ -1096,9 +1054,7 @@ bit ScalerDpRx1InterlaceCheck(WORD *pusVTotal, BYTE *pucOddFlg)
     }
     else if((ABSDWORD(PDATA_DWORD(1), PDATA_DWORD(2))) > (usHTotalCount / 2))
     {
-        // Delay a Complete Frame
-        ScalerTimerDelayXms(AWTO_DP_TWO_FRAMES());
-
+        // #438: the fake interlace flag has counted since the measure arm (measure window + 2-frame display format wait)
         if(ScalerGetBit(PB8_57_INTERLACE_MODE_CONFIG, _BIT0) == _BIT0)
         {
             DebugMessageRx1("Fake Interlace", 0);

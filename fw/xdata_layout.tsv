@@ -28,7 +28,6 @@ ScalerDPRx1_INT_SeptPhy	0xd700	2017	37
 freq	0xd700	2054	34
 ScalerCommonMcu	0xd700	2088	33
 UserCommonInterface	0xd700	2121	30
-ScalerDPRx1_SeptPhy	0xd700	2151	29
 SysSource	0xd700	2180	29
 wdt	0xd700	2209	29
 RTD2014UserInterfaceCec	0xd700	2238	28
@@ -130,6 +129,7 @@ __ovl	0xe380	41	1
 flash_screen	0xe380	42	1
 osd_rot	0xe380	43	1
 ScalerMDomain	0xe380	44	137
+fastsw	0xe580	0	171
 sync	0xe780	37	772
 ScalerCommonDebug	0xe780	809	363
 console	0xe780	1172	354
@@ -139,6 +139,6 @@ swlog	0xe780	2165	278
 video_flash_buf	0xe780	2443	256
 inputs	0xe780	2699	232
 hostnote	0xe780	2931	198
-fastsw	0xe780	3129	170
+ScalerDPRx1_SeptPhy	0xe780	3129	48
 RL6449_Series_DPRx1	0xe780	3299	92
 SysJudge	0xe780	3391	13

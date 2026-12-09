@@ -223,6 +223,8 @@ extern void ScalerDpRx1ChangeDpcdVersion(EnumDpVersionType enumDpVersion, EnumDP
 extern void ScalerDpRx1RebuildPhy(BYTE ucDpLinkRate, BYTE ucDpcdLane);
 extern void ScalerDpRx1SignalDetectInitial(BYTE ucDpLinkRate, BYTE ucDpLEQScanValue);
 extern bit ScalerDpRx1StreamClkRegenerate(void);
+extern void ScalerDpRx1StreamClkTrack(void);
+extern void ScalerDpRx1StreamClkStart(void);
 extern bit ScalerDpRx1HdcpCheck(void);
 extern void ScalerDpRx1PhyCTS(void);
 

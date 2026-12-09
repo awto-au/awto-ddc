@@ -151,7 +151,7 @@ extern BYTE g_ucDpRx1Tp1PermitSwingLevel0;
 //****************************************************************************
 // FUNCTION EXTERN
 //****************************************************************************
-extern void ScalerDpRx1AdjustVsyncDelay(void);
+extern bit ScalerDpRx1AdjustVsyncDelay(void);
 extern bit ScalerDpRx1AlignCheck(void);
 extern void ScalerDpRx1ScrambleSetting(void);
 
@@ -241,6 +241,7 @@ extern void ScalerDpRx1CpIRQ_EXINT0(EnumDpRxBStatusType enumBStatusType);
 extern bit ScalerDpRx1DFECheck(void);
 extern bit ScalerDpRx1DecodeCheck(void);
 extern bit ScalerDpRx1DisplayFormatSetting(void);
+extern void ScalerDpRx1DisplayFormatApply(void);
 extern bit ScalerDpRx1FifoCheck(EnumDpFifoCheckCondition enumFifoCheckCondition);
 extern void ScalerDpRx1HDCPBlockReset(void);
 #if(_AWTO_HDCP == _ON)

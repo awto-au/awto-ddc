@@ -97,6 +97,8 @@ void ScalerDpRx1RebuildPhy(BYTE ucDpLinkRate, BYTE ucDpcdLane);
 void ScalerDpRx1SignalDetectInitial(BYTE ucDpLinkRate, BYTE ucDpLEQScanValue);
 
 bit ScalerDpRx1StreamClkRegenerate(void);
+void ScalerDpRx1StreamClkTrack(void);
+void ScalerDpRx1StreamClkStart(void);
 bit ScalerDpRx1HdcpCheck(void);
 void ScalerDpRx1PhyCtsTp1SetPhy(EnumDpNFCodeRef enumDpNFCodeRef);
 void ScalerDpRx1PhyCtsTp2SetPhy(void);
@@ -1947,7 +1949,6 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     BYTE ucBuf = 0;
     BYTE ucdiv_pllo = 0;
     BYTE ucdiv_divs = 0;
-    BYTE ucFrameTime = 0;
     DWORD ul2ndICode = 0x02;
     DWORD ul2ndPCode = 0;
     DWORD ulpllmDelta = 0;
@@ -2031,22 +2032,7 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     else
 #endif
     {
-        // Measurement Enable
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, _BIT7);
-
-        if(ScalerTimerPollingFlagProc(_DP_MEASURE_POLLING_TIMEOUT, PB8_58_MN_MEAS_CTRL, _BIT6, _TRUE) == _FALSE)
-        {
-            return _FALSE;
-        }
-
-        // Pop up The result
-        SET_DP_RX1_MEASURE_POP_UP();
-
-        ulVBs2BsCount = ((((DWORD)(ScalerGetByte(PB8_58_MN_MEAS_CTRL) & 0x1F)) << 16) | ((DWORD)ScalerGetByte(PB8_59_MN_MEAS_VLN_M) << 8) | ((DWORD)ScalerGetByte(PB8_5A_MN_MEAS_VLN_L)));
-
-        // Measurement Disable
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
+        ulVBs2BsCount = g_stAwtoDpMeas.ulN;    // #438: the scan's measure window (frame N)
     }
 
 #if(_DP_FREESYNC_SUPPORT == _ON)
@@ -2400,34 +2386,22 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     // Double Buffer for H Sync Tracking
     ScalerSetBit(PB8_A0_MN_SCLKG_CTRL, ~_BIT4, _BIT4);
 
-    // Get Frame Period
-    ucFrameTime = 1000 / (ulStreamClkValue / usDpHtotal / usDpVtotal) + 1;
+    // #438: the phase-error loops are the scan's AWTO_DPS_PE1 / PE2 states; ScalerDpRx1StreamClkTrack / Start follow them
+    g_stAwtoDpMeas.ulPCode = ul2ndPCode;
 
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-    if(GET_AIO_MODERN_STANDBY_MODE() == _FALSE)
-#endif
-    {
-        pData[0] = 0;
+    return _TRUE;
+}
 
-        // Waiting for Stream Clk Stable
-        do
-        {
-            // Clear PE Max Record
-            ScalerSetByte(PB8_B6_MN_SCLKG_TRK_VS_PE, 0x01);
-
-            // Clear PE Flag
-            ScalerSetBit(PB8_B7_MN_SCLKG_TRK_VS_NLOCK, ~_BIT7, _BIT7);
-
-            // Delay 1 Frame
-            ScalerTimerDelayXms(ucFrameTime);
-
-            pData[0]++;
-        }
-        while((ScalerGetBit(PB8_B7_MN_SCLKG_TRK_VS_NLOCK, _BIT7) == _BIT7) && (pData[0] < 10));
-
-        DebugMessageRx1("1st PE Loop", pData[0]);
-        DebugMessageRx1("1st PE Max Record", ScalerGetByte(PB8_B6_MN_SCLKG_TRK_VS_PE));
-    }
+//--------------------------------------------------
+// Description  : DP Stream Clk PLL: final tracking codes, after the 1st phase-error loop (#438 split)
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+void ScalerDpRx1StreamClkTrack(void)
+{
+    WORD usDpVtotal = ((((WORD)ScalerGetByte(PB8_49_MN_DPF_VTT_M)) << 8) | ((WORD)ScalerGetByte(PB8_4A_MN_DPF_VTT_L)));
+    DWORD ul2ndICode = 0x02;
+    DWORD ul2ndPCode = g_stAwtoDpMeas.ulPCode;
 
     // Set Final I Code
     ScalerSetByte(PB8_B1_MN_SCLKG_TRK_VS_I_M, HIBYTE(LOWORD(ul2ndICode)));
@@ -2443,7 +2417,7 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     {
         // Need to be Moved to FIFO Ready
         // Only Enable Tracking at Active Region when PE is Small
-        PDATA_WORD(0) = ulVBs2BsCount / usDpVtotal / 2;
+        PDATA_WORD(0) = g_stAwtoDpMeas.ulN / usDpVtotal / 2;
 
         ScalerSetBit(PB8_C2_HS_TRACKING_NEW_MODE1, ~(_BIT3 | _BIT2 | _BIT1 | _BIT0), (pData[0] & 0x0F));
         ScalerSetByte(PB8_C3_HS_TRACKING_NEW_MODE2, pData[1]);
@@ -2465,27 +2439,16 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     }
 #endif
 
-    pData[0] = 0;
+    // #438: the 2nd phase-error loop is the scan's AWTO_DPS_PE2 state
+}
 
-    // Waiting for Stream Clk Stable
-    do
-    {
-        // Clear PE Max Record
-        ScalerSetByte(PB8_B6_MN_SCLKG_TRK_VS_PE, 0x01);
-
-        // Clear PE Flag
-        ScalerSetBit(PB8_B7_MN_SCLKG_TRK_VS_NLOCK, ~_BIT7, _BIT7);
-
-        // Delay 1 Frame
-        ScalerTimerDelayXms(ucFrameTime);
-
-        pData[0]++;
-    }
-    while((ScalerGetBit(PB8_B7_MN_SCLKG_TRK_VS_NLOCK, _BIT7) == _BIT7) && (pData[0] < 10));
-
-    DebugMessageRx1("2nd PE Loop", pData[0]);
-    DebugMessageRx1("2nd PE Max Record", ScalerGetByte(PB8_B6_MN_SCLKG_TRK_VS_PE));
-
+//--------------------------------------------------
+// Description  : DP Stream Clk PLL: start the display format, after the 2nd phase-error loop (#438 split)
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+void ScalerDpRx1StreamClkStart(void)
+{
     // Check if DPF Mode is DE Mode
     if(ScalerGetBit(PB8_30_DPF_CTRL_0, (_BIT5 | _BIT4)) == _BIT4)
     {
@@ -2496,23 +2459,7 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     // Start Generate Display Format
     ScalerSetBit(PB8_30_DPF_CTRL_0, ~_BIT7, _BIT7);
 
-    // Polling Vertical BS
-    ScalerTimerPollingFlagProc(50, PB9_01_DP_VBID, _BIT0, _TRUE);
-
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-    if(GET_AIO_MODERN_STANDBY_MODE() == _TRUE)
-    {
-        // Delay for PG Stable
-        ScalerTimerDelayXms(ucFrameTime);
-    }
-    else
-#endif
-    {
-        // Delay for PG Stable
-        ScalerTimerDelayXms(AWTO_DP_ONE_FRAME());
-    }
-
-    return _TRUE;
+    // #438: polling vertical BS + 1 frame for PG stable = the scan's AWTO_DPS_VBLK / PG states
 }
 
 

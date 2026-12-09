@@ -58,7 +58,7 @@ BYTE g_ucDpRx1Tp1PermitSwingLevel0;
 // FUNCTION DECLARATIONS
 //****************************************************************************
 void ScalerDpRx1AVMute(void);
-void ScalerDpRx1AdjustVsyncDelay(void);
+bit ScalerDpRx1AdjustVsyncDelay(void);
 bit ScalerDpRx1AlignCheck(void);
 void ScalerDpRx1ScrambleSetting(void);
 
@@ -163,6 +163,7 @@ void ScalerDpRx1CpIRQ_EXINT0(EnumDpRxBStatusType enumBStatusType);
 bit ScalerDpRx1DFECheck(void);
 bit ScalerDpRx1DecodeCheck(void);
 bit ScalerDpRx1DisplayFormatSetting(void);
+void ScalerDpRx1DisplayFormatApply(void);
 bit ScalerDpRx1FifoCheck(EnumDpFifoCheckCondition enumFifoCheckCondition);
 void ScalerDpRx1HDCPBlockReset(void);
 #if(_AWTO_HDCP == _ON)
@@ -259,16 +260,16 @@ void ScalerDpRx1AVMute(void)
 //--------------------------------------------------
 // Description  : DP Adjust Vsync Delay
 // Input Value  : None
-// Output Value : None
+// Output Value : _TRUE = display format restarted (#438: the scan then waits for vertical blanking + 1 frame)
 //--------------------------------------------------
-void ScalerDpRx1AdjustVsyncDelay(void)
+bit ScalerDpRx1AdjustVsyncDelay(void)
 {
     DWORD ulBStoVSDelayDeltaOverflow = 0;
     DWORD ulBStoVSDelayDeltaUnderflow = 0;
 
     if(ScalerGetBit(PB8_21_PG_CTRL_1, (_BIT1 | _BIT0)) == 0x00)// Fifo Ok
     {
-        return;
+        return _FALSE;
     }
     else if(ScalerGetBit(PB8_21_PG_CTRL_1, _BIT0) == _BIT0) // Fifo Overflow
     {
@@ -287,7 +288,7 @@ void ScalerDpRx1AdjustVsyncDelay(void)
 
         if(PDATA_WORD(0) != 1366)
         {
-            return;
+            return _FALSE;
         }
 
         PDATA_WORD(0) = PDATA_WORD(0) - 2;
@@ -337,11 +338,7 @@ void ScalerDpRx1AdjustVsyncDelay(void)
     ScalerSetBit(PB8_30_DPF_CTRL_0, ~_BIT7, 0x00);
     ScalerSetBit(PB8_30_DPF_CTRL_0, ~_BIT7, _BIT7);
 
-    // Polling Vertical BS
-    ScalerTimerPollingFlagProc(50, PB9_01_DP_VBID, _BIT0, _TRUE);
-
-    // Delay for PG Stable
-    ScalerTimerDelayXms(AWTO_DP_ONE_FRAME());
+    return _TRUE;
 }
 //--------------------------------------------------
 // Description  : Check Valid Lane Alignment
@@ -2526,102 +2523,11 @@ bit ScalerDpRx1DecodeCheck(void)
 //--------------------------------------------------
 bit ScalerDpRx1DisplayFormatSetting(void)
 {
-    BYTE ucOddFlg = 0;
-    WORD usDpVtotal = 0;
-    WORD usDpHactive = 0;
-    DWORD ulStreamClkValue = 0;
-    DWORD ulVBs2BsCount = 0;
+    WORD usDpVtotal = ((((WORD)ScalerGetByte(PB9_10_MSA_VTTE_0)) << 8) | ((WORD)ScalerGetByte(PB9_11_MSA_VTTE_1)));
+    DWORD ulVBs2BsCount = g_stAwtoDpMeas.ulN;   // #438: the scan's measure window (frame N)
 
-#if(_DP_FREESYNC_SUPPORT == _ON)
-    WORD usHBs2BsCount = 0;
-    DWORD ulDpMvidValue = 0;
-    DWORD ulDpNvidValue = 0;
-#endif
-
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-    if(GET_AIO_MODERN_STANDBY_MODE() == _TRUE)
-    {
-        // Restore VBs2Bs Count
-        ulVBs2BsCount = g_stDpRx1LinkInfo.ulVBsToBsCountN;
-    }
-    else
-#endif
-    {
-        // Measurement Enable
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, _BIT7);
-
-        if(ScalerTimerPollingFlagProc(_DP_MEASURE_POLLING_TIMEOUT, PB8_58_MN_MEAS_CTRL, _BIT6, _TRUE) == _FALSE)
-        {
-            return _FALSE;
-        }
-
-        // Pop up The result
-        SET_DP_RX1_MEASURE_POP_UP();
-
-        // Measurement Disable
-        ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
-
-        // VBs2BS count in GDI clk
-        ulVBs2BsCount = ((((DWORD)(ScalerGetByte(PB8_58_MN_MEAS_CTRL) & 0x1F)) << 16) | (((DWORD)ScalerGetByte(PB8_59_MN_MEAS_VLN_M)) << 8) | ((DWORD)ScalerGetByte(PB8_5A_MN_MEAS_VLN_L)));
-    }
-
-#if(_DP_FREESYNC_SUPPORT == _ON)
-    if(GET_FREESYNC_ENABLED() == _TRUE)
-    {
-        // Get IVfreq
-        PDATA_DWORD(0) = ((DWORD)_GDI_CLK_KHZ * 1000 / (ulVBs2BsCount / 10));
-
-        if((PDATA_DWORD(0) < (_PANEL_FREESYNC_MIN_FRAME_RATE - _FRAME_SYNC_MARGIN)) || (PDATA_DWORD(0) > (_PANEL_FREESYNC_MAX_FRAME_RATE + _FRAME_SYNC_MARGIN)))
-        {
-            return _FALSE;
-        }
-
-        // HBs2Bs count in Link Clk / 2
-        usHBs2BsCount = (((DWORD)ScalerGetByte(PB8_5B_MN_MEAS_HLN_M)) << 8) | ((DWORD)ScalerGetByte(PB8_5C_MN_MEAS_HLN_L));
-
-        // VTotal in line, Link Clk / 2 : (Link Rate * 27 / 2)
-        usDpVtotal = ulVBs2BsCount * (ScalerDpRx1GetDpcdInfo(0x00, 0x01, 0x00) * 27 / 2) / usHBs2BsCount * 1000 / _GDI_CLK_KHZ;
-
-        ulDpMvidValue = ((((DWORD)ScalerGetByte(PB9_1A_MSA_MVID_0)) << 16) | (((DWORD)ScalerGetByte(PB9_1B_MSA_MVID_1)) << 8) | ((DWORD)ScalerGetByte(PB9_1C_MSA_MVID_2)));
-
-        ulDpNvidValue = ((((DWORD)ScalerGetByte(PB9_1D_MSA_NVID_0)) << 16) | (((DWORD)ScalerGetByte(PB9_1E_MSA_NVID_1)) << 8) | ((DWORD)ScalerGetByte(PB9_1F_MSA_NVID_2)));
-
-        // [5] ln_ck_sel = 1'b1 -> CDR Clock
-        // [4:0] DP_XTAL_CYCLE = 5'b00100 -> XTAL Counter Cycles = 2000
-        ScalerSetBit(PB0_50_DP_SIG_DET_0, ~(_BIT5 | _BIT4 | _BIT3 | _BIT2 | _BIT1 | _BIT0), (_BIT5 | _BIT2));
-
-        // [1:0] freqdet_lane_sel = 2'b00 -> Lane0
-        ScalerSetBit(PB0_51_DP_SIG_DET_1, ~(_BIT1 | _BIT0), _D1_DP_LANE0);
-
-        // [6] LANE_COUNT_CLEAR = 0 -> Keep the LANE_COUNT value
-        ScalerSetBit(PB0_52_DP_SIG_DET_2, ~_BIT6, 0x00);
-
-        // [7] DP_SIG_DET_EN = 1'b1 -> Enable Signal Detection
-        ScalerSetBit(PB0_50_DP_SIG_DET_0, ~_BIT7, 0x00);
-        ScalerSetBit(PB0_50_DP_SIG_DET_0, ~_BIT7, _BIT7);
-
-        // Waiting for Measure Done
-        ScalerTimerDelayXms(2);
-
-        PDATA_WORD(0) = ((((WORD)ScalerGetByte(PB0_53_DP_SIG_DET_3)) << 8) | ScalerGetByte(PB0_54_DP_SIG_DET_4));
-
-        // [7] DP_SIG_DET_EN = 0 -> Disable Signal Detection
-        ScalerSetBit(PB0_50_DP_SIG_DET_0, ~_BIT7, 0x00);
-
-        PDATA_DWORD(0) = ((DWORD)PDATA_WORD(0)) * _GDI_CLK_KHZ;
-
-        // Calculate streamclk
-        ulStreamClkValue = ((DWORD)ulDpMvidValue * (PDATA_DWORD(0) / ulDpNvidValue) + (PDATA_DWORD(0) % ulDpNvidValue * 100 / ulDpNvidValue * (DWORD)ulDpMvidValue / 100));
-    }
-    else
-#endif
-    {
-        usDpVtotal = ((((WORD)ScalerGetByte(PB9_10_MSA_VTTE_0)) << 8) | ((WORD)ScalerGetByte(PB9_11_MSA_VTTE_1)));
-
-        // Calculate streamclk (Unit is Hz)
-        ulStreamClkValue = (((((((DWORD)ScalerGetByte(PB9_08_MSA_HTT_0)) << 8) | ((WORD)ScalerGetByte(PB9_09_MSA_HTT_1))) * ((DWORD)usDpVtotal) * 100) / ulVBs2BsCount) * _GDI_CLK_KHZ * 10);
-    }
+    // Calculate streamclk (Unit is Hz)
+    DWORD ulStreamClkValue = (((((((DWORD)ScalerGetByte(PB9_08_MSA_HTT_0)) << 8) | ((WORD)ScalerGetByte(PB9_09_MSA_HTT_1))) * ((DWORD)usDpVtotal) * 100) / ulVBs2BsCount) * _GDI_CLK_KHZ * 10);
 
     // Input Pixel CLK Unit is 0.1 M
     SET_INPUT_PIXEL_CLK(ulStreamClkValue / 100000);
@@ -2633,14 +2539,23 @@ bit ScalerDpRx1DisplayFormatSetting(void)
     ScalerSetBit(PB8_00_MAC_DIG_RESET_CTRL, ~_BIT7, _BIT7);
     ScalerSetBit(PB8_00_MAC_DIG_RESET_CTRL, ~_BIT7, 0x00);
 
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-    if(GET_AIO_MODERN_STANDBY_MODE() == _FALSE)
+    // #438: the 2-frame wait after the reset is the scan's AWTO_DPS_DPF state; ScalerDpRx1DisplayFormatApply follows it
+    return _TRUE;
+}
+
+//--------------------------------------------------
+// Description  : DP Display Format Generator Setting, after the display format reset + 2 frames (#438 split)
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+#if((_DP_FREESYNC_SUPPORT == _ON) || (_AIO_MODERN_STANDBY_SUPPORT == _ON))
+#error "#438: the split display format setting has no FreeSync / modern standby path"
 #endif
-    {
-        // Delay a Complete Frame: kept (#436: without it unit 3's first boot scan expired a B858 poll and retried)
-        AWTO_DP_FRAME_SET(ulVBs2BsCount);
-        ScalerTimerDelayXms(AWTO_DP_TWO_FRAMES());
-    }
+void ScalerDpRx1DisplayFormatApply(void)
+{
+    BYTE ucOddFlg = 0;
+    WORD usDpVtotal = ((((WORD)ScalerGetByte(PB9_10_MSA_VTTE_0)) << 8) | ((WORD)ScalerGetByte(PB9_11_MSA_VTTE_1)));
+    WORD usDpHactive = 0;
 
     // Set Vactive
     ScalerRead(PB9_16_MSA_VHT_0, 2, &pData[4], _AUTOINC);
@@ -2653,58 +2568,6 @@ bit ScalerDpRx1DisplayFormatSetting(void)
     ScalerSetByte(PB8_46_MN_DPF_HWD_L, pData[1]);
     usDpHactive = PDATA_WORD(0);
 
-#if(_DP_FREESYNC_SUPPORT == _ON)
-    if(GET_FREESYNC_ENABLED() == _TRUE)
-    {
-        // HTotal in Pixel Clk, Link Clk / 2 : (Link Rate * 27 / 2)
-        WORD usDpHtotal = (DWORD)usHBs2BsCount * (GET_INPUT_PIXEL_CLK() / 10) / (ScalerDpRx1GetDpcdInfo(0x00, 0x01, 0x00) * 27 / 2);
-
-        // Set Htotal
-        ScalerSetByte(PB8_41_MN_DPF_HTT_M, HIBYTE(usDpHtotal));
-        ScalerSetByte(PB8_42_MN_DPF_HTT_L, LOBYTE(usDpHtotal));
-
-        // Set Hstart
-        ScalerSetByte(PB8_43_MN_DPF_HST_M, HIBYTE(_DP_DE_ONLY_MODE_HSTART));
-        ScalerSetByte(PB8_44_MN_DPF_HST_L, LOBYTE(_DP_DE_ONLY_MODE_HSTART));
-
-        // Set HSW
-        ScalerSetByte(PB8_47_MN_DPF_HSW_M, HIBYTE(_DP_DE_ONLY_MODE_HSW));
-        ScalerSetByte(PB8_48_MN_DPF_HSW_L, LOBYTE(_DP_DE_ONLY_MODE_HSW));
-
-        // Set Vstart
-        ScalerSetByte(PB8_4B_MN_DPF_VST_M, HIBYTE(_DP_DE_ONLY_MODE_VSTART));
-        ScalerSetByte(PB8_4C_MN_DPF_VST_L, LOBYTE(_DP_DE_ONLY_MODE_VSTART));
-
-        // Set VSW
-        ScalerSetByte(PB8_4F_MN_DPF_VSW_M, HIBYTE(_DP_DE_ONLY_MODE_VSW));
-        ScalerSetByte(PB8_50_MN_DPF_VSW_L, LOBYTE(_DP_DE_ONLY_MODE_VSW));
-
-        PDATA_WORD(0) = GET_DPRX1_BS_TO_HS_DELAY(usDpHtotal);
-
-        // Set HBs2Bs
-        ScalerSetByte(PB8_38_BS2HS_0, pData[0]);
-        ScalerSetByte(PB8_39_BS2HS_1, pData[1]);
-
-        ScalerDpRx1InterlaceCheck(&usDpVtotal, &ucOddFlg);
-
-        // Set DE Only Mode Vsync Front Porch
-        ScalerSetByte(PB8_40_VS_FRONT_PORCH, GET_DP_RX1_VFRONT_PORCH());
-
-        // Set DE Only Mode
-        ScalerSetBit(PB8_30_DPF_CTRL_0, ~(_BIT7 | _BIT5 | _BIT4), _BIT4);
-
-        // Choose Frame start BE to Reset FIFO
-        ScalerSetBit(PB8_20_PG_CTRL_0, ~_BIT5, 0x00);
-
-        // Set DP FREESYNC Mode Enable
-        ScalerSetBit(PB8_F0_DP_RSV0, ~_BIT0, _BIT0);
-
-        ScalerDpRx1SetFREESYNCMsaForLut(usDpHtotal);
-
-        DebugMessageRx1("FREESYNC Mode Enabled!!", ScalerGetByte(PB8_30_DPF_CTRL_0));
-    }
-    else
-#endif
     {
         DWORD ulBs2VsDelay = 0;
 
@@ -2805,21 +2668,6 @@ bit ScalerDpRx1DisplayFormatSetting(void)
         ScalerSetByte(PB8_4F_MN_DPF_VSW_M, (HIBYTE(_DP_VSYNC_WIDTH) & ~_BIT7));
         ScalerSetByte(PB8_50_MN_DPF_VSW_L, LOBYTE(_DP_VSYNC_WIDTH));
 
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-        if(GET_AIO_MODERN_STANDBY_MODE() == _TRUE)
-        {
-            // Set Odd Field BS to VS Delay
-            ScalerSetByte(PB8_35_OVBLK2VS_H, (BYTE)(g_stDpRx1LinkInfo.ulVBsToBsDelayOdd >> 16));
-            ScalerSetByte(PB8_36_OVBLK2VS_M, (BYTE)(g_stDpRx1LinkInfo.ulVBsToBsDelayOdd >> 8));
-            ScalerSetByte(PB8_37_OVBLK2VS_L, (BYTE)(g_stDpRx1LinkInfo.ulVBsToBsDelayOdd >> 0));
-
-            // Set Even Field BS to VS Delay
-            ScalerSetByte(PB8_32_EVBLK2VS_H, (BYTE)(g_stDpRx1LinkInfo.ulVBsToBsDelayEven >> 16));
-            ScalerSetByte(PB8_33_EVBLK2VS_M, (BYTE)(g_stDpRx1LinkInfo.ulVBsToBsDelayEven >> 8));
-            ScalerSetByte(PB8_34_EVBLK2VS_L, (BYTE)(g_stDpRx1LinkInfo.ulVBsToBsDelayEven >> 0));
-        }
-        else
-#endif
         {
             ulBs2VsDelay = ScalerDpRx1GetBStoVSDelay();
 
@@ -2865,8 +2713,6 @@ bit ScalerDpRx1DisplayFormatSetting(void)
     ScalerSetBit(PB8_30_DPF_CTRL_0, ~_BIT6, _BIT6);
 
     ScalerDpRx1VideoSetting();
-
-    return _TRUE;
 }
 //--------------------------------------------------
 // Description  : DP Video Fifo Check
@@ -2875,29 +2721,17 @@ bit ScalerDpRx1DisplayFormatSetting(void)
 //--------------------------------------------------
 bit ScalerDpRx1FifoCheck(EnumDpFifoCheckCondition enumFifoCheckCondition)
 {
+    // #438 DELAY_CHECK = arm: clear the latched flags (write 1); the scan's AWTO_DPS_FIFO state checks them 2 frames later (#314)
     if(enumFifoCheckCondition == _DP_FIFO_DELAY_CHECK)
     {
         ScalerSetBit(PB8_21_PG_CTRL_1, ~(_BIT4 | _BIT2 | _BIT0), (_BIT4 | _BIT2 | _BIT0));
 
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-        if(GET_AIO_MODERN_STANDBY_MODE() == _FALSE)
-#endif
-        {
-            // awto: PB8_21 under/overflow flags are latched (write 1 clears): one check after the 2 frames covers them (#314)
-            ScalerTimerDelayXms(AWTO_DP_TWO_FRAMES());
-
-            if((ScalerGetBit(PB8_21_PG_CTRL_1, _BIT4) == _BIT4) || (ScalerGetBit(PB8_21_PG_CTRL_1, _BIT2) == _BIT2))
-            {
-                return _FALSE;
-            }
-        }
+        return _TRUE;
     }
-    else
+
+    if((ScalerGetBit(PB8_21_PG_CTRL_1, _BIT4) == _BIT4) || (ScalerGetBit(PB8_21_PG_CTRL_1, _BIT2) == _BIT2))
     {
-        if((ScalerGetBit(PB8_21_PG_CTRL_1, _BIT4) == _BIT4) || (ScalerGetBit(PB8_21_PG_CTRL_1, _BIT2) == _BIT2))
-        {
-            return _FALSE;
-        }
+        return _FALSE;
     }
 
     if(ScalerGetBit(PB9_3B_DP_IRQ_CTRL1, _BIT4) == 0x00)
@@ -3362,6 +3196,13 @@ bit ScalerDpRx1LinkRateChange(void)
 //--------------------------------------------------
 bit ScalerDpRx1NormalPreDetect(void)
 {
+    bit bAwtoSettle = _FALSE;
+
+    if(AwtoDpScanBusy() != 0)                   // #438: checked when the scan in flight started; the scan re-checks the link each step
+    {
+        return _TRUE;
+    }
+
     // For Dp PHY CTS Test
 #if(_AWTO_DP_PHYCTS == _ON)
     if((GET_DP_RX1_PHY_CTS_FLG() == _TRUE) || (ScalerDpRx1GetDpcdBitInfo(0x00, 0x02, 0x70, _BIT7) == _BIT7))
@@ -3459,12 +3300,7 @@ bit ScalerDpRx1NormalPreDetect(void)
                     }
 #endif
 
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-                    if(GET_AIO_MODERN_STANDBY_MODE() == _FALSE)
-#endif
-                    {
-                        ScalerTimerDelayXms(AWTO_DP_ONE_FRAME());
-                    }
+                    bAwtoSettle = _TRUE;        // #438: the frame after the PHY set-up is the scan's AWTO_DPS_SETTLE state
 
                     CLR_DP_RX1_NORMAL_LINK_TRAINING_SETPHY_FINISH();
                 }
@@ -3489,6 +3325,10 @@ bit ScalerDpRx1NormalPreDetect(void)
 #if(_DP_HBR2_MARGIN_LINK_SUPPORT == _ON)
                 CLR_DP_RX_D1_MARGIN_LINK_HBR2();
 #endif
+                if(bAwtoSettle == _TRUE)
+                {
+                    AwtoDpScanSettle();
+                }
 
                 return _TRUE;
             }
@@ -3637,13 +3477,6 @@ bit ScalerDpRx1NormalPreDetect(void)
                 }
 #endif
 
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-                if(GET_AIO_MODERN_STANDBY_MODE() == _FALSE)
-#endif
-                {
-                    ScalerTimerDelayXms(AWTO_DP_ONE_FRAME());
-                }
-
                 if((ScalerDpRx1GetDpcdBitInfo(0x00, 0x06, 0x00, (_BIT2 | _BIT1 | _BIT0)) == _BIT1) ||
                    (ScalerDpRx1GetDpcdBitInfo(0x00, 0x06, 0x00, (_BIT2 | _BIT1 | _BIT0)) == (_BIT2 | _BIT0)))
                 {
@@ -3662,6 +3495,8 @@ bit ScalerDpRx1NormalPreDetect(void)
                     ScalerSetBit(PA_00_MST2SST_RESET, ~_BIT6, 0x00);
                 }
 #endif
+                AwtoDpScanSettle();             // #438: the frame after the rebuild is the scan's AWTO_DPS_SETTLE state
+
                 return _TRUE;
             }
             else
@@ -3946,18 +3781,103 @@ void ScalerDpRx1PhyInitial(void)
     ScalerSyncDpMeasureCountInitial();
 }
 //--------------------------------------------------
-// Description  : DP Port Source/Sync Scanning and Setting
-// Input Value  : None
-// Output Value : Source DP --> DP Sync Stable
-//                Source None --> No Stable Sync
+// #438: the scan as a state machine, one step per call (one main-loop pass): each wait is armed, the call returns
+// _SOURCE_NONE with AwtoDpScanBusy() true, and a later call checks it. Waits from the measured frame (AWTO_DP_*_FRAME);
+// polls expire at 1.25x their frame bound and log once (sync F2 3A / 3B).
 //--------------------------------------------------
-BYTE ScalerDpRx1ScanInputPort(void)
-{
-    if(GET_DP_RX1_LINK_TRAINING_STATUS() != _DP_NORMAL_LINK_TRAINING_PASS)
-    {
-        return _SOURCE_NONE;
-    }
+#define AWTO_DPS_IDLE                       0
+#define AWTO_DPS_SETTLE                     1       // PHY set up after link training: 1 frame before the stream is read
+#define AWTO_DPS_MEAS                       2       // MN_MEAS armed: meas_done within 2 frames (the 2nd vertical BS)
+#define AWTO_DPS_MEAS2                      3       // frame N read: frame N + 1 one frame + 2 ms later (interlace check)
+#define AWTO_DPS_DPF                        4       // display format block reset: 2 frames
+#define AWTO_DPS_PE1                        5       // stream clock tracking, initial codes: 1 frame per phase-error check, up to 10
+#define AWTO_DPS_PE2                        6       // final codes, same
+#define AWTO_DPS_VBLK                       7       // display format started: vertical blanking within 1 frame
+#define AWTO_DPS_PG                         8       // 1 frame for the pixel generator
+#define AWTO_DPS_FIFO                       9       // FIFO flags cleared: 2 frames
+#define AWTO_DPS_PE_TRIES                   10      // SDK: phase-error checks per loop
+#define AWTO_DPS_FIFO_TRIES                 2       // SDK: vsync delay adjusts after a FIFO fail
+// Not stepped for 1.25x the longest wait (2 frames at 23 Hz, _DP_TWO_FRAME_TIME_MAX): nobody drives the scan, restart.
+#define AWTO_DPS_STALE_MS                   (_DP_TWO_FRAME_TIME_MAX * 5 / 4)
 
+__xdata StAwtoDpMeas g_stAwtoDpMeas;
+static __xdata BYTE s_ucAwtoDps;                // state
+static __xdata BYTE s_ucAwtoDpsN;               // phase-error checks / FIFO retries
+static __xdata WORD s_usAwtoDpsT0;              // state entry, AwtoMs
+static __xdata WORD s_usAwtoDpsMs;              // wait (delay states) or limit (poll states)
+static __xdata WORD s_usAwtoDpsSeen;            // last step
+
+static __xdata BYTE s_ucAwtoDpsLogged;         // bit (code - AWTO_DPS_LOG_MEAS): expiry logged since the last found source / link change
+
+static void AwtoDpsLog(BYTE ucCode, WORD usMs)  // once per kind until a scan finds the source or the link drops (the retries repeat it)
+{
+    BYTE ucBit = (BYTE)1 << (ucCode - AWTO_DPS_LOG_MEAS);
+
+    if((s_ucAwtoDpsLogged & ucBit) == 0)
+    {
+        s_ucAwtoDpsLogged |= ucBit;
+        AwtoSyncPush(AWTO_SYNC_EV_SCANW, ucCode, ((DWORD)_D1_INPUT_PORT << 16) | usMs);
+    }
+}
+
+static void AwtoDpsGo(BYTE ucState, WORD usMs)
+{
+    s_ucAwtoDps = ucState;
+    s_usAwtoDpsT0 = (WORD)AwtoMs();
+    s_usAwtoDpsMs = usMs;
+}
+
+static WORD AwtoDpsAge(void)
+{
+    return (WORD)((WORD)AwtoMs() - s_usAwtoDpsT0);
+}
+
+unsigned char AwtoDpScanBusy(void)              // a scan in flight on a trained link that someone still steps
+{
+    if(s_ucAwtoDps == AWTO_DPS_IDLE)
+    {
+        return _FALSE;
+    }
+    if((GET_DP_RX1_LINK_TRAINING_STATUS() != _DP_NORMAL_LINK_TRAINING_PASS) || (GET_DP_RX1_NORMAL_LINK_TRAINING_SETPHY_FINISH() == _TRUE))
+    {
+        s_ucAwtoDps = AWTO_DPS_IDLE;            // link lost / trained again: the next scan starts over
+        s_ucAwtoDpsLogged = 0;
+        return _FALSE;
+    }
+    if((WORD)((WORD)AwtoMs() - s_usAwtoDpsSeen) > AWTO_DPS_STALE_MS)
+    {
+        AwtoDpsLog(AWTO_DPS_LOG_STALE, (WORD)((WORD)AwtoMs() - s_usAwtoDpsSeen));
+        s_ucAwtoDps = AWTO_DPS_IDLE;
+        return _FALSE;
+    }
+    return _TRUE;
+}
+
+void AwtoDpScanSettle(void)                     // pre-detect: PHY just set up; the scan reads the stream 1 frame later
+{
+    AwtoDpsGo(AWTO_DPS_SETTLE, AWTO_DP_ONE_FRAME());
+    s_usAwtoDpsSeen = s_usAwtoDpsT0;
+    s_ucAwtoDpsLogged = 0;                      // a new link: its expiries log again
+    AWTO_SCAN_BEGIN(AWTO_SCAN_DP_LT);           // the scan's time includes this frame (SysSource skips its begin while busy)
+}
+
+static void AwtoDpsPeClear(void)
+{
+    // Clear PE Max Record
+    ScalerSetByte(PB8_B6_MN_SCLKG_TRK_VS_PE, 0x01);
+
+    // Clear PE Flag
+    ScalerSetBit(PB8_B7_MN_SCLKG_TRK_VS_NLOCK, ~_BIT7, _BIT7);
+}
+
+static BYTE AwtoDpsFail(void)
+{
+    s_ucAwtoDps = AWTO_DPS_IDLE;
+    return _SOURCE_NONE;
+}
+
+static BYTE AwtoDpsStart(void)                  // SDK steps 1..4, then the measure window is armed
+{
     // 2nd Scramble Setting Sync
     ScalerDpRx1ScrambleSetting();
 
@@ -3976,7 +3896,7 @@ BYTE ScalerDpRx1ScanInputPort(void)
         }
 #endif
 
-        return _SOURCE_NONE;
+        return AwtoDpsFail();
     }
 
     AWTO_SW_MARK(31);
@@ -3985,19 +3905,8 @@ BYTE ScalerDpRx1ScanInputPort(void)
     {
         DebugMessageRx1("7. DP Video Stream Fail", 0);
 
-        return _SOURCE_NONE;
+        return AwtoDpsFail();
     }
-
-#if(_DP_FREESYNC_SUPPORT == _ON)
-    if((ScalerDpRx1GetDpcdInfo(0x00, 0x01, 0x07) & _BIT7) == _BIT7)
-    {
-        SET_DP_FREESYNC_ENABLED();
-    }
-    else
-    {
-        CLR_FREESYNC_ENABLED();
-    }
-#endif
 
     AWTO_SW_MARK(32);
     AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 3);
@@ -4005,13 +3914,13 @@ BYTE ScalerDpRx1ScanInputPort(void)
     {
         DebugMessageRx1("7. DP MSA Fail", 0);
 
-        return _SOURCE_NONE;
+        return AwtoDpsFail();
     }
 
 #if(_URGENT_EVENT_CHECK_MODE == _ON)
     if((ScalerSyncCheckUrgentEvent() == _TRUE))
     {
-        return _SOURCE_NONE;
+        return AwtoDpsFail();
     }
 #endif
 
@@ -4021,100 +3930,33 @@ BYTE ScalerDpRx1ScanInputPort(void)
     {
         DebugMessageRx1("7. DP Get Video Info Fail", 0);
 
-        return _SOURCE_NONE;
+        return AwtoDpsFail();
     }
     else
     {
         ScalerDpRx1SetColorInfo();
     }
 
+    // One MN_MEAS window for display format, interlace check and stream clock (the SDK measured 3 times: 3 x up to 2 frames).
+    // Interlace config written here (was in ScalerDpRx1InterlaceCheck): its fake-interlace flag counts from now.
     AWTO_SW_MARK(34);
     AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 5);
-    if(ScalerDpRx1DisplayFormatSetting() == _FALSE)
-    {
-        DebugMessageRx1("7. DP Display Format Fail", 0);
-
-        return _SOURCE_NONE;
-    }
-
-#if(_URGENT_EVENT_CHECK_MODE == _ON)
-    if((ScalerSyncCheckUrgentEvent() == _TRUE))
-    {
-        return _SOURCE_NONE;
-    }
+#if(_DP_RX_INTERLACE_NEW_MODE_SUPPORT == _ON)
+    ScalerSetBit(PB8_57_INTERLACE_MODE_CONFIG, ~(_BIT5 | _BIT4 | _BIT0), (_BIT5 | _BIT0));
+#else
+    ScalerSetBit(PB8_57_INTERLACE_MODE_CONFIG, ~(_BIT5 | _BIT4 | _BIT0), _BIT0);
 #endif
+    ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
+    ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, _BIT7);
+    AwtoDpsGo(AWTO_DPS_MEAS, AWTO_DP_TWO_FRAMES() * 5 / 4);
 
-    AWTO_SW_MARK(35);
-    AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 6);
-    if(ScalerDpRx1StreamClkRegenerate() == _FALSE)
-    {
-        DebugMessageRx1("7. DP SteamClk Fail", 0);
+    return _SOURCE_NONE;
+}
 
-        return _SOURCE_NONE;
-    }
-
-#if(_URGENT_EVENT_CHECK_MODE == _ON)
-    if((ScalerSyncCheckUrgentEvent() == _TRUE))
-    {
-        return _SOURCE_NONE;
-    }
-#endif
-
-    AWTO_SW_MARK(36);
-    AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 7);
-    if(ScalerDpRx1FifoCheck(_DP_FIFO_DELAY_CHECK) == _FALSE)
-    {
-#if(_DP_FREESYNC_SUPPORT == _ON)
-        if(GET_FREESYNC_ENABLED() == _TRUE)
-        {
-            return _SOURCE_NONE;
-        }
-        else
-#endif
-        {
-#if(_URGENT_EVENT_CHECK_MODE == _ON)
-            if((ScalerSyncCheckUrgentEvent() == _TRUE))
-            {
-                return _SOURCE_NONE;
-            }
-#endif
-
-            ScalerDpRx1AdjustVsyncDelay();
-
-#if(_URGENT_EVENT_CHECK_MODE == _ON)
-            if((ScalerSyncCheckUrgentEvent() == _TRUE))
-            {
-                return _SOURCE_NONE;
-            }
-#endif
-
-            if(ScalerDpRx1FifoCheck(_DP_FIFO_DELAY_CHECK) == _FALSE)
-            {
-#if(_URGENT_EVENT_CHECK_MODE == _ON)
-                if((ScalerSyncCheckUrgentEvent() == _TRUE))
-                {
-                    return _SOURCE_NONE;
-                }
-#endif
-
-                ScalerDpRx1AdjustVsyncDelay();
-
-#if(_URGENT_EVENT_CHECK_MODE == _ON)
-                if((ScalerSyncCheckUrgentEvent() == _TRUE))
-                {
-                    return _SOURCE_NONE;
-                }
-#endif
-
-                if(ScalerDpRx1FifoCheck(_DP_FIFO_DELAY_CHECK) == _FALSE)
-                {
-                    DebugMessageRx1("7. DP Fifo Fail", 0);
-
-                    return _SOURCE_NONE;
-                }
-            }
-        }
-    }
+static BYTE AwtoDpsDone(void)                   // FIFO ok: the SDK's tail
+{
+    s_ucAwtoDps = AWTO_DPS_IDLE;
+    s_ucAwtoDpsLogged = 0;
 
     AWTO_SW_MARK(37);
     ScalerTimerCancelTimerEvent(_SCALER_TIMER_EVENT_DP_RX1_HDCP_LONG_HOTPLUG_EVENT);
@@ -4158,6 +4000,255 @@ BYTE ScalerDpRx1ScanInputPort(void)
 #endif
 
     return _SOURCE_DP;
+}
+
+//--------------------------------------------------
+// Description  : DP Port Source/Sync Scanning and Setting, one step per call (#438)
+// Input Value  : None
+// Output Value : Source DP --> DP Sync Stable
+//                Source None --> No Stable Sync, or AwtoDpScanBusy(): call again next pass
+//--------------------------------------------------
+BYTE ScalerDpRx1ScanInputPort(void)
+{
+    AwtoDpScanBusy();                           // drops a stale / retrained scan to IDLE
+
+    if(GET_DP_RX1_LINK_TRAINING_STATUS() != _DP_NORMAL_LINK_TRAINING_PASS)
+    {
+        return AwtoDpsFail();
+    }
+    s_usAwtoDpsSeen = (WORD)AwtoMs();
+
+    switch(s_ucAwtoDps)
+    {
+        case AWTO_DPS_SETTLE:
+
+            if(AwtoDpsAge() < s_usAwtoDpsMs)
+            {
+                return _SOURCE_NONE;
+            }
+
+            return AwtoDpsStart();
+
+        case AWTO_DPS_MEAS:
+
+            if(ScalerGetBit(PB8_58_MN_MEAS_CTRL, _BIT6) == 0x00)
+            {
+                if(AwtoDpsAge() <= s_usAwtoDpsMs)
+                {
+                    return _SOURCE_NONE;
+                }
+                AwtoDpsLog(AWTO_DPS_LOG_MEAS, AwtoDpsAge());
+
+                return AwtoDpsFail();
+            }
+
+            // Pop up The result
+            SET_DP_RX1_MEASURE_POP_UP();
+            ScalerRead(PB8_58_MN_MEAS_CTRL, 3, &pData[1], _AUTOINC);
+            pData[0] = 0;
+            g_stAwtoDpMeas.ulN = PDATA_DWORD(0) & 0x001FFFFF;
+            AWTO_DP_FRAME_SET(g_stAwtoDpMeas.ulN);
+
+            // Delay 2ms To Get VBID
+            ScalerTimerDelayXms(2);
+            g_stAwtoDpMeas.ucVbidN = ScalerGetByte(PB9_01_DP_VBID);
+
+            // SDK interlace check: frame N + 1 one frame + 2 ms after frame N
+            AwtoDpsGo(AWTO_DPS_MEAS2, (WORD)(g_stAwtoDpMeas.ulN / _GDI_CLK_KHZ) + 2);
+
+            return _SOURCE_NONE;
+
+        case AWTO_DPS_MEAS2:
+
+            if(AwtoDpsAge() < s_usAwtoDpsMs)
+            {
+                return _SOURCE_NONE;
+            }
+
+            // Pop up Measure Result: frame N + 1, H BS-to-BS, VB-ID
+            SET_DP_RX1_MEASURE_POP_UP();
+            ScalerRead(PB8_58_MN_MEAS_CTRL, 3, &pData[1], _AUTOINC);
+            pData[0] = 0;
+            g_stAwtoDpMeas.ulN1 = PDATA_DWORD(0) & 0x001FFFFF;
+            ScalerRead(PB8_5B_MN_MEAS_HLN_M, 2, pData, _AUTOINC);
+            g_stAwtoDpMeas.usHln = PDATA_WORD(0);
+            g_stAwtoDpMeas.ucVbidN1 = ScalerGetByte(PB9_01_DP_VBID);
+
+            // Disable Measure Block
+            ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
+
+            if(ScalerDpRx1DisplayFormatSetting() == _FALSE)
+            {
+                DebugMessageRx1("7. DP Display Format Fail", 0);
+
+                return AwtoDpsFail();
+            }
+            AwtoDpsGo(AWTO_DPS_DPF, AWTO_DP_TWO_FRAMES());
+
+            return _SOURCE_NONE;
+
+        case AWTO_DPS_DPF:
+
+            if(AwtoDpsAge() < s_usAwtoDpsMs)
+            {
+                return _SOURCE_NONE;
+            }
+
+            ScalerDpRx1DisplayFormatApply();
+
+#if(_URGENT_EVENT_CHECK_MODE == _ON)
+            if((ScalerSyncCheckUrgentEvent() == _TRUE))
+            {
+                return AwtoDpsFail();
+            }
+#endif
+
+            AWTO_SW_MARK(35);
+            AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 6);
+            if(ScalerDpRx1StreamClkRegenerate() == _FALSE)
+            {
+                DebugMessageRx1("7. DP SteamClk Fail", 0);
+
+                return AwtoDpsFail();
+            }
+
+            // Waiting for Stream Clk Stable
+            AwtoDpsPeClear();
+            s_ucAwtoDpsN = 1;
+            AwtoDpsGo(AWTO_DPS_PE1, AWTO_DP_ONE_FRAME());
+
+            return _SOURCE_NONE;
+
+        case AWTO_DPS_PE1:
+        case AWTO_DPS_PE2:
+
+            if(AwtoDpsAge() < s_usAwtoDpsMs)
+            {
+                return _SOURCE_NONE;
+            }
+
+            if((ScalerGetBit(PB8_B7_MN_SCLKG_TRK_VS_NLOCK, _BIT7) == _BIT7) && (s_ucAwtoDpsN < AWTO_DPS_PE_TRIES))
+            {
+                AwtoDpsPeClear();
+                s_ucAwtoDpsN++;
+                AwtoDpsGo(s_ucAwtoDps, AWTO_DP_ONE_FRAME());
+
+                return _SOURCE_NONE;
+            }
+
+            if(s_ucAwtoDps == AWTO_DPS_PE1)
+            {
+                DebugMessageRx1("1st PE Loop", s_ucAwtoDpsN);
+
+                ScalerDpRx1StreamClkTrack();
+                AwtoDpsPeClear();
+                s_ucAwtoDpsN = 1;
+                AwtoDpsGo(AWTO_DPS_PE2, AWTO_DP_ONE_FRAME());
+
+                return _SOURCE_NONE;
+            }
+
+            DebugMessageRx1("2nd PE Loop", s_ucAwtoDpsN);
+
+            ScalerDpRx1StreamClkStart();
+
+#if(_URGENT_EVENT_CHECK_MODE == _ON)
+            if((ScalerSyncCheckUrgentEvent() == _TRUE))
+            {
+                return AwtoDpsFail();
+            }
+#endif
+
+            AWTO_SW_MARK(36);
+            AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 7);
+            s_ucAwtoDpsN = 0;
+            AwtoDpsGo(AWTO_DPS_VBLK, AWTO_DP_ONE_FRAME() * 5 / 4);
+
+            return _SOURCE_NONE;
+
+        case AWTO_DPS_VBLK:
+
+            if(ScalerGetBit(PB9_01_DP_VBID, _BIT0) == 0x00)
+            {
+                if(AwtoDpsAge() <= s_usAwtoDpsMs)
+                {
+                    return _SOURCE_NONE;
+                }
+                AwtoDpsLog(AWTO_DPS_LOG_VBLK, AwtoDpsAge());     // SDK: went on too
+            }
+
+            // Delay for PG Stable
+            AwtoDpsGo(AWTO_DPS_PG, AWTO_DP_ONE_FRAME());
+
+            return _SOURCE_NONE;
+
+        case AWTO_DPS_PG:
+
+            if(AwtoDpsAge() < s_usAwtoDpsMs)
+            {
+                return _SOURCE_NONE;
+            }
+
+            ScalerDpRx1FifoCheck(_DP_FIFO_DELAY_CHECK);
+            AwtoDpsGo(AWTO_DPS_FIFO, AWTO_DP_TWO_FRAMES());
+
+            return _SOURCE_NONE;
+
+        case AWTO_DPS_FIFO:
+
+            if(AwtoDpsAge() < s_usAwtoDpsMs)
+            {
+                return _SOURCE_NONE;
+            }
+
+            if(ScalerDpRx1FifoCheck(_DP_FIFO_POLLING_CHECK) == _TRUE)
+            {
+                return AwtoDpsDone();
+            }
+
+#if(_DP_FREESYNC_SUPPORT == _ON)
+            if(GET_FREESYNC_ENABLED() == _TRUE)
+            {
+                return AwtoDpsFail();
+            }
+#endif
+
+#if(_URGENT_EVENT_CHECK_MODE == _ON)
+            if((ScalerSyncCheckUrgentEvent() == _TRUE))
+            {
+                return AwtoDpsFail();
+            }
+#endif
+
+            if(s_ucAwtoDpsN >= AWTO_DPS_FIFO_TRIES)
+            {
+                DebugMessageRx1("7. DP Fifo Fail", 0);
+
+                return AwtoDpsFail();
+            }
+            s_ucAwtoDpsN++;
+
+            if(ScalerDpRx1AdjustVsyncDelay() == _TRUE)
+            {
+                AwtoDpsGo(AWTO_DPS_VBLK, AWTO_DP_ONE_FRAME() * 5 / 4);
+            }
+            else
+            {
+                ScalerDpRx1FifoCheck(_DP_FIFO_DELAY_CHECK);
+                AwtoDpsGo(AWTO_DPS_FIFO, AWTO_DP_TWO_FRAMES());
+            }
+
+            return _SOURCE_NONE;
+
+        default:
+
+            if(GET_DP_RX1_LINK_TRAINING_STATUS() != _DP_NORMAL_LINK_TRAINING_PASS)
+            {
+                return _SOURCE_NONE;
+            }
+
+            return AwtoDpsStart();
+    }
 }
 //--------------------------------------------------
 // Description  : DP PHY DFE Initial Setting
