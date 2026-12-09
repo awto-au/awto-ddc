@@ -99,6 +99,13 @@ BYTE AwtoFastScalerApply(BYTE __xdata *pucBuf, BYTE ucSourceType, BYTE ucPort)  
     {
         AWTO_IDLE_TMDS_OFF();                   // as ScalerSyncInterfaceSwitch does for a non-TMDS port
     }
+#if(_D1_DP_EXIST == _ON)
+    if(ucPort == _D1_INPUT_PORT)
+    {                                           // the skipped scan's tail: a FIFO WD trip in the hold left RGB off = black input (#419)
+        ScalerDpRx1SetFifoWD(_DISABLE);         // first: while on it holds RGB off; ScalerDpFirstActiveProc re-arms it
+        ScalerSetBit(PB8_31_DP_OUTPUT_CTRL, ~(_BIT2 | _BIT1 | _BIT0), (_BIT2 | _BIT1 | _BIT0));
+    }
+#endif
     ScalerSetBit(P31_00_FC_INPUT_SEL_P01, ~(_BIT7 | _BIT6 | _BIT5 | _BIT4), pstS->ucFcSrc);
     ScalerSetByte(P0_3D_IV_DV_DELAY_CLK_FINE, pstS->pucIvs2Dvs[0]);
     ScalerSetByte(P0_3E_IVS2DVS_DLY_LINE_H, pstS->pucIvs2Dvs[1]);

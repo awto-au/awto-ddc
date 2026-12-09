@@ -3,7 +3,8 @@
 CAP_M1/M2 STATUS (bit 5 cap_frz_on), the MCU_DC chip mux; with --map also the firmware's flash-frame state (memory force, set-up count,
 freeze record, video-flash result head, M-domain info). Answers "is the capture stuck frozen?" when a flash frame never lands in DDR.
 
-usage: ./dev.py cap-state --unit 3        (scripts/cap_state.py --unit N --bus B [--map MAP])
+usage: ./dev.py cap-state --unit 3 [--flash-mode | --pattern]   (scripts/cap_state.py --unit N --bus B [--map MAP])
+--pattern CONNECTOR: host solid pattern on the unit; DDR lines + DCR picture counts in SDK and flash-frame mode (#419)
 Log: ./tmp/logs/cap_state.log"""
 import argparse
 import time
@@ -81,6 +82,73 @@ def flash_mode_probe(d) -> int:
     return 0
 
 
+# #419: double-buffer / FIFO / input state by regdb name, read beside the line samples
+PROBE_REGS = [("00", "STATUS0"), ("00", "WATCH_DOG_CTRL0"), ("00", "M1_VGIP_CTRL"), ("00", "VIDEO_DISPLAY_CONTROL_REG"),
+              ("31", "I_DB_CTRL"), ("31", "D_DB_CTRL"), ("31", "IMD_DB_STATUS"), ("31", "IMD_DB_STATUS1"), ("31", "FC_INPUT_SEL_P01"),
+              ("05", "CAP_M1_FIFO_STATUS"), ("05", "CAP_M1_ONEF_STATUS"), ("45", "CAP_M2_FIFO_STATUS"), ("45", "CAP_M2_ONEF_STATUS")]
+PATTERN = "solid 64 128 192"                             # host window colour: any non-zero pixel shows the capture wrote it
+PATTERN_DRAW_S = 1.0                                     # window map + first frames: draw logged at 0.45 s (video-flash send) x ~2
+LINES = (0, 540, 1079)
+
+
+def lines(d, tag: str) -> int:
+    """Logs lines 0 / 540 / 1079 on both ports; returns how many of the 6 bursts hold non-zero bytes."""
+    n = 0
+    for p in ("a", "b"):
+        for ln in LINES:
+            b = T.dc_burst_read(d, p, ln * LINE_UNITS, 2)
+            n += bool(b and any(b))
+            T.log(f"[{tag}] DDR port {p} line {ln}: {b.hex(' ') if b else None}")
+    return n
+
+
+def dcr(d, tag: str) -> None:
+    """D-domain DCR count of the displayed picture (after the DDR read): pixels above 32 = the display shows the window, 0 = black"""
+    r = T.dcr_measure(d, 32, 768, 0)
+    T.log(f"[{tag}] DCR (displayed picture, {3840 * 2160} px): above 32 {r.get('th1_num')}, above 768 {r.get('th2_num')}")
+
+
+def pattern_probe(d, connector: str) -> int:
+    """#419: host window of one colour, then DDR lines + named state in the SDK mode and in flash-frame mode (0x19), then 0x0D.
+    Tells "capture writes nothing / zeros" from "frame lands" without the arm path. Changes only the memory mode."""
+    import frc_buf_regs as R
+
+    def regs(tag: str) -> None:
+        T.log(f"[{tag}] " + " | ".join(R.decode(p, n, d.rdv(R.addr(p, n))) for p, n in PROBE_REGS))
+        T.log(f"[{tag}] {R.fmt(R.snapshot(d.rdv))}")
+        T.log(f"[{tag}] addresses (8 B units): {R.fmt_addresses(R.addresses(d.rdv))}")
+
+    if FT.FIFO.exists():
+        FT.FIFO.unlink()
+    import subprocess
+    proc = subprocess.Popen(["/usr/bin/python3", str(ROOT / "scripts/host_pattern.py"), "--connector", connector, "--fifo", str(FT.FIFO),
+                             "--initial", PATTERN], stdout=open(ROOT / "tmp/logs/host_pattern.out", "w"), stderr=subprocess.STDOUT)
+    try:
+        t = time.monotonic()
+        while time.monotonic() - t < PATTERN_DRAW_S:
+            pass
+        FT.pattern_cmd(" ".join(["solid"] + PATTERN.split()[1:]))   # host_pattern logs fullscreen / monitor on a command
+        regs("SDK mode")
+        n0 = lines(d, "SDK mode")
+        dcr(d, "SDK mode")
+        FT.cmd(d.io, 0x19)                               # AWTO_TC_MEM_FLASH: frame buffer, rotation off
+        t = time.monotonic()
+        while time.monotonic() - t < MODE_WAIT_S and FT.prd(d.io, FT.P5_AC) != 0x01:
+            pass
+        t = time.monotonic()
+        while time.monotonic() - t < CAPTURE_WAIT_S:
+            pass
+        regs("flash-frame")
+        n1 = lines(d, "flash-frame")
+        dcr(d, "flash-frame")
+        FT.cmd(d.io, FT.TC_SDK)
+        T.log(f"pattern probe: non-zero bursts SDK mode {n0}/6, flash-frame mode {n1}/6 (0 = the capture writes no picture)")
+    finally:
+        FT.pattern_cmd("quit")
+        proc.wait(timeout=3)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--unit", type=int, required=True)
@@ -89,9 +157,16 @@ def main() -> int:
     ap.add_argument("--scan", type=int, default=0, help="N bursts spread over chip A: where is there data at all")
     ap.add_argument("--flash-mode", action="store_true", help="#431: capture addresses + DRAM log region samples before, in flash-frame mode "
                     "(test cmd 0x19) and after 0x0D; changes only the memory mode, no flash write")
+    ap.add_argument("--pattern", metavar="CONNECTOR", help="#419: one-colour host window on CONNECTOR, DDR lines + double-buffer state "
+                    "in the SDK mode and flash-frame mode (0x19, then 0x0D); no flash write")
     a = ap.parse_args()
     T.LOG = ROOT / "tmp/logs/cap_state.log"
     d = T.Dbg(a.unit, a.bus)
+    if a.pattern:
+        try:
+            return pattern_probe(d, a.pattern)
+        finally:
+            d.io.close()
     if a.flash_mode:
         try:
             return flash_mode_probe(d)
