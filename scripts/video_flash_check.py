@@ -1034,12 +1034,13 @@ def image(a) -> int:
         skipped.append(f"unchanged vs {Path(a.changed_from).name}: {n0 - len(secs)} of {n0}")
         if not secs:
             say("no changed sector in banks 0-14: nothing sent")
-            (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "runs": []}))
+            (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "runs": 0, "nochange": True}))   # #434
             return 0
     runs = install_runs(secs)
     if a.run:
         if a.run > len(runs):
             say(f"run {a.run} of {len(runs)}: nothing to send")
+            (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "runs": len(runs)}))   # no stale result for dev.py
             return 0
         key, secs = runs[a.run - 1]
         skipped.append(f"run {a.run}/{len(runs)}: copy {key.upper()}")

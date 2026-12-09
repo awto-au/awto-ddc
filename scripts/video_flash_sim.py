@@ -816,8 +816,9 @@ def man_cases(r: Run, cases: list[str]) -> None:
 
 def arm_cases(r: Run, cases: list[str]) -> None:
     """One-command run (test cmd 0x1B, #403): a-noframe = no flash frame in DDR -> why 18 after the arm limit, SDK memory mode back, nothing
-    erased; a-scratch = copy A on the scratch sector from ucGo 0x04: flash-frame mode, the frame's ladder at line 0 (rotation off, plain),
-    freeze on one frame (IVS model), write, mode back; a-image = image A from ucGo 0 (no ucGo write: 3 host messages) + the manifest, reset."""
+    erased; a-limited = the frame in limited range (amdgpu HDMI YCbCr, #435) -> the same, logged once, no watchdog reset;
+    a-scratch = copy A on the scratch sector from ucGo 0x04: flash-frame mode, the frame's ladder at line 0 (rotation off, plain), freeze
+    on one frame (IVS model), write, mode back; a-image = image A from ucGo 0 (no ucGo write: 3 host messages) + the manifest, reset."""
     img = r.img0
     force = r.m.addr("g_ucAwtoMemForce")
     for case in cases:
@@ -836,7 +837,11 @@ def arm_cases(r: Run, cases: list[str]) -> None:
                 fl.mem[sct * F.SECTOR:(sct + 1) * F.SECTOR] = bytes(x ^ 0x0F for x in img[sct * F.SECTOR:(sct + 1) * F.SECTOR])
             go = ARM_IMAGE_A
         r.pb.mem = {} if case == "a-noframe" else ddr_bursts(plan, "off")
+        if case == "a-limited":                         # amdgpu HDMI YCbCr: every byte lands as 16 + v x 219 / 255 (#435 cap-state)
+            r.pb.mem = {u: bytes(round(16 + x * 219 / 255) for x in d) for u, d in r.pb.mem.items()}
         r.pb.n_reads, r.pb.drop = 0, {}
+        if case == "a-limited":                         # + ladder reads that time out (unit 1, 2026-12-09: a 50 ms READ_FLAG wait bit the 44.6 ms WDT)
+            r.pb.drop = {2 * ddr_of(F.copy_base(0), "off"): 3 * 8}
         n_sys = set(r.sys_lines())
         v, ms, lines, msgs = r.run_arm(go, BUDGET + REC_INSTR * len(plan.records))
         r.ivs.on = False
@@ -854,7 +859,12 @@ def arm_cases(r: Run, cases: list[str]) -> None:
                 say(f"      ring: {ln}")
         r.check(msgs == (3 if go == 0 else 6), f"{case}: the host sends {msgs} debug-slave messages to start the run")
         r.check(any("flash frame armed:" in ln for ln in lines), f"{case}: arm lines logged (the run's reset can push the first out of the ring window)")
-        if case == "a-noframe":
+        if case == "a-limited":
+            r.check(v["state"] == ST_FAIL and v["why"] == W_NOFRAME and not fl.erases and not fl.programs and ARM_LIMIT_MS <= ms
+                    and r.reset_seen == 0, f"a-limited: limited-range ladder -> refused (18) after the {ARM_LIMIT_MS} ms limit, no reset", f"{v} {ms:.0f} ms")
+            r.check(sum("no frame ladder at DDR line 0 in time, last probe why 17" in ln for ln in lines) == 1,
+                    "a-limited: the wrong-range ladder logged once, at the limit")
+        elif case == "a-noframe":
             r.check(v["state"] == ST_FAIL and v["why"] == W_NOFRAME and not fl.erases and not fl.programs and ARM_LIMIT_MS <= ms,
                     f"a-noframe: no frame -> refused (18) after the {ARM_LIMIT_MS} ms limit, nothing erased", f"{v} {ms:.0f} ms")
         elif case == "a-scratch":
@@ -883,7 +893,7 @@ def main() -> int:
     cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts", "e7", "e9", "nibble1", "range",
                        "w-clean", "w-retry", "w-all-bad", "w-guard", "w-two", "w-live",
                        "e-clean", "e-clean-b", "e-seccrc", "e-progress", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events",
-                       "a-noframe", "a-scratch", "m-guard", "m-last", "m-cut", "a-image"]
+                       "a-noframe", "a-limited", "a-scratch", "m-guard", "m-last", "m-cut", "a-image"]
     wcases = [c for c in cases if c.startswith("w-")]
     ecases = [c for c in cases if c[:2] in ("e-", "i-")]
     dcases = [c for c in cases if c.startswith("d-")]

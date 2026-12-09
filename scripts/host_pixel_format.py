@@ -10,13 +10,14 @@ import sys
 from pathlib import Path
 
 DRM = Path("/sys/class/drm")
-FEAT = 0x18                 # EDID base block feature support; bits 4:3 colour encodings (01 / 11 = YCbCr 4:4:4 listed)
+FEAT, REV = 0x18, 0x13      # base block feature byte (1.4: bits 4:3 colour encodings, 01 / 11 = YCbCr 4:4:4); EDID revision
+# EDID 1.3 bits 4:3 are display type (01 = RGB colour); drm reads the encodings from 1.4 on only (update_display_info).
 CTA_TAG, CTA_FLAGS = 0x02, 3  # CTA-861 extension tag; byte 3 bit 5 = YCbCr 4:4:4
 
 
 def edid_ycbcr444(e: bytes) -> bool:
     """Does the EDID list YCbCr 4:4:4 (base block feature bits, or a CTA extension's byte 3 bit 5)."""
-    if len(e) >= 128 and (e[FEAT] >> 3) & 1:
+    if len(e) >= 128 and e[REV] >= 4 and (e[FEAT] >> 3) & 1:
         return True
     return any(e[i] == CTA_TAG and e[i + CTA_FLAGS] & 0x20 for i in range(128, len(e) - CTA_FLAGS, 128))
 

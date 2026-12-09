@@ -247,11 +247,17 @@ static u16 VfMs(void)                                   // ms: AwtoMs (common), 
 static u8 VfIssue(u32 ulUnit)                           // read command for ulUnit (port idle first); address bytes only when changed (MCU_DC: no auto-increment)
 {
     u16 XD ulT = VfMs();
+    u16 XD d;
     u8 XD a;
 
     while((VF_RB(AWTO_R_MCU_DC_CMD_A) & AWTO_F_MCU_DC_CMD_A_DDR_A_CMD) != 0)
     {
-        if((u16)(VfMs() - ulT) >= VF_DDR_STALL_TICKS)
+        d = (u16)(VfMs() - ulT);
+        if(d != 0)
+        {
+            VfFeed();                                   // the 50 ms bound is over the 44.6 ms WDT warning (docs/watchdog.md; #435 bite)
+        }
+        if(d >= VF_DDR_STALL_TICKS)
         {
             VF_RB(AWTO_R_MCU_DC_CMD_A) = 0;             // NOP: a command that never completes must not block the next try (#392)
             g_stAwtoVfw.ucAdOk = 0;
@@ -286,11 +292,17 @@ static u8 VfIssue(u32 ulUnit)                           // read command for ulUn
 static u8 VfTake(u8 XD *dst)                            // READ_FLAG within AWTO_DDRN_STALL_MS, then the 16 B out of the buffer; 0 = timeout
 {
     u16 XD ulT = VfMs();
+    u16 XD d;
     u8 XD j;
 
     while((VF_RB(AWTO_R_MCU_DC_READ_FLAG_A) & AWTO_DDRN_READ_FLAG) == 0)
     {
-        if((u16)(VfMs() - ulT) >= VF_DDR_STALL_TICKS)
+        d = (u16)(VfMs() - ulT);
+        if(d != 0)
+        {
+            VfFeed();                                   // as VfIssue: a read that never lands must not bite (#435)
+        }
+        if(d >= VF_DDR_STALL_TICKS)
         {
             return 0;
         }
