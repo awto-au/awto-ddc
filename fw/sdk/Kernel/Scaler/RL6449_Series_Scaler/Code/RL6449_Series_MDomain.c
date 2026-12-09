@@ -313,8 +313,9 @@ void ScalerMDomainDisplayTimingGenDBApply(EnumDBApply enumDBApply)
 //--------------------------------------------------
 void ScalerMDomainDisplayTimingGenDBWait(void)
 {
-    // Wait Display Timing Gen double buffer
-    if(ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, _BIT6, 0) == _FALSE)
+    // Wait Display Timing Gen double buffer; DB off = nothing armed (the apply returns before arming)
+    if((ScalerGetBit(P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, _BIT7) != 0x00) &&
+       (ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, _BIT6, 0) == _FALSE))
     {
         // Disable Double Buffer
         ScalerSetBit(P0_2F_DISPLAY_FORMAT_DOUBLE_BUFFER, ~_BIT7, 0x00);

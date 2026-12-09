@@ -672,11 +672,13 @@ void ScalerVgipVgipDoubleBufferApply(EnumDBApply enumDBApply)
 void ScalerVgipVgipDoubleBufferWait(void)
 {
 #if(_FORMAT_CONVERSION_SUPPORT == _ON)
-    // Wait VGIP double buffer
-    if(ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P40_10_M2_VGIP_CTRL, _BIT5, 0) == _FALSE)
+    // Wait VGIP double buffer; DB off = nothing armed (the apply returns before arming)
+    if((ScalerGetBit(P40_10_M2_VGIP_CTRL, _BIT4) != 0x00) &&
+       (ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P40_10_M2_VGIP_CTRL, _BIT5, 0) == _FALSE))
 #else
-    // Wait VGIP double buffer
-    if(ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_10_M1_VGIP_CTRL, _BIT5, 0) == _FALSE)
+    // Wait VGIP double buffer; DB off = nothing armed (the apply returns before arming)
+    if((ScalerGetBit(P0_10_M1_VGIP_CTRL, _BIT4) != 0x00) &&
+       (ScalerTimerPollingFlagProc(_DOUBLE_BUFFER_WAIT_TIME, P0_10_M1_VGIP_CTRL, _BIT5, 0) == _FALSE))
 #endif
     {
         // Disable Double Buffer
