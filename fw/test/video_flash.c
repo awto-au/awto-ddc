@@ -91,7 +91,7 @@ enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_ARM_FRAME         0x23
 #define VF_EV_ARM_BACK          0x24
 #define VF_EV_RES_BAD           0x25                    // a run record (known version) whose check byte fails: cleared, logged
-#define VF_EV_ARM_BAD           0x26                    // armed run: first ladder probe that saw no frame (VF_W_ORIENT / VF_W_RANGE), once per run
+#define VF_EV_ARM_BAD           0x26                    // armed run at VF_ARM_LIMIT_MS: what the last ladder probe saw (VF_W_ORIENT / VF_W_RANGE)
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
 /* Flash mode run limit: datasheet worst case of one scratch-sector run on the SDK path (MX25L8006E Table: tW 40 ms, tSE 200 ms, tBP 50 us):
@@ -158,7 +158,7 @@ static u8 XD s_ucVfArmed;                               // 1 = this run was arme
 static u8 XD s_ucVfArmStep;                             // 0 = flash-frame request to make (ACTIVE), 1 = waiting for its set-up, 2 = for the frame's ladder
 static u8 XD s_ucVfArmNew;                              // AwtoMemFlashReq: 1 = set-up requested (wait for g_ucAwtoMemSetN to move), 2 = forced already
 static u8 XD s_ucVfArmN0;
-static u8 XD s_ucVfArmBad;                              // 1 = a failed ladder probe was logged this run (VF_EV_ARM_BAD)
+static u8 XD s_ucVfArmBad;                              // VF_W_* of the last failed ladder probe (VF_W_OK = none), logged at the limit
 static u16 XD s_usVfArmProbe;                           // AwtoMs of the last ladder probe
 __xdata BYTE g_ucAwtoFlashMode;                         // RL6449_Project.h: flash mode
 static u8 XD s_aucVfPort[VF_PORTS];                     // port status (cable / clock / link / DDC / AUX) at flash mode entry: changes are logged, not acted on
@@ -950,7 +950,7 @@ void AwtoVfArm(void)                                    // test cmd AWTO_TC_VFAR
         return;
     }
     s_ucVfArmStep = 0;
-    s_ucVfArmBad = 0;
+    s_ucVfArmBad = VF_W_OK;
     s_ucVfState = VF_S_ARM;
 }
 
@@ -961,6 +961,10 @@ static void VfStepArm(void)                             // flash-frame set-up do
 
     if((AwtoMs() - s_ulVfT0) >= VF_ARM_LIMIT_MS)
     {
+        if(s_ucVfArmBad != VF_W_OK)
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ARM_BAD, s_ucVfArmBad);     // once: what the last probe saw
+        }
         VfFail(VF_W_NOFRAME);
         return;
     }
@@ -996,12 +1000,8 @@ static void VfStepArm(void)                             // flash-frame set-up do
     }
     if(w != VF_W_OK)
     {
-        if(s_ucVfArmBad == 0)
-        {
-            s_ucVfArmBad = 1;
-            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ARM_BAD, w);
-        }
-        return;                                         // desktop still captured, or a frame in the wrong range: NOFRAME at the limit
+        s_ucVfArmBad = w;
+        return;                                        // desktop still captured, or a frame in the wrong range: NOFRAME at the limit
     }
     AwtoFlashFreeze();
     if(g_stAwtoFrz.ucState != AWTO_FRZ_ST_OK)

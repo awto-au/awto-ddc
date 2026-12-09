@@ -81,7 +81,7 @@ BA	22	ms	flash frame armed:flash-frame mode up after %	flash
 BA	23	ms	flash frame armed:frame seen in DDR and frozen after %	flash
 BA	24	-	flash frame armed:capture back to the SDK memory mode	flash
 BA	25	n	flash frame write before this reset:run record unreadable (magic %, check byte wrong), cleared	warning
-BA	26	n	flash frame armed:no frame ladder at DDR line 0 yet, why % (6 none, 17 ladder in the wrong range: limited-range / YCbCr host output)	warning
+BA	26	n	flash frame armed:no frame ladder at DDR line 0 in time, last probe why % (6 none, 17 ladder in the wrong range: limited-range / YCbCr host output)	warning
 D0	01	-	boot:cold power-up (RAM canary gone)	boot
 D0	02	pc	boot:watchdog bite, %	error
 D0	03	-	boot:warm reset (RAM canary kept), no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning

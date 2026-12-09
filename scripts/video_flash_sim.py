@@ -840,6 +840,8 @@ def arm_cases(r: Run, cases: list[str]) -> None:
         if case == "a-limited":                         # amdgpu HDMI YCbCr: every byte lands as 16 + v x 219 / 255 (#435 cap-state)
             r.pb.mem = {u: bytes(round(16 + x * 219 / 255) for x in d) for u, d in r.pb.mem.items()}
         r.pb.n_reads, r.pb.drop = 0, {}
+        if case == "a-limited":                         # + ladder reads that time out (unit 1, 2026-12-09: a 50 ms READ_FLAG wait bit the 44.6 ms WDT)
+            r.pb.drop = {2 * ddr_of(F.copy_base(0), "off"): 3 * 8}
         n_sys = set(r.sys_lines())
         v, ms, lines, msgs = r.run_arm(go, BUDGET + REC_INSTR * len(plan.records))
         r.ivs.on = False
@@ -860,7 +862,8 @@ def arm_cases(r: Run, cases: list[str]) -> None:
         if case == "a-limited":
             r.check(v["state"] == ST_FAIL and v["why"] == W_NOFRAME and not fl.erases and not fl.programs and ARM_LIMIT_MS <= ms
                     and r.reset_seen == 0, f"a-limited: limited-range ladder -> refused (18) after the {ARM_LIMIT_MS} ms limit, no reset", f"{v} {ms:.0f} ms")
-            r.check(sum("no frame ladder at DDR line 0 yet, why 17" in ln for ln in lines) == 1, "a-limited: the wrong-range ladder logged once")
+            r.check(sum("no frame ladder at DDR line 0 in time, last probe why 17" in ln for ln in lines) == 1,
+                    "a-limited: the wrong-range ladder logged once, at the limit")
         elif case == "a-noframe":
             r.check(v["state"] == ST_FAIL and v["why"] == W_NOFRAME and not fl.erases and not fl.programs and ARM_LIMIT_MS <= ms,
                     f"a-noframe: no frame -> refused (18) after the {ARM_LIMIT_MS} ms limit, nothing erased", f"{v} {ms:.0f} ms")
