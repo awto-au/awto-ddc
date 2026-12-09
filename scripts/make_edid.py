@@ -52,9 +52,10 @@ def dtd(clk10k, ha, hb, hfp, hsw, va, vb, vfp, vsw, hpol, vpol):
         0, 0, f])
 
 
-# 3840x2160 @60.000 Hz = CTA VIC 97 exactly: 594.00 MHz, htotal 4400 (fp176 sw88 bp296), vtotal 2250
-# (fp8 sw10 bp72), +H +V. Works on our firmware since the ~bit fix (wb-vfreq, #26); PC use, no 59.94 broadcast rates.
-DTD_4K = dtd(59400, 3840, 560, 176, 88, 2160, 90, 8, 10, 1, 1)
+# 3840x2160 @60.000 Hz IT timing: VIC 97 totals (594.00 MHz, 4400x2250, active start 384) but H sync 80 (VIC 97: 88), so
+# drm_match_cea_mode finds no VIC -> amdgpu HDMI sends full-range RGB on Broadcast RGB Automatic (#435). Same Mutter mode id
+# (3840x2160@60.000) as VIC 97 and the preferred mode wins it. Sync widths are not used by the HDMI mode path.
+DTD_4K = dtd(59400, 3840, 560, 176, 80, 2160, 90, 8, 10, 1, 1)
 # VIC 16 exact: 148.5 MHz, htotal 2200 (88/44/148), vtotal 1125 (4/5/36), +H +V
 DTD_1080 = dtd(14850, 1920, 280, 88, 44, 1080, 45, 4, 5, 1, 1)
 
@@ -88,9 +89,9 @@ def base_block(port, serial=SERIAL_TXT):
     b[20] = (0x80 | (3 << 4) | 5) if port == "dp" else 0x81   # 1.4 DP: 10 bpc + DP; 1.3: digital, DFP 1.x
     b[21], b[22] = W_MM // 10, H_MM // 10
     b[23] = 0x78                                   # gamma 2.20
-    # Feature byte, sRGB-default bit (0x04) clear: primaries are the panel's, not sRGB.
-    # 1.4: preferred=DTD1, continuous freq, RGB+YCbCr444/422; 1.3: RGB, preferred, GTF.
-    b[24] = 0x3B if port == "dp" else 0x2B
+    # Feature byte, sRGB-default bit (0x04) clear: primaries are the panel's, not sRGB. RGB only (#435).
+    # 1.4: preferred=DTD1, continuous freq, bits 4:3 = 00 RGB 4:4:4; 1.3: bits 4:3 = 01 "RGB colour display", preferred, GTF.
+    b[24] = 0x23 if port == "dp" else 0x2B
     b[25:35] = CHROMA                              # panel primaries (see PRIMARIES)
     b[35:38] = bytes.fromhex("210800")             # est. timings 640x480, 800x600, 1024x768
     # ratio codes: 0=16:10 1=4:3 2=5:4 3=16:9; unused slots = 0x0101
@@ -100,9 +101,9 @@ def base_block(port, serial=SERIAL_TXT):
     b[54:72] = DTD_4K
     b[72:90] = text_desc(0xFC, MODEL_TXT)
     b[90:108] = text_desc(0xFF, serial)
-    # range limits (0x01 = range limits only; GTF deprecated in 1.4): 24-61 Hz V (VIC 93 = 24 Hz, DMT 800x600 = 60.317 Hz;
-    # the kernel adds no DMT/GTF mode for the wider range), 15-135 kHz H, <=600 MHz pixel clock (byte = MHz/10)
-    b[108:126] = bytes([0, 0, 0, 0xFD, 0, 24, 61, 15, 135, 60, 0x01 if port == "dp" else 0x00, 0x0A] + [0x20] * 6)
+    # range limits (0x01 = range limits only; GTF deprecated in 1.4): 29-61 Hz V (VIC 95 4K30 and its 29.97 variant, DMT 800x600 =
+    # 60.317 Hz), 15-135 kHz H, <=600 MHz pixel clock (byte = MHz/10)
+    b[108:126] = bytes([0, 0, 0, 0xFD, 0, 29, 61, 15, 135, 60, 0x01 if port == "dp" else 0x00, 0x0A] + [0x20] * 6)
     b[126] = 1
     b[127] = cksum(b[:127])
     return bytes(b)
@@ -119,9 +120,9 @@ def port_vsdb(port):
     return bytes([(3 << 5) | len(pl)]) + pl
 
 
-# Production (#26 sweep 2026-11-07, test EDID on HDMI + DP): every listed rate ACTIVE in line-buffer mode. Left out:
-# 1080p24 / 23.976 (NOSIGNAL / SEARCH via FRC) and the vendor 533.12 MHz 4K DTD (i915 HDMI prunes it).
-VICS = [97, 96, 95, 94, 93, 16, 31, 34, 33, 4, 19, 62, 61, 60, 1, 2, 3]
+# Production: 60 Hz family (Dan 2026-12-09, follows #265): 4K60, 1080p60, 720p60, 640x480 / 480p 59.94, plus 4K30 (VIC 95) for
+# HDMI 1.4 / DP 1.1 sources. The host adds the x1000/1001 variants. Left out: vendor 533.12 MHz 4K DTD (i915 HDMI prunes it).
+VICS = [97, 95, 16, 4, 1, 2, 3]
 # TEST profile (EDID_PROFILE=test, sweep only, never a production unit): every mode removed on 2026-11-07, for the mode sweep
 # (#26): 4K 60/50/30/25/24 (+ x1000/1001), 1080p 60/50/30/25/24, 720p 60/50/24/25/30, SD 640x480 / 480p; DTDs 4K 533.12 MHz
 # (vendor 59.982), 2560x1600 and 1920x1200 CVT-RB, 2560x1440. Colorimetry + HDR blocks left out to make room for 4 DTDs.
@@ -141,19 +142,20 @@ def cta_block(port):
     # Speaker Allocation Block = FL/FR. Header basic-audio bit set (b[3] below). The units' embedded DAC drives the audio pins.
     d += bytes([(1 << 5) | 3, (1 << 3) | (2 - 1), 0b00000111, 0b00000111])
     d += bytes([(4 << 5) | 3, 0x01, 0x00, 0x00])
-    # Colorimetry Data Block (ext tag 0x05): byte1 0x06 = xvYCC709 + sYCC601 extended-gamut YCC;
+    # Colorimetry Data Block (ext tag 0x05): byte1 0x00 = no YCC colorimetry (RGB only, #435);
     # byte2 0x20 = sRGB colorimetry (CTA-861-H) — the panel covers sRGB, and setting it is what
     # edid-decode recommends to avoid interop issues. BT.2020 is NOT advertised (panel: DCI-P3 90%, not BT.2020).
     if not TEST:
-        d += bytes([(7 << 5) | 3, 0x05, 0x06, 0x20])
+        d += bytes([(7 << 5) | 3, 0x05, 0x00, 0x20])
     # HDR Static Metadata Data Block (ext tag 0x06): EOTF = Traditional gamma SDR only (bit0); Static
     # Metadata Type 1 supported. NO PQ(SMPTE2084)/HLG — this is a 300 cd/m2 SDR panel, not HDR10.
     if not TEST:
         d += bytes([(7 << 5) | 3, 0x06, 0x01, 0x01])
-    d += bytes([(7 << 5) | 2, 0x00, 0xCA])                 # VCDB: QY+QS (YCC/RGB quant selectable), IT/CE underscan
+    d += bytes([(7 << 5) | 2, 0x00, 0x4A])                 # VCDB: QS (RGB quant selectable; no QY: RGB only, #435), IT/CE underscan
     if port.startswith("hdmi"):
-        # HDMI 1.4 VSDB: PA 1.0.0.0 (D2) / 2.0.0.0 (D3: input 2 of the CEC root, docs/cec.md), DC_30bit+DC_Y444, legacy max TMDS 340 MHz (0x44 x 5 MHz)
-        d += bytes([(3 << 5) | 7, 0x03, 0x0C, 0x00, 0x20 if port == "hdmi-d3" else 0x10, 0x00, 0x18, 0x44])
+        # HDMI 1.4 VSDB: PA 1.0.0.0 (D2) / 2.0.0.0 (D3: input 2 of the CEC root, docs/cec.md), DC_30bit (no DC_Y444: RGB only,
+        # #435), legacy max TMDS 340 MHz (0x44 x 5 MHz)
+        d += bytes([(3 << 5) | 7, 0x03, 0x0C, 0x00, 0x20 if port == "hdmi-d3" else 0x10, 0x00, 0x10, 0x44])
         # HF-VSDB: v1, max TMDS char rate 600 MHz (0x78 x 5; i915 rejects the 533.12 MHz DTD as CLOCK_RANGE with 540), SCDC present + LTE_340Mcsc scrambling
         d += bytes([(3 << 5) | 7, 0xD8, 0x5D, 0xC4, 0x01, 0x78, 0x88, 0x00])
         # AMD FreeSync VSDB removed (business monitor, fixed 60 Hz; firmware FreeSync is off): re-add tracked in an issue
@@ -162,7 +164,9 @@ def cta_block(port):
     b = bytearray(128)
     b[0], b[1] = 0x02, 0x03
     b[2] = 4 + len(d)
-    b[3] = 0x80 | 0x40 | 0x20 | 0x10 | 1                   # underscan, basic audio, YCbCr444/422, 1 native DTD (base DTD1)
+    # underscan, basic audio, 1 native DTD (base DTD1). YCbCr 4:4:4/4:2:2 bits clear: amdgpu HDMI picks YCbCr
+    # limited range whenever listed, and the video-flash ladder needs full-range RGB (#435).
+    b[3] = 0x80 | 0x40 | 1
     b[4:4 + len(d)] = d
     o = 4 + len(d)
     b[o:o + len(dtds)] = dtds

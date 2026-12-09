@@ -1830,16 +1830,25 @@ def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int
         return _py("video_flash_check.py", "--unit", n, "--bus", _live_bus(u), "isp-read", "--expect", "pattern", *sec)   # outside the debug link
     img = [] if "--image" in extra else ["--image", _flashed(u)["image"]]
     fwmap = ["--map", str(_fwmap(u, _opt(extra, "--map")))] if extra[:1] in (["fw"], ["image"], ["send"], ["probe"]) else []   # send / probe: g_stAwtoFrz (#418)
-    if extra[:1] == ["image"] and "--changed-from" in extra and not {"--part", "--run", "--copy"} & set(extra):
+    whole = extra[:1] == ["image"] and not {"--part", "--run", "--copy"} & set(extra)
+    if whole and "--changed-from" in extra:
         new = Path(extra[extra.index("--image") + 1]) if "--image" in extra else Path(img[1])
+        old = Path(extra[extra.index("--changed-from") + 1])
+        from video_flash_check import IMG_END
+        if new.read_bytes()[:IMG_END] == old.read_bytes()[:IMG_END]:
+            log(f"video-flash: {new.name} = {old.name} in banks 0-14: nothing to send, nothing recorded (#434)")
+            return 0
+        _flash_prepare(u, int(b))                 # #404 / #434: pending settings saved before the run's self-reset
         rc = _video_install_runs(n, u, b, img, fwmap, extra, new)
         if rc == 0:
             rc = _video_install_done(u, n, new)
         return rc
+    if extra[:1] == ["image"]:
+        _flash_prepare(u, int(b))                 # every image run ends in a self-reset (#434)
     rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
     if rc and (why := _host_off(u)):
         log(f"video-flash rc={rc}{why}", "WARN")
-    if rc == 0 and extra[:1] == ["image"] and "--changed-from" in extra and not {"--part", "--run", "--copy"} & set(extra):
+    if rc == 0 and whole:                         # #434: any verified whole-image run goes in the flash record
         rc = _video_install_done(u, n, Path(img[1] if img else extra[extra.index("--image") + 1]))
     if rc == 0 and isp_verify and extra[:1] == ["image"]:  # the last sector the engine wrote (bank 0 common, boot_last)
         res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
@@ -1865,7 +1874,7 @@ def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: 
                 log(f"video-flash run {k} rc={rc}{why}", "WARN")
             return rc
         res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
-        if res.get("runs", 0) <= k:
+        if int(res.get("runs") or 0) <= k:     # no-change: 0 (an older writer wrote [], #434)
             return 0
         log(f"video-flash: run {k} of {res['runs']} done (copy {res.get('copy', '?').upper()}), unit on {new.name} except bank 14; run {k + 1} next")
     return 0
@@ -1876,6 +1885,9 @@ def _video_install_done(u: dict, n: str, new: Path) -> int:
     the writer copy as the frame's last sector (images with AwtoVfArm; the per-sector read-back CRC32 is the proof), else the legacy ISP
     session that CRC-proves the device holds NEW and writes it (rtd_flash_image --manifest-only; its exit reset boots NEW)."""
     res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
+    if res.get("nochange"):
+        log(f"video-flash: no sector of {new.name} changed: nothing written, no manifest step, record unchanged (#434)")
+        return 0
     if res.get("manifest"):
         import flash_state
         img = new.read_bytes()

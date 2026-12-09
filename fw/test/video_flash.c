@@ -91,6 +91,7 @@ enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_ARM_FRAME         0x23
 #define VF_EV_ARM_BACK          0x24
 #define VF_EV_RES_BAD           0x25                    // a run record (known version) whose check byte fails: cleared, logged
+#define VF_EV_ARM_BAD           0x26                    // armed run at VF_ARM_LIMIT_MS: what the last ladder probe saw (VF_W_ORIENT / VF_W_RANGE)
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
 /* Flash mode run limit: datasheet worst case of one scratch-sector run on the SDK path (MX25L8006E Table: tW 40 ms, tSE 200 ms, tBP 50 us):
@@ -116,6 +117,9 @@ enum { VF_MODE_CHECK, VF_MODE_SDK, VF_MODE_IMAGE, VF_MODE_ENGINE };       // s_u
 /* armed run: test cmd -> frame in DDR within the mode switch (SELECT_LIMIT_S 2.5 s, scripts/mem_mode.py) + 1.25 x the host's draw -> DDR
  * budget (LAND_S 0.25 s, video_flash_check.py); expiry = why VF_W_NOFRAME, SDK memory mode back, nothing written */
 #define VF_ARM_LIMIT_MS         2800
+/* one ladder probe per input frame (60 Hz: 16.7 ms, minus 10 %): a new frame cannot land sooner; a ladder that never matches
+ * (limited-range YCbCr from amdgpu HDMI, #435) costs ~170 probes up to VF_ARM_LIMIT_MS, not one per main pass */
+#define VF_ARM_PROBE_MS         15
 #define VF_ARM_CODES            5                       // ucGo arm codes (video_flash.h VFW_GO_ARM_*)
 static const u8 CD tcVfArmMode[VF_ARM_CODES] = {2, 4, 3, 5, VF_WS_SDK};      // arm code -> AwtoVfWriteStart mode
 
@@ -154,6 +158,8 @@ static u8 XD s_ucVfArmed;                               // 1 = this run was arme
 static u8 XD s_ucVfArmStep;                             // 0 = flash-frame request to make (ACTIVE), 1 = waiting for its set-up, 2 = for the frame's ladder
 static u8 XD s_ucVfArmNew;                              // AwtoMemFlashReq: 1 = set-up requested (wait for g_ucAwtoMemSetN to move), 2 = forced already
 static u8 XD s_ucVfArmN0;
+static u8 XD s_ucVfArmBad;                              // VF_W_* of the last failed ladder probe (VF_W_OK = none), logged at the limit
+static u16 XD s_usVfArmProbe;                           // AwtoMs of the last ladder probe
 __xdata BYTE g_ucAwtoFlashMode;                         // RL6449_Project.h: flash mode
 static u8 XD s_aucVfPort[VF_PORTS];                     // port status (cable / clock / link / DDC / AUX) at flash mode entry: changes are logged, not acted on
 __xdata BYTE g_ucAwtoFlashIgn;
@@ -944,14 +950,21 @@ void AwtoVfArm(void)                                    // test cmd AWTO_TC_VFAR
         return;
     }
     s_ucVfArmStep = 0;
+    s_ucVfArmBad = VF_W_OK;
     s_ucVfState = VF_S_ARM;
 }
 
 #pragma place group(vf_main)
 static void VfStepArm(void)                             // flash-frame set-up done -> the frame's ladder at DDR line 0 -> freeze -> the write run
 {
+    u8 XD w;
+
     if((AwtoMs() - s_ulVfT0) >= VF_ARM_LIMIT_MS)
     {
+        if(s_ucVfArmBad != VF_W_OK)
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ARM_BAD, s_ucVfArmBad);     // once: what the last probe saw
+        }
         VfFail(VF_W_NOFRAME);
         return;
     }
@@ -973,10 +986,22 @@ static void VfStepArm(void)                             // flash-frame set-up do
         }
         s_ucVfArmStep = 2;
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_ARM_MODE, (WORD)(AwtoMs() - s_ulVfT0));
+        s_usVfArmProbe = (u16)AwtoMs() - VF_ARM_PROBE_MS;
     }
-    if((VfCall(VFW_OP_ORIENT) != VF_W_OK) || (g_stAwtoVfw.ucFlip != 0))
+    if((u16)((u16)AwtoMs() - s_usVfArmProbe) < VF_ARM_PROBE_MS)
     {
-        return;                                         // desktop still captured (rotation off: the frame's ladder is at line 0)
+        return;
+    }
+    s_usVfArmProbe = (u16)AwtoMs();
+    w = VfCall(VFW_OP_ORIENT);
+    if((w == VF_W_OK) && (g_stAwtoVfw.ucFlip != 0))
+    {
+        w = VF_W_ORIENT;                                // rotation off: the frame's ladder is at line 0
+    }
+    if(w != VF_W_OK)
+    {
+        s_ucVfArmBad = w;
+        return;                                        // desktop still captured, or a frame in the wrong range: NOFRAME at the limit
     }
     AwtoFlashFreeze();
     if(g_stAwtoFrz.ucState != AWTO_FRZ_ST_OK)
