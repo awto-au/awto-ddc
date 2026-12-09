@@ -153,6 +153,15 @@ void osd_tc_b_open(BYTE ucChars, BYTE ucLines)
     ScalerSetByte(AWTO_R_FRAME_CTRL_29, ScalerGetByte(AWTO_R_FRAME_CTRL_26));
 }
 
+// Tear guard for plain-RW OSD writes: only while the overlay shows (P0_6C overlay_port_en is RW, immediate) (#436)
+static void osd_tc_tear_guard(BYTE ucEvent)
+{
+    if(ScalerOsdGetOsdEnable() == _ENABLE)
+    {
+        ScalerTimerWaitForEvent(ucEvent);
+    }
+}
+
 // Back to map A, font B on (roll-up off in the same write); the OSD itself stays as it is (no disable / enable).
 void osd_tc_b_show(void)
 {
@@ -163,7 +172,7 @@ void osd_tc_b_show(void)
     g_ucAwtoMapBTo = 0;
     s_usMapBMs = (WORD)AwtoMs();
     g_ucAwtoMapB = 1;
-    ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+    osd_tc_tear_guard(_EVENT_DEN_STOP);
     osd_tc_b_on();
 }
 
@@ -371,8 +380,7 @@ void osd_tc_win_draw(BYTE ucWin, WORD usX0, WORD usY0, WORD usX1, WORD usY1)    
     SET_OSD_WINDOW_NUMBER(ucWin);
     SET_OSD_WINDOW_ENABLE(_ENABLE);
     SET_OSD_WINDOW_BLEND_ENABLE(_ENABLE);
-    ScalerTimerWaitForEvent(_EVENT_DVS);
-    ScalerOsdDrawWindow(usX0, usY0, usX1, usY1);
+    ScalerOsdDrawWindow(usX0, usY0, usX1, usY1);     // no DVS wait, as OsdWindowDrawing (#436)
 }
 
 void osd_tc_bar_off(BYTE ucWin)

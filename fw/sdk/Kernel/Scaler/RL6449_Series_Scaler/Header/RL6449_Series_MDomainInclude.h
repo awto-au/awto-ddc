@@ -81,4 +81,5 @@
 extern void ScalerMDomainControlDBApply(void);
 extern bit ScalerMDomainMemoryCheck(void);
 extern void ScalerMDomainDisplayTimingGenDBApply(EnumDBApply enumDBApply);
+extern void ScalerMDomainDisplayTimingGenDBWait(void);
 

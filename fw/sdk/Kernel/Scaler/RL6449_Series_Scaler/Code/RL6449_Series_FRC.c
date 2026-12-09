@@ -50,7 +50,6 @@ void ScalerFRCDisplayCtrl(WORD usHorSize, WORD usVerSize);
 void ScalerFRCCompareIHFandDHF(WORD usVerSize);
 WORD ScalerFRCSetOneFrameDVTotal(void);
 void ScalerFRCOneFrameCtrl(DWORD ulIHF, DWORD ulDHF);
-void ScalerFRCWaitWriteFrameBufFinish(void);
 
 #if(_FREEZE_SUPPORT == _ON)
 void ScalerFRCDisplayFreeze(bit bEn);
@@ -162,8 +161,12 @@ void ScalerFRCInitial(void)
 //--------------------------------------------------
 void ScalerFRCEn(BYTE ucSettingPath, bit bEn)
 {
-    if((ScalerGetBit(P31_A0_I_DB_CTRL0, _BIT7) == 0x00) &&
-       ((ucSettingPath & (_FRC_CAP_MAIN_1 | _FRC_CAP_MAIN_2)) != 0x00) &&
+    // IEN_STOP only when a running capture is switched off (a write mid-frame); enabling, or disabling a stopped
+    // capture, writes nothing that is being captured (#436)
+    if((bEn == _DISABLE) &&
+       (ScalerGetBit(P31_A0_I_DB_CTRL0, _BIT7) == 0x00) &&
+       ((((ucSettingPath & _FRC_CAP_MAIN_1) != 0x00) && (ScalerGetBit(P5_27_CAP_M1_DDR_CTRL1, _BIT7) == _BIT7)) ||
+        (((ucSettingPath & _FRC_CAP_MAIN_2) != 0x00) && (ScalerGetBit(P45_27_CAP_M2_DDR_CTRL1, _BIT7) == _BIT7))) &&
        (ScalerGetBit(P0_10_M1_VGIP_CTRL, _BIT0) == _BIT0))
     {
         // Wait _EVENT_IEN_STOP before FRC Capture Disable
@@ -255,7 +258,10 @@ void ScalerFRCEn(BYTE ucSettingPath, bit bEn)
         ScalerSetBit(P45_AD_DISP_STATUS, ~_BIT4, _BIT4);
     }
 
-    if((ScalerGetBit(P31_B0_D_DB_CTRL0, _BIT7) == 0x00) &&
+    // Display off applied (0x05AD[4] latch at DVS) before the caller touches the memory; an enable joins the caller's own
+    // DVS (ScalerFRCInitial), one apply (#436)
+    if((bEn == _DISABLE) &&
+       (ScalerGetBit(P31_B0_D_DB_CTRL0, _BIT7) == 0x00) &&
        ((ucSettingPath & (_FRC_DISP_MAIN_1 | _FRC_DISP_MAIN_2)) != 0x00))
     {
         ScalerTimerWaitForEvent(_EVENT_DVS);
@@ -1260,46 +1266,6 @@ void ScalerFRCOneFrameCtrl(DWORD ulIHF, DWORD ulDHF)
 
     // Enable Osd Overlay In Case of Garbage
     ScalerSetBit(P0_6C_OVERLAY_CTRL, ~_BIT0, (pData[0] & _BIT0));
-}
-
-//--------------------------------------------------
-// Description  : Wait Capture Write Memory Block Finish
-// Input Value  : None
-// Output Value : None
-//--------------------------------------------------
-void ScalerFRCWaitWriteFrameBufFinish(void)
-{
-    if(GET_MEMORY_CONFIG() == _MEMORY_WORK_MODE)
-    {
-        // Single-buffer capture (cap_db_en = 0): the block select never toggles, the polls below would only expire (2 x 51 ms, #216)
-        if(ScalerGetBit(P5_27_CAP_M1_DDR_CTRL1, _BIT5) != 0x00)
-        {
-#if(_DISPLAY_ROTATION_SUPPORT == _ON)
-            if(GET_ROT_TYPE() != _ROT_DISABLE)
-            {
-                // Get FRC Capture Block Index
-                pData[0] = ScalerGetBit((P5_2A_CAP_M1_STATUS), _BIT6);
-
-                // Wait Write Data
-                ScalerTimerPollingFlagProc(50, P5_2A_CAP_M1_STATUS, _BIT6, ((~pData[0]) & _BIT6));
-                ScalerTimerPollingFlagProc(50, P5_2A_CAP_M1_STATUS, _BIT6, ((pData[0]) & _BIT6));
-                ScalerTimerPollingFlagProc(50, P5_2A_CAP_M1_STATUS, _BIT6, ((~pData[0]) & _BIT6));
-            }
-            else
-#endif
-            {
-                // Get FRC Capture Block Index
-                pData[0] = ScalerGetBit((P5_2A_CAP_M1_STATUS), _BIT6);
-
-                // Wait Write Data
-                ScalerTimerPollingFlagProc(50, (P5_2A_CAP_M1_STATUS), _BIT6, ((~pData[0]) & _BIT6));
-                ScalerTimerPollingFlagProc(50, (P5_2A_CAP_M1_STATUS), _BIT6, ((pData[0]) & _BIT6));
-            }
-        }
-
-        ScalerTimerWaitForEvent(_EVENT_IEN_STOP);
-        ScalerTimerWaitForEvent(_EVENT_IVS);
-    }
 }
 
 #if(_FREEZE_SUPPORT == _ON)

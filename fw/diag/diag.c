@@ -62,6 +62,11 @@ void AwtoDiagMainPass(void)
 #if(_AWTO_WDT == _ON)
         AwtoMonCache();
 #endif
+        if(GET_MODE_STATE() >= _MODE_STATUS_ACTIVE)    // once per boot (#53), on a 1 s tick once sync settled: off the sync path (#436)
+        {
+            AwtoDiagT3Mark(0);
+            AwtoDiagT3Mark(1);
+        }
     }
 #if(_AWTO_WDT == _ON)
     if((unsigned int)(usNow - usLastMon) >= AWTO_MON_MS)       // monitor: one subtract + compare per pass, the sample every AWTO_MON_MS

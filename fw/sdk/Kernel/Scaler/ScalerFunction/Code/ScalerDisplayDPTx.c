@@ -163,6 +163,9 @@ void ScalerDisplayDPTx1Initial(void)
 //--------------------------------------------------
 bit ScalerDisplayDPTx1LinkConfig(void)
 {
+    BYTE ucT0;
+    bit bAux;
+
     SET_DISPLAY_DP_TX1_LT_RESULT(_DISPLAY_DP_TX_TRAINING_NO_RESULT);
     SET_DISPLAY_DP_TX1_LT_STATE(_DISPLAY_DP_TX_TRAINING_PATTERN1);
 
@@ -173,10 +176,15 @@ bit ScalerDisplayDPTx1LinkConfig(void)
         return _FALSE;
     }
 
-    ScalerTimerDelayXms(10);
+    // Sink power state read back until D0 (SDK: blind 10 ms, kept as the bound): no wait once the sink reports it (#436)
+    ucT0 = (BYTE)AwtoMs();
+    do
+    {
+        bAux = ScalerDisplayDPTx1NativeAuxRead(0x00, 0x06, 0x00, 1, pData);
+    }
+    while(((bAux == _FALSE) || (pData[0] != 0x01)) && ((BYTE)((BYTE)AwtoMs() - ucT0) < 10));
 
-    // Read Sink Power Status
-    if(ScalerDisplayDPTx1NativeAuxRead(0x00, 0x06, 0x00, 1, pData) == _FALSE)
+    if(bAux == _FALSE)
     {
         return _FALSE;
     }
@@ -552,8 +560,12 @@ void ScalerDisplayDPTx1DisplayFormatSetting(void)
     // Enable HW Auto Calculate H Delay
     ScalerSetBit(P9C_D3_LFIFO_WL_SET, ~_BIT7, _BIT7);
 
-    // This dealy be used to wait HW circuit complete the transition from firt frame to sencond frame aviod two frame picture's diffrent size issue
-    ScalerTimerDelayXms(_DP_ONE_FRAME_TIME_MAX);
+    // HW H-delay calculation needs the first frame complete before the second (SDK: blind 45 ms, a 23 Hz frame): 2 panel DVS;
+    // timing generator not running = no DVS: 2 frames at the panel's slowest rate + 1 ms (#436)
+    if((ScalerTimerWaitForEvent(_EVENT_DVS) == _FALSE) || (ScalerTimerWaitForEvent(_EVENT_DVS) == _FALSE))
+    {
+        ScalerTimerDelayXms((2 * 10000 / _PANEL_MIN_FRAME_RATE) + 1);
+    }
 
     ScalerSetByte(P9C_D4_ARBITER_SEC_END_CNT_HB, 0x00);
     ScalerSetByte(P9C_D5_ARBITER_SEC_END_CNT_LB, 0x47);

@@ -84,4 +84,5 @@ extern void ScalerVgipSetDigitalCaptureStatus(bit bEnable);
 #if(_HW_GLOBAL_DB_TYPE != _GLOBAL_DB_GEN_I)
 extern void ScalerVgipDoubleBufferEnable(bit bEnable);
 extern void ScalerVgipVgipDoubleBufferApply(EnumDBApply enumDBApply);
+extern void ScalerVgipVgipDoubleBufferWait(void);
 #endif

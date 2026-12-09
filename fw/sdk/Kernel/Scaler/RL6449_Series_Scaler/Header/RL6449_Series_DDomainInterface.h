@@ -31,6 +31,8 @@
 //****************************************************************************
 
 extern void ScalerDDomainBackgroundEnable(bit bEnable);
+extern bit ScalerDDomainBackgroundForced(void);
+extern bit ScalerDDomainTearGuard(void);
 extern void ScalerDDomainBackgroundSetColor(BYTE ucRed, BYTE ucGreen, BYTE ucBlue);
 
 #if((_OGC_SUPPORT == _ON) || (_OCC_SUPPORT == _ON) || (_OGC_DICOM_SUPPORT == _ON))

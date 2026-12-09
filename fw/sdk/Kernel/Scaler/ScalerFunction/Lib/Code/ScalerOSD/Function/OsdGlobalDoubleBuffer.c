@@ -42,6 +42,7 @@
 // FUNCTION DECLARATIONS
 //****************************************************************************
 void ScalerOsdGlobalDoubleBuffer(bit bEnableDisable);
+bit ScalerOsdGetGlobalDoubleBuffer(void);
 
 
 //****************************************************************************
@@ -55,6 +56,12 @@ void ScalerOsdGlobalDoubleBuffer(bit bEnableDisable);
 void ScalerOsdGlobalDoubleBuffer(bit bEnableDisable)
 {
     ScalerSetBit(P0_93_OSD_MISC_PORT, ~(_BIT7), ((BYTE)(bEnableDisable) << 7));
+}
+
+// _ENABLE: OSD register writes latch at the next frame (#436)
+bit ScalerOsdGetGlobalDoubleBuffer(void)
+{
+    return (ScalerGetBit(P0_93_OSD_MISC_PORT, _BIT7) == _BIT7);
 }
 
 /*

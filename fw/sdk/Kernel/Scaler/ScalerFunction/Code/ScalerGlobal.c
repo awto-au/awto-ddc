@@ -256,8 +256,7 @@ void ScalerGlobalResetProc(BYTE ucResetTarget, BYTE ucGetInputPort)
 
             if(ucResetTarget == _MODE_ACTION_RESET_TO_DISPLAY_SETTING)
             {
-                // Set Background Color to Black
-                ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
+                // Set Background Color to Black; no DEN_STOP wait: at most one part-black frame before the reset blanks it (#436)
                 ScalerDDomainBackgroundSetColor(0, 0, 0);
                 ScalerDDomainBackgroundEnable(_ENABLE);
             }

@@ -21,6 +21,7 @@ import fw_sim as S
 
 LOG = S.ROOT / "tmp/logs/pump_sim.log"
 MIN_DELAY_MS = 2         # the boot path has no longer delay once the engine is ours (45 ms ones come while the SDK still parks it at 0x3D)
+AFTER_BOOT_S = 0.8       # wait for the delay past boot: audio set-up's 20 ms delay comes ~615 ms after ACTIVE (sim, d3528d27), x 1.25; expiry = FAIL
 OUR_SLAVE = 0x6E         # AWTO_DDCCI_WR_ADDR in IIC_1_SET_SLAVE: set by the firmware's first poll
 SET_VALUE = 77
 REPLY_MARGIN = 0.25      # limit = (1 - margin) x N ms x measured instr/ms; fails 'X instr ... limit L' (docs/sim.md)
@@ -96,6 +97,9 @@ def run(binp: Path, mapp: Path, mode: str = "1080p60", phase: float = 0.0, extra
     bus.m.stub("ScalerTimerDelayXms", on_delay)
     try:
         bus.boot()
+        t_end = bus.now() + AFTER_BOOT_S
+        while "t_in" not in got and bus.now() < t_end:      # #436 took the boot path's short delays: the first ACTIVE work has the next
+            bus.wait(0.01)
         if "t_in" not in got:
             return {}
         i0, t0 = bus.m.instr, bus._t2()
@@ -127,7 +131,7 @@ def main() -> int:
         say(f"{'PASS' if ok else 'FAIL'} {name} {detail}")
 
     r = run(a.bin, a.map, a.mode, a.phase)
-    check("a delay of >= 2 ms with the engine ours was reached", "t_in" in r, "none in the boot path" if "t_in" not in r else f"{r['n']} ms at {r['t_in'] * 1000:.0f} ms")
+    check("a delay of >= 2 ms with the engine ours was reached", "t_in" in r, f"none in the boot path or {AFTER_BOOT_S} s after" if "t_in" not in r else f"{r['n']} ms at {r['t_in'] * 1000:.0f} ms")
     if r:
         fr = r["reply"]
         chk = 0x50
