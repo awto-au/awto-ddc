@@ -230,6 +230,7 @@ void ScalerMDomainMemorySettings(StructSDRAMDataInfo *pstFIFOSize)
 // Input Value  : None
 // Output Value : M domain check pass or fail
 //--------------------------------------------------
+static __xdata WORD s_usAwtoMemFirst;           // #216: the first frame's status when the memory check ran again
 static __xdata BYTE s_ucAwtoMdFail;              // #353: the final check that failed (AWTO_MSTEP_FAIL_*), 0 = passed; XDATA: no DATA overlay cost
 bit ScalerMDomainControl(void)
 {
@@ -238,6 +239,7 @@ bit ScalerMDomainControl(void)
 
     AWTO_MSTEP(1, 0, 0);
     AwtoTrimStop();
+    g_ucAwtoDpllNew = 0;                        // set by this set-up's DPLL set (ScalerPLLSetDPLLFreqMN)
     AwtoFreqInvalidate();
     ScalerMDomainMemorySettings(&stFIFOScaling);
 
@@ -444,6 +446,19 @@ bit ScalerMDomainControl(void)
     s_ucAwtoMdFail = (ScalerMDomainMemoryCheck() == _FALSE) ? AWTO_MSTEP_FAIL_MEM :
                  (ScalerMeasureInputActiveRegionChange() == _TRUE) ? AWTO_MSTEP_FAIL_REGION :
                  (ScalerMDomainDisplayTimingGenCheck() == _FALSE) ? AWTO_MSTEP_FAIL_TGEN : 0;    // the SDK's || order
+    if((s_ucAwtoMdFail == AWTO_MSTEP_FAIL_MEM) && (g_ucAwtoDpllNew != 0))
+    {
+        // #216: the first frame after a DPLL power-up can flag a FIFO overflow (P0_02[1]); the next is clean (unit 3).
+        // The SDK's in-line fine tune (2 DVS) hid it. One input frame more, then the SDK's checks again.
+        s_usAwtoMemFirst = AWTO_MEAS_P0_02_0C();
+        ScalerSetByte(P0_02_STATUS0, 0xFF);
+        ScalerSetBit(P0_0C_WATCH_DOG_CTRL0, ~_BIT0, _BIT0);
+        ScalerTimerWaitForEvent(_EVENT_IVS);
+        s_ucAwtoMdFail = (ScalerMDomainMemoryCheck() == _FALSE) ? AWTO_MSTEP_FAIL_MEM :
+                         (ScalerMeasureInputActiveRegionChange() == _TRUE) ? AWTO_MSTEP_FAIL_REGION :
+                         (ScalerMDomainDisplayTimingGenCheck() == _FALSE) ? AWTO_MSTEP_FAIL_TGEN : 0;
+        AwtoSyncPush(AWTO_SYNC_EV_MSTEP, AWTO_MSTEP_MEM_AGAIN, s_usAwtoMemFirst);
+    }
     if(s_ucAwtoMdFail != 0)
     {
         DebugMessageScaler("MemoryCheck Fail in Display Setting", GET_MEMORY_SELECT());

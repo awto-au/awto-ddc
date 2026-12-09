@@ -22,6 +22,7 @@
 #include "ScalerFunctionInclude.h"
 
 static __xdata BYTE s_ucAwtoTrimSt;             // awto #216: AwtoTrimTask state (end of file)
+__xdata BYTE g_ucAwtoDpllNew;                   // #216: the last DPLL set powered it up or changed M (not offset only)
 
 //****************************************************************************
 // DEFINITIONS / MACROS
@@ -844,6 +845,7 @@ void ScalerPLLSetDPLLFreqMN(DWORD ulFreq)
         usMcode = (usMcode + (pData[14] / 2)) / pData[14];
     }
 
+    g_ucAwtoDpllNew = (ucDPLLSettingState != _DPLL_SET_OFFSET) ? 1 : 0;
     switch(ucDPLLSettingState)
     {
         case _DPLL_SET_POWER_OFF:
@@ -2577,15 +2579,14 @@ void ScalerDPLLFineTuneFrameSyncFrameBuffer(void)
 
 //--------------------------------------------------
 // awto #216: the frame-buffer DCLK fine tune after the picture is on (Dan 2026-12-09): AwtoTrimArm in the set-up,
-// AwtoTrimTask each main-loop pass counts DVS events (no waits), then measures + trims once. Same timing as the last trim:
-// its offset again at arm, no measure; first set-up since boot: in line. All log the last line + buffer status 2 frames later.
+// AwtoTrimTask each main-loop pass counts DVS events (no waits), then measures + trims once. Same timing as the last
+// finished trim: its offset again at arm, no measure. Boot too (#216). All log the last line + buffer status 2 frames later.
 //--------------------------------------------------
-static __xdata BYTE s_ucAwtoTrimHow;            // AWTO_TRIM_HOW_*: 0 measured here, 1 stored trim reused, 2 measured in the set-up
-static __xdata BYTE s_ucAwtoTrimHave;           // a set-up since boot armed a trim
+static __xdata BYTE s_ucAwtoTrimHow;            // AWTO_TRIM_HOW_*: 0 measured here, 1 stored trim reused
 static __xdata WORD s_usAwtoTrimT;              // (WORD)AwtoMs() at ACTIVE, then at the trim
 static __xdata WORD s_usAwtoTrimMs;             // ACTIVE to the trim done
 static __xdata WORD s_usAwtoTrimOfs;            // offset register after the trim (P1_C4[4:0] << 8 | P1_C5)
-static __xdata DWORD s_ulAwtoTrimDclk;          // GET_D_CLK_FREQ() after the trim
+static __xdata DWORD s_ulAwtoTrimDclk;          // GET_D_CLK_FREQ() after the trim; 0 = no finished trim for the stored key
 static __xdata WORD s_pusAwtoTrimKey[AWTO_TRIM_KEY_N];     // input H / V total, H width, V height, V freq, offset register: before the trim
 static __xdata DWORD s_ulAwtoTrimKeyDclk;       // GET_D_CLK_FREQ() before the trim; 0 = nothing stored
 static __xdata WORD s_pusAwtoTrimNow[AWTO_TRIM_KEY_N];
@@ -2615,6 +2616,14 @@ static BYTE AwtoTrimSame(void)                  // 1 = the set-up's timing is th
         s_pusAwtoTrimKey[ucI] = s_pusAwtoTrimNow[ucI];
     }
     s_ulAwtoTrimKeyDclk = GET_D_CLK_FREQ();
+    if(s_ulAwtoTrimDclk == 0)
+    {
+        ucSame = 0;                             // no finished trim for this key: a failed set-up stored the key only
+    }
+    if(ucSame == 0)
+    {
+        s_ulAwtoTrimDclk = 0;                   // the stored result is for the old key until this one's trim finishes
+    }
     return ucSame;
 }
 
@@ -2637,15 +2646,6 @@ void AwtoTrimArm(void)                          // the set-up's fine tune point 
         ScalerPLLSetDPLLOffset(s_usAwtoTrimOfs & AWTO_TRIM_OFS_VAL);
         SET_D_CLK_FREQ(s_ulAwtoTrimDclk);
     }
-    else if(s_ucAwtoTrimHave == 0)
-    {
-        // first set-up since boot: in line, as the SDK (untrimmed it failed its memory check with a FIFO overflow, then NO SUPPORT; #216)
-        ScalerDPLLFineTuneFrameSyncFrameBuffer();
-        s_usAwtoTrimOfs = AwtoTrimOfsReg();
-        s_ulAwtoTrimDclk = GET_D_CLK_FREQ();
-        s_ucAwtoTrimHow = AWTO_TRIM_HOW_INLINE;
-    }
-    s_ucAwtoTrimHave = 1;
     s_ucAwtoTrimSt = AWTO_TRIM_ARMED;
 #else
     ScalerDPLLFineTuneFrameSyncFrameBuffer();

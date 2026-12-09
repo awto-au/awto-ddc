@@ -989,7 +989,7 @@ fn	_AwtoTmdsRx3Hs	6	0x413f	14
 fn	_AwtoTmdsStuck	9	0x871e	114
 fn	_AwtoTo255	6	0xa214	28
 fn	_AwtoTrimArg	5	0x47b5	31
-fn	_AwtoTrimArm	1	0x60a5	176
+fn	_AwtoTrimArm	1	0x9677	212
 fn	_AwtoTrimCheckLog	5	0x869d	219
 fn	_AwtoTrimLog	5	0x940a	165
 fn	_AwtoTrimOfsReg	1	0x6155	31
@@ -1867,7 +1867,7 @@ fn	_ScalerMDomainAspectOriginMode	0	0x48a5	18
 fn	_ScalerMDomainCalculateDclkDVtotal	1	0x558f	1578
 fn	_ScalerMDomainCheckDisplayFormat	13	0x45d1	225
 fn	_ScalerMDomainCheckDisplaySetting	1	0x5bb9	1018
-fn	_ScalerMDomainControl	1	0x9f5c	593
+fn	_ScalerMDomainControl	1	0xa907	869
 fn	_ScalerMDomainControlDBApply	1	0x12ea	797
 fn	_ScalerMDomainDHVtotalFinetune	C	0x0e07	669
 fn	_ScalerMDomainDHtotalFinetune	C	0x10a4	540

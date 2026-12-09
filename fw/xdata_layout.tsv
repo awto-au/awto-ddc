@@ -1,9 +1,8 @@
 # module	hole	offset	slot   (scripts/xdata_layout.py; one fixed XDATA slot per module, fw/xdata_layout.tsv)
 keytest	0xd700	0	154
-ScalerMDomain	0xd700	154	135
+ScalerPLL	0xd700	154	110
 awto_settings_menu	0xd700	289	134
 awto_osd_ui	0xd700	423	125
-ScalerPLL	0xd700	548	109
 ddcci	0xd700	657	91
 RTD2014NVRamOsd	0xd700	748	89
 UserCommonNVRamSystem	0xd700	837	85
@@ -130,6 +129,7 @@ SysCec	0xe380	40	1
 __ovl	0xe380	41	1
 flash_screen	0xe380	42	1
 osd_rot	0xe380	43	1
+ScalerMDomain	0xe380	44	137
 sync	0xe780	37	772
 ScalerCommonDebug	0xe780	809	363
 console	0xe780	1172	354

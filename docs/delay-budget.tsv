@@ -34,7 +34,7 @@ ScalerFlashErasePage	main	200000	200000	sector erase halts the MCU until the fla
 ScalerFmtCnv420To422FinalSetting	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerFmtCnvFinalSetting	main	360000		4 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerGlobalResetProc	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
-ScalerMDomainControl	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
+ScalerMDomainControl	main	270000		3 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerMDomainControlDBApply	main	1080000		12 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerMDomainGetDisplayActiveRegion	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerMcuGpioInitial	main	20000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
