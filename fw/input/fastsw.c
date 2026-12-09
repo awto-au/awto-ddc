@@ -318,7 +318,7 @@ void AwtoSwFastPoll(void)                       // once per main-loop pass: fini
         s_usAwtoWokeMs = ((WORD)AwtoMs());
         g_ucAwtoWakePending = 0;
 #endif
-        ScalerGlobalFirstActiveProc(GET_SOURCE_TYPE(g_ucSearchIndex), SysSourceGetInputPort());
+        AwtoFastScalerFirstActive(GET_SOURCE_TYPE(g_ucSearchIndex), SysSourceGetInputPort());     // watchdog armed at the first clear
         AwtoSyncSettle();
         UserCommonInterfaceOsdActiveProc();     // NVRAM search port, DDC/CI (debug slave) to the new port, info pop-up, unblank
         s_ucAwtoFastWatch = 1;

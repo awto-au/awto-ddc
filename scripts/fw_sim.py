@@ -772,11 +772,13 @@ def video_devs(img: bytes, mode: str = "1080p60", fault: str | None = None, port
     """Devs for a board with a stable HDMI source on D2 (#38): regdb reset values, D2 cable pin (low = connected) and no
     D3 cable, DPCD access port (DP Rx1), the HDMI measure/auto-function results. Returns (devs, hdmi).
     fault="underflow": P0_02 bit0 (M-domain FIFO underflow) re-sets after every clear, as in the unit-3 4K60 register dump
-    tmp/regs/AWT26110003-20261105-181408.json (P0_02 = 0x01; the vendor dump 180523 has 0x00) (#26)."""
+    tmp/regs/AWT26110003-20261105-181408.json (P0_02 = 0x01; the vendor dump 180523 has 0x00) (#26).
+    P31_C0 bit 6 (IMD double-buffer apply) reads 0 after the write: the unit clears it at the next IVS / DVS; left set, every
+    polled apply expired after 168 ms and turned the IMD double buffer off (#438)."""
     hdmi = HdmiInput(mode)
     return [regdb_cells(), FlashDev(img), IicSlave(), Cells(CABLE[port]),
             IndPort((0xBAC1, 0xBAC2, 0xBAC3), 0xBAC4), DdrPort(),
-            W1C({0x0002: 0xFF, 0x000C: 0x01, 0x1603: 0xFF, 0x1616: 0x70, 0x3003: 0xF0, 0x3016: 0x70},
+            W1C({0x0002: 0xFF, 0x000C: 0x01, 0x1603: 0xFF, 0x1616: 0x70, 0x3003: 0xF0, 0x3016: 0x70, 0x31C0: 0x40},
                 FAULTS[fault] if fault else None), hdmi, ChipReset(), FlashHalt(), EdpPanel()], hdmi
 
 

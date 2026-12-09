@@ -147,7 +147,26 @@ void AwtoFastScalerClearStatus(BYTE ucFirst)    // after the switch: first call 
     ScalerSetByte(P16_03_MEAS_ERROR_FLG0, 0xFF);
 }
 
-BYTE AwtoFastScalerStatus(void)                // P0_02 HV-sync error / FIFO bits and the watchdog flag P0_0C bit0
+// ScalerGlobalFirstActiveProc minus its ScalerGlobalWatchDog(_ENABLE): AwtoFastScalerClearStatus(_TRUE) made the same
+// writes on the same display timing; a second one = one more IMD double-buffer apply poll before the unblank (#438)
+void AwtoFastScalerFirstActive(BYTE ucSourceType, BYTE ucPort)
+{
+    ScalerGlobalDoubleBufferEnable(_ENABLE);
+#if((_DVI_SUPPORT == _ON) || (_HDMI_SUPPORT == _ON))
+    if((ucSourceType == _SOURCE_DVI) || (ucSourceType == _SOURCE_HDMI))
+    {
+        ScalerTMDSFirstActiveProc(ucPort, ucSourceType);
+    }
+#endif
+#if(_DP_SUPPORT == _ON)
+    if(ucSourceType == _SOURCE_DP)
+    {
+        ScalerDpFirstActiveProc(ucPort);
+    }
+#endif
+}
+
+BYTE AwtoFastScalerStatus(void)               // P0_02 HV-sync error / FIFO bits and the watchdog flag P0_0C bit0
 {
     return (ScalerGetBit(P0_02_STATUS0, (_BIT6 | _BIT5 | _BIT1 | _BIT0)) | ScalerGetBit(P0_0C_WATCH_DOG_CTRL0, _BIT0) << 7);
 }

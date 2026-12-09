@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 38
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1438	11	0x404b	21
-const	_AwtoPutIniFlg_tName_10000_3011	7	0x05f1	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1439	11	0x404b	19
+const	_AwtoPutIniFlg_tName_10000_3012	7	0x05f1	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1416	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1417	C	0x23a5	90
 const	___str_0	7	0x0072	27
 const	___str_1	9	0x007c	38
 const	___str_10	7	0x008d	11
@@ -304,7 +304,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1440	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1441	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -636,6 +636,7 @@ fn	_AwtoFastNear	0	0x8549	44
 fn	_AwtoFastSameBytes	0	0x8575	50
 fn	_AwtoFastScalerApply	0	0x85a7	518
 fn	_AwtoFastScalerClearStatus	0	0x87ad	47
+fn	_AwtoFastScalerFirstActive	0	0x3ee3	60
 fn	_AwtoFastScalerMatch	0	0x87dc	519
 fn	_AwtoFastScalerMeasureOk	7	0x9ade	48
 fn	_AwtoFastScalerSave	13	0x6982	327
@@ -2854,6 +2855,7 @@ stub	0__ScalerAudioDACSetState	0	0xa0b2	8
 stub	0__ScalerAudioLoadStableICodeEvent	0	0x9ffa	8
 stub	0__ScalerDebug	0	0xa0c2	8
 stub	0__ScalerDisplaySelectDVFMode	0	0xa12a	8
+stub	0__ScalerDpFirstActiveProc	0	0xa132	8
 stub	0__ScalerDpResetProc	0	0xa122	8
 stub	0__ScalerDpRx1ChangeDpcdVersion	0	0xa002	8
 stub	0__ScalerDpRx1ChangeHdcpDpcdCapability	0	0xa0d2	8
@@ -2868,13 +2870,13 @@ stub	0__ScalerDpRx1SetDpcdValueHM	0	0xa10a	8
 stub	0__ScalerDpRx1StableDetect	0	0xa11a	8
 stub	0__ScalerGlobalDoubleBufferConfigReset	0	0xa00a	8
 stub	0__ScalerGlobalDoubleBufferEnable	0	0xa012	8
-stub	0__ScalerGlobalFirstActiveProc	0	0xa132	8
 stub	0__ScalerMDomainSetDisplayFormat	0	0xa13a	8
 stub	0__ScalerMeasureSetOfflineMeasure	0	0xa01a	8
 stub	0__ScalerMeasureWatchdogStatus	0	0xa142	8
 stub	0__ScalerPLLSetDPLLSSC	0	0xa14a	8
 stub	0__ScalerSyncClrUrgentEventFlg	0	0xa0ca	8
 stub	0__ScalerSyncGetInputPixelClk	0	0xa022	8
+stub	0__ScalerTMDSFirstActiveProc	0	0x3f1f	8
 stub	0__ScalerTMDSHdmi2FormatResetEvent	0	0xa032	8
 stub	0__ScalerTMDSHdmiPacketDetectEvent	0	0xa03a	8
 stub	0__ScalerTMDSHdmiWatchDog	0	0xa042	8
