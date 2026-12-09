@@ -100,9 +100,9 @@ def base_block(port, serial=SERIAL_TXT):
     b[54:72] = DTD_4K
     b[72:90] = text_desc(0xFC, MODEL_TXT)
     b[90:108] = text_desc(0xFF, serial)
-    # range limits (0x01 = range limits only; GTF deprecated in 1.4): 59-61 Hz V (60 Hz modes only, Dan 2026-12-09: 59.94 x1000/1001
-    # variants, DMT 800x600 = 60.317 Hz), 15-135 kHz H, <=600 MHz pixel clock (byte = MHz/10)
-    b[108:126] = bytes([0, 0, 0, 0xFD, 0, 59, 61, 15, 135, 60, 0x01 if port == "dp" else 0x00, 0x0A] + [0x20] * 6)
+    # range limits (0x01 = range limits only; GTF deprecated in 1.4): 29-61 Hz V (VIC 95 4K30 and its 29.97 variant, DMT 800x600 =
+    # 60.317 Hz), 15-135 kHz H, <=600 MHz pixel clock (byte = MHz/10)
+    b[108:126] = bytes([0, 0, 0, 0xFD, 0, 29, 61, 15, 135, 60, 0x01 if port == "dp" else 0x00, 0x0A] + [0x20] * 6)
     b[126] = 1
     b[127] = cksum(b[:127])
     return bytes(b)
@@ -119,9 +119,9 @@ def port_vsdb(port):
     return bytes([(3 << 5) | len(pl)]) + pl
 
 
-# Production: 60 Hz family only (Dan 2026-12-09, follows #265): 4K60, 1080p60, 720p60, 640x480 / 480p 59.94. The host adds the
-# x1000/1001 (59.94) variants. Left out: vendor 533.12 MHz 4K DTD (i915 HDMI prunes it).
-VICS = [97, 16, 4, 1, 2, 3]
+# Production: 60 Hz family (Dan 2026-12-09, follows #265): 4K60, 1080p60, 720p60, 640x480 / 480p 59.94, plus 4K30 (VIC 95) for
+# HDMI 1.4 / DP 1.1 sources. The host adds the x1000/1001 variants. Left out: vendor 533.12 MHz 4K DTD (i915 HDMI prunes it).
+VICS = [97, 95, 16, 4, 1, 2, 3]
 # TEST profile (EDID_PROFILE=test, sweep only, never a production unit): every mode removed on 2026-11-07, for the mode sweep
 # (#26): 4K 60/50/30/25/24 (+ x1000/1001), 1080p 60/50/30/25/24, 720p 60/50/24/25/30, SD 640x480 / 480p; DTDs 4K 533.12 MHz
 # (vendor 59.982), 2560x1600 and 1920x1200 CVT-RB, 2560x1440. Colorimetry + HDR blocks left out to make room for 4 DTDs.

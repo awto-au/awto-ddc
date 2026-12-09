@@ -15,8 +15,8 @@ def test_edid_rgb_only(port):
         assert (e[H.FEAT] >> 3) & 3 == 1          # 1.3: "RGB colour display"
     assert e[128] == H.CTA_TAG and e[128 + H.CTA_FLAGS] & 0x30 == 0
     assert not H.edid_ycbcr444(e)
-    assert e[132] >> 5 == 2 and set(e[133:133 + (e[132] & 0x1F)]) == {97, 16, 4, 1, 2, 3}   # 60 Hz family only (Dan 2026-12-09)
-    assert e[108 + 3] == 0xFD and (e[108 + 5], e[108 + 6]) == (59, 61)                    # range limits 59-61 Hz V
+    assert e[132] >> 5 == 2 and set(e[133:133 + (e[132] & 0x1F)]) == {97, 95, 16, 4, 1, 2, 3}   # 60 Hz family + 4K30 (Dan 2026-12-09)
+    assert e[108 + 3] == 0xFD and (e[108 + 5], e[108 + 6]) == (29, 61)                        # range limits 29-61 Hz V (4K29.97)
     colorimetry =e.find(bytes([0xE3, 0x05]), 132)
     assert colorimetry > 0 and e[colorimetry + 2] == 0 and e[colorimetry + 3] == 0x20     # no xvYCC / sYCC; sRGB kept
     vcdb = e.find(bytes([0xE2, 0x00]), 132)
