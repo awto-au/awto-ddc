@@ -33,6 +33,7 @@ FRZ_SPLIT, FRZ_TRIES = 2, 3                    # AWTO_FRZ_ST_SPLIT, AWTO_FRZ_TRI
 CAP_CTRL1, CAP_FRZ_EN = (0x0527, 0x4527), 0x04  # regdb CAP_M1_DDR_CTRL1 / CAP_M2_DDR_CTRL1, cap_frz_en
 SET_DISP_ROTATE, ROT_180 = 32, 1                # registry id 32 disp_rotate, value 180 (card_window_sim)
 CHIP_UNITS = 1 << 22                           # one chip = 2^22 units of 8 B; capture addresses wrap there (docs/ddr-map.md)
+CMD_S = 0.03      # test cmd consumed (one main pass, ~3 ms) before the re-run's M-domain lines (hardware: +37 ms); x~1 (sim time)
 STEP_S = 1.0      # one display-setting re-run: 217 ms on hardware (#26 meas4k), FineTune + IVS waits; x ~4 for the frame-buffer path
 
 
@@ -127,12 +128,12 @@ def main() -> int:
         say(f"  {'PASS' if ok else 'FAIL'} {what}")
         fails += 0 if ok else 1
 
-    def cmd(c):
+    def cmd(c, wait_s=STEP_S):
         addr = s.diag + T.TESTCMD_OFF
         b = s.bus
         if not (b.write(0x6A, 0x01, bytes([addr >> 8])) and b.write(0x6A, 0x03, bytes([c])) and b.write(0x6A, 0x3B, bytes([addr & 0xFF]))):
             say(f"  test cmd 0x{c:02X} NAK")
-        b.wait(STEP_S)
+        b.wait(wait_s)
 
     try:
         s.boot()
@@ -157,8 +158,10 @@ def main() -> int:
             # sim: event flags are plain cells, the IVS flag reads set after its clear -> every try counts as split (hardware proves the same-frame path)
             check(st[1] == FRZ_SPLIT and st[2] == FRZ_TRIES and "on all 3 tries, capture left live" in t, "freeze: 3 tries, split logged (sim IVS flag)")
             check(frz_bits == [0, 0], "split: both chips left live (cap_frz_en 0)")
-            cmd(0x0D)
+            cmd(0x0D, CMD_S)                 # read before the re-run: its M-domain step lines (#216, 24) push the unfreeze line out of the tail
             t = new_lines("test cmd 0x0D after the freeze")
+            s.bus.wait(STEP_S - CMD_S)
+            t += "\n" + new_lines("test cmd 0x0D re-run")
             check("capture unfrozen on M1 + M2 together" in t, "0x0D unfreezes both chips")
             if not a.rotate:
                 check("memory select:frame-sync line buffer" in t, "memory select -> line buffer")
