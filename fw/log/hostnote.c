@@ -337,9 +337,9 @@ static BYTE AwtoDlInit(void)                        // first drain whose header 
         return 0;                                   // not answering: the next drain asks again; a failed read must not look like an empty DDR (that starts a new generation)
     }
     ucOk = (s_aucDl[0] == AWTO_DLOG_HDR_ID) && (s_aucDl[1] == 'L') && (s_aucDl[2] == AWTO_DLOG_HDR_VER) && (AwtoDlSum() == s_aucDl[15]);
-    if((ucOk == 0) && (++s_ucDlBadHdr < AWTO_DLOG_HDR_TRIES))
+    if((ucOk == 0) && (AwtoBootReason() != AWTO_BOOT_COLD) && (++s_ucDlBadHdr < AWTO_DLOG_HDR_TRIES))
     {
-        return 0;                                   // #391 a host read between our address and command writes gives another burst: read again next drain
+        return 0;                                   // #391 a host read between our address and command writes gives another burst: read again next drain (warm: history at stake)
     }
     g_ulAwtoBootAbs -= g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;        // its distance from the ring end stays: re-added below
     g_ulAwtoEpAbs -= g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;

@@ -45,7 +45,7 @@ Host: `scripts/dram_log.py`, `sync_log.py` (`read_ring` version 4, `--dram`), `u
 - Host (`dram_log.py`): a burst that fails its check is read again, `READ_TRIES` 3; the same wrong bytes twice = the slot holds other data (one read each for the rest of such a run).
 - `snapshot`: header before and after the range; a generation change = error (no entries, cursor kept); a moved hint / boot is normal. Status `ok` / `partial` (`missing` runs) / `error`; `end` = next cursor (stops at an unread slot); `cursor_reset` when `--since-gen` differs or `--since` is past the ring end.
 - Saver (`unit_log.py`) state `{abs, gen}`; an error raises (no fallback to the XDATA ring). GUI follow cursor = `end`, not the ring end.
-- Firmware `AwtoDlInit`: a header that answers but fails its check is read again at the next 2 drains (`AWTO_DLOG_HDR_TRIES`) before a new generation.
+- Firmware `AwtoDlInit`, warm boot: a header that answers but fails its check is read again at the next 2 drains (`AWTO_DLOG_HDR_TRIES`) before a new generation. Not on a cold boot: the delay costs tail room there (boot_sim / panel_sim lost lines) and a cold boot starts a new generation anyway.
 
 ## DDR not usable during boot init
 - Measured on unit 3 (2026-11-22, first image): writes made during the boot init (header at `AwtoSyncInit`, forced flushes) were accepted by the port and lost; from the first main-loop pass on they stick.
