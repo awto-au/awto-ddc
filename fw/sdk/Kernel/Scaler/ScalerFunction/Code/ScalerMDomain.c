@@ -239,7 +239,6 @@ bit ScalerMDomainControl(void)
 
     AWTO_MSTEP(1, 0, 0);
     AwtoTrimStop();
-    g_ucAwtoDpllNew = 0;                        // set by this set-up's DPLL set (ScalerPLLSetDPLLFreqMN)
     AwtoFreqInvalidate();
     ScalerMDomainMemorySettings(&stFIFOScaling);
 
@@ -446,10 +445,10 @@ bit ScalerMDomainControl(void)
     s_ucAwtoMdFail = (ScalerMDomainMemoryCheck() == _FALSE) ? AWTO_MSTEP_FAIL_MEM :
                  (ScalerMeasureInputActiveRegionChange() == _TRUE) ? AWTO_MSTEP_FAIL_REGION :
                  (ScalerMDomainDisplayTimingGenCheck() == _FALSE) ? AWTO_MSTEP_FAIL_TGEN : 0;    // the SDK's || order
-    if((s_ucAwtoMdFail == AWTO_MSTEP_FAIL_MEM) && (g_ucAwtoDpllNew != 0))
+    if(s_ucAwtoMdFail == AWTO_MSTEP_FAIL_MEM)
     {
-        // #216: the first frame after a DPLL power-up can flag a FIFO overflow (P0_02[1]); the next is clean (unit 3).
-        // The SDK's in-line fine tune (2 DVS) hid it. One input frame more, then the SDK's checks again.
+        // #216: the first set-up since boot flags an M1 FIFO overflow (P0_02[1]) on its first frame; the next is clean.
+        // The SDK's in-line fine tune (2 DVS) hid it. One input frame more, then the SDK's checks: 1 frame, not a set-up.
         s_usAwtoMemFirst = AWTO_MEAS_P0_02_0C();
         ScalerSetByte(P0_02_STATUS0, 0xFF);
         ScalerSetBit(P0_0C_WATCH_DOG_CTRL0, ~_BIT0, _BIT0);

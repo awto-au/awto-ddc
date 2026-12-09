@@ -324,7 +324,7 @@ E2	2A	n	buffer status % (WD ctrl0 x 256 + status0)
 E2	2C	n	DCLK fine tune (frame buffer):same timing as the last trim, offset % reused, no measure
 E2	2F	msn	check % later:last line %
 E2	32	n	buffer status % (WD ctrl0 x 256 + status0)
-E2	3C	x	M-domain set-up:memory check again 1 frame later, first frame after the DPLL power-up flagged % (P0_0C << 8 | P0_02)
+E2	3C	x	M-domain set-up:memory check again 1 frame later, the first frame flagged % (P0_0C << 8 | P0_02)
 E2	40	ms3	M-domain set-up ms:settings/IHV/format %
 E2	43	ms3	mem init/region wait/FIFO %
 E2	46	ms3	FRC/fine tune/spread %

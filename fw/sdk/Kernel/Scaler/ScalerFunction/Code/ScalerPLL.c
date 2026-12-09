@@ -22,7 +22,6 @@
 #include "ScalerFunctionInclude.h"
 
 static __xdata BYTE s_ucAwtoTrimSt;             // awto #216: AwtoTrimTask state (end of file)
-__xdata BYTE g_ucAwtoDpllNew;                   // #216: the last DPLL set powered it up or changed M (not offset only)
 
 //****************************************************************************
 // DEFINITIONS / MACROS
@@ -845,7 +844,6 @@ void ScalerPLLSetDPLLFreqMN(DWORD ulFreq)
         usMcode = (usMcode + (pData[14] / 2)) / pData[14];
     }
 
-    g_ucAwtoDpllNew = (ucDPLLSettingState != _DPLL_SET_OFFSET) ? 1 : 0;
     switch(ucDPLLSettingState)
     {
         case _DPLL_SET_POWER_OFF:
