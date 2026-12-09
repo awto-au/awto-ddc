@@ -37,7 +37,7 @@
 // FUNCTION EXTERN
 //****************************************************************************
 extern void ScalerRotationControl(const StructSDRAMDataInfo *pstFIFOSize);
-extern void ScalerRotationReset(void);
+extern void ScalerRotationReset(bit bRelease);
 extern void ScalerRotationSetRotInputSlowerFasterStyle(bit bInputFasterStatus);
 extern void ScalerRotationSetEnable(bit bEn);
 extern void ScalerRotationResetProc(void);

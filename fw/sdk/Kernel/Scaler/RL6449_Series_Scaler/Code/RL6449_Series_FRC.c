@@ -146,8 +146,9 @@ void ScalerFRCInitial(void)
     }
 #endif
 
-    // Wait double buffer
-    if(ScalerGetBit(P31_B0_D_DB_CTRL0, _BIT7) == 0x00)
+    // Wait double buffer: line buffer only. awto: frame buffer skips it, ScalerFRCControl's display writes join the same
+    // pending 0x05AD[4] latch (regdb DISP_M1_DISP_CTRL1: RW4, applied at DVS) and nothing reads the applied state first (#216)
+    if((ScalerGetBit(P31_B0_D_DB_CTRL0, _BIT7) == 0x00) && (GET_MEMORY_SELECT() == _FRAME_SYNC_LINE_BUFFER))
     {
         ScalerTimerWaitForEvent(_EVENT_DVS);
     }
@@ -303,91 +304,9 @@ void ScalerFRCControl(const StructSDRAMDataInfo *pstFIFOSize)
     ScalerFRCDisplayCtrl(pstFIFOSize->usInputHWidth, pstFIFOSize->usInputVHeight);
     AwtoMsub(AWTO_MSUB_FRC_DISPLAY);
 
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-    if(GET_AIO_MODERN_STANDBY_MODE() == _TRUE)
-    {
-        // -----------------------
-        // Enable FRC
-        // -----------------------
-        // -- 1 -- Enable FRC Capture
-
-        ScalerSetBit(P5_27_CAP_M1_DDR_CTRL1, ~_BIT7, _BIT7);
-        ScalerSetBit(P45_27_CAP_M2_DDR_CTRL1, ~_BIT7, _BIT7);
-
-
-        // -- 2 -- Enable FRC Display
-        // Wait _EVENT_DEN_START for FRC Display Enable At The Same Time
-        if(ScalerGetBit(P31_B0_D_DB_CTRL0, _BIT7) == 0x00)
-        {
-            ScalerTimerWaitForEvent(_EVENT_DEN_START);
-        }
-
-        ScalerSetBit(P5_AC_DISP_M1_DISP_CTRL1, ~_BIT0, _BIT0);
-        ScalerSetBit(P45_AC_DISP_M2_DISP_CTRL1, ~_BIT0, _BIT0);
-
-        // Enable FRC M1/M2 Display double buffer
-        ScalerSetBit(P5_AD_DISP_STATUS, ~_BIT4, _BIT4);
-        ScalerSetBit(P45_AD_DISP_STATUS, ~_BIT4, _BIT4);
-
-        // Wait _EVENT_IVS For FRC Run In Single Frame Buffer
-        if(ScalerGetBit(P31_A0_I_DB_CTRL0, _BIT7) == 0x00)
-        {
-            ScalerTimerWaitForEvent(_EVENT_IVS);
-            ScalerTimerWaitForEvent(_EVENT_IVS);
-        }
-    }
-    else
-#endif
-    {
-        // Wait I-domain Stable Before FRC enable: 1 IVS puts the capture enable on a frame start (#314)
-        if(ScalerGetBit(P31_A0_I_DB_CTRL0, _BIT7) == 0x00)
-        {
-            ScalerTimerWaitForEvent(_EVENT_IVS);
-        }
-        AwtoMsub(AWTO_MSUB_FRC_IVS1);
-
-        // -----------------------
-        // Enable FRC
-        // -----------------------
-        // -- 1 -- Enable FRC Capture
-
-        ScalerSetBit(P5_27_CAP_M1_DDR_CTRL1, ~_BIT7, _BIT7);
-        ScalerSetBit(P45_27_CAP_M2_DDR_CTRL1, ~_BIT7, _BIT7);
-
-
-        // -- 2 -- Enable FRC Display
-        // Wait _EVENT_DEN_START for FRC Display Enable At The Same Time
-        if(ScalerGetBit(P31_B0_D_DB_CTRL0, _BIT7) == 0x00)
-        {
-            ScalerTimerWaitForEvent(_EVENT_DEN_START);
-        }
-
-        ScalerSetBit(P5_AC_DISP_M1_DISP_CTRL1, ~_BIT0, _BIT0);
-        ScalerSetBit(P45_AC_DISP_M2_DISP_CTRL1, ~_BIT0, _BIT0);
-
-        // Enable FRC M1/M2 Display double buffer
-        ScalerSetBit(P5_AD_DISP_STATUS, ~_BIT4, _BIT4);
-        ScalerSetBit(P45_AD_DISP_STATUS, ~_BIT4, _BIT4);
-        AwtoMsub(AWTO_MSUB_FRC_DEN);
-
-        // Wait _EVENT_IVS For FRC Run In Single Frame Buffer: 1 frame (#314)
-        if(ScalerGetBit(P31_A0_I_DB_CTRL0, _BIT7) == 0x00)
-        {
-            ScalerTimerWaitForEvent(_EVENT_IVS);
-        }
-        AwtoMsub(AWTO_MSUB_FRC_IVS2);
-
-        // -----------------------
-        // Set Double / Single Frame Buffer
-        // -----------------------
-        // Wait _EVENT_IEN_START Before Double Frame Buffer Setting
-        if(ScalerGetBit(P31_A0_I_DB_CTRL0, _BIT7) == 0x00)
-        {
-            ScalerTimerWaitForEvent(_EVENT_IEN_START);
-        }
-        AwtoMsub(AWTO_MSUB_FRC_IEN);
-    }
-
+    // awto: one pass (#216). Capture + display off here (SysModeSetUpDisplayInitialization) or running from the last mode.
+    // - Buffer count before the enable: cap_db_en is RW4, the disp_* bits are RW4 latched by 0x05AD[4] at DVS (regdb).
+    // - Then capture + display enable together, no wait. The fine tune's 2 DVS and the memory check catch a bad first frame.
     switch(GET_MEMORY_FRAME_BUFFER())
     {
         case _MEMORY_1_FRAME_BUFFER:
@@ -428,15 +347,21 @@ void ScalerFRCControl(const StructSDRAMDataInfo *pstFIFOSize)
             break;
     }
 
-    // Enable FRC Display Double buffer
-    ScalerSetBit(P5_AD_DISP_STATUS, ~(_BIT4), _BIT4);
-    ScalerSetBit(P45_AD_DISP_STATUS, ~(_BIT4), _BIT4);
+    // Capture enable mid-frame: cap_ivs_rst_en (0x0527[1], set in ScalerFRCInitial) restarts the capture at the next IVS;
+    // the part frame before it is gone by the memory check (2 IVS later). Was 1 IVS wait (#314, #216).
+    AwtoMsub(AWTO_MSUB_FRC_IVS1);
 
-    if(ScalerGetBit(P31_B0_D_DB_CTRL0, _BIT7) == 0x00)
-    {
-        // Wait double buffer
-        ScalerTimerWaitForEvent(_EVENT_DVS);
-    }
+    ScalerSetBit(P5_27_CAP_M1_DDR_CTRL1, ~_BIT7, _BIT7);
+    ScalerSetBit(P45_27_CAP_M2_DDR_CTRL1, ~_BIT7, _BIT7);
+
+    // Display enable joins the pending latch; M1 + M2 back to back, no DEN_START / DVS wait (#216)
+    ScalerSetBit(P5_AC_DISP_M1_DISP_CTRL1, ~_BIT0, _BIT0);
+    ScalerSetBit(P45_AC_DISP_M2_DISP_CTRL1, ~_BIT0, _BIT0);
+    ScalerSetBit(P5_AD_DISP_STATUS, ~_BIT4, _BIT4);
+    ScalerSetBit(P45_AD_DISP_STATUS, ~_BIT4, _BIT4);
+    AwtoMsub(AWTO_MSUB_FRC_DEN);
+    AwtoMsub(AWTO_MSUB_FRC_IVS2);               // the removed waits keep their lines (0 ms) so the #216 tables line up
+    AwtoMsub(AWTO_MSUB_FRC_IEN);
     AwtoMsub(AWTO_MSUB_FRC_BUFDVS);
 
 #if(_DISPLAY_ROTATION_SUPPORT == _ON)
@@ -968,11 +893,7 @@ void ScalerFRCDisplayCtrl(WORD usHorSize, WORD usVerSize)
     ScalerSetBit(P5_AD_DISP_STATUS, ~_BIT4, _BIT4);
     ScalerSetBit(P45_AD_DISP_STATUS, ~_BIT4, _BIT4);
 
-    // Wait double buffer apply
-    if(ScalerGetBit(P31_B0_D_DB_CTRL0, _BIT7) == 0)
-    {
-        ScalerTimerWaitForEvent(_EVENT_DVS);
-    }
+    // awto: no DVS wait: ScalerFRCControl adds the display enable to the same pending latch (#216)
 }
 
 //--------------------------------------------------
@@ -1080,9 +1001,8 @@ void ScalerFRCCompareIHFandDHF(WORD usVerSize)
 
         if((GET_MEMORY_SELECT() == _FRAME_SYNC_MEMORY) || (GET_MEMORY_SELECT() == _MN_FRAME_SYNC_MEMORY))
         {
-#if(_AIO_MODERN_STANDBY_SUPPORT == _ON)
-            if(GET_AIO_MODERN_STANDBY_MODE() == _FALSE)
-#endif
+            // P0_28 is not double-buffered (regdb RW): switch in the blanking. awto: a re-run already in frame sync writes the same bits, no wait (#216)
+            if(ScalerGetBit(P0_28_VIDEO_DISPLAY_CONTROL_REG, (_BIT7 | _BIT3 | _BIT1 | _BIT0)) != (_BIT3 | _BIT1 | _BIT0))
             {
                 ScalerTimerWaitForEvent(_EVENT_DEN_STOP);
             }

@@ -159,7 +159,12 @@ void ScalerMDomainControlDBApply(void)
     {
         ScalerGlobalIDomainDBApply(_DB_APPLY_POLLING);
     }
-    ScalerGlobalDDomainDBApply(_DB_APPLY_POLLING);
+
+    // awto: IMD DB on -> the apply above was the I + D one (imd_db_ready, regdb I_DB_CTRL 0x31C0[6]); a second is one frame of nothing (#216)
+    if(ScalerGlobalGetDBStatus() == _DISABLE)
+    {
+        ScalerGlobalDDomainDBApply(_DB_APPLY_POLLING);
+    }
 
 #if(_LOCAL_DIMMING_SUPPORT == _ON)
     ScalerColorDDomainDBApply(_DB_APPLY_POLLING);
