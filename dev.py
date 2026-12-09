@@ -1011,7 +1011,7 @@ def _settings_restore(u: dict, bus: int, snap, m: Path, tbl: Path | None) -> Non
 
 
 @command("flash an image to a unit over ISP (default: last build); incremental by the on-device manifest (docs/flash-registry.md); GMBUS fallback auto-reset",
-         args="[--unit N] [--full] [--any-image] [--force-ungated] [--banks 14] [--truth-check] [--fast-ddc] "
+         args="[--unit N] [--full] [--any-image] [--force-ungated] [--banks 14] [--truth-check] [--slow-ddc] "
               "[--verify crc|readback] [--write-mode byte|burst] [--aux-fast auto|off] [--max-min M] [image.bin]", kind="action")
 def cmd_flash(extra: list[str]) -> int:
     """the ONE flash implementation (also deploy / recover); holds the unit flock (long: waiters refused) for the whole run, the
@@ -1030,7 +1030,7 @@ def cmd_flash(extra: list[str]) -> int:
     bus = _opt(extra, "--bus")              # recover: bus proven by its own relay cycle (EDID silent while held)
     any_image = _flag(extra, "--any-image")
     ungated = _flag(extra, "--force-ungated")
-    fast_ddc = _flag(extra, "--fast-ddc")      # amdgpu HDMI DDC at i2cbus.FAST_KHZ (800 kHz) around ISP; default 100 kHz (Dan, #433)
+    slow_ddc = _flag(extra, "--slow-ddc")      # keep the DDC at 100 kHz; default = i2cbus.FAST_KHZ around ISP (Dan 2026-12-09, #433)
     epol = _opt(extra, "--erase-policy")      # block64 (default in rtd_flash_image) | sector, #393
     passthru = [*(["--erase-policy", epol] if isinstance(epol, str) else [])] + [f for f in ("--blank-check", "--latency-probe", "--truth-check") if _flag(extra, f)]    # #380
     banks = _opt(extra, "--banks")          # #403: e.g. 14 = the video-flash engine bank; the rest goes by `video-flash image`
@@ -1084,7 +1084,7 @@ def cmd_flash(extra: list[str]) -> int:
     FLASH_RC_INCOMPLETE = 10                # rtd_flash_image.RC_INCOMPLETE
     FLASH_RC_NOTHING_ERASED = (2, 3, 4, 5, 8)   # rtd_flash_image: bad image / no ISP / JEDEC / read gate / budget
     for attempt in (1, 2, 3):
-        with (contextlib.nullcontext(100) if attempt == 3 else i2cbus.fast_bus(bus, opt_in=fast_ddc)) as khz:  # fast only around ISP
+        with (contextlib.nullcontext(100) if attempt == 3 or slow_ddc else i2cbus.fast_bus(bus)) as khz:  # fast only around ISP
             log(f"flash: bus {bus} at {khz} kHz" + (f" (attempt {attempt})" if attempt > 1 else ""))
             os.environ["AWTO_FLASH_IFACE"] = f"{kind} {khz} KHZ {wmode}".upper().replace("_", "-")   # row 2 of the warning screen: bus type, ISP speed, write mode
             rc = _py("rtd_flash_image.py", *args, shield=True)

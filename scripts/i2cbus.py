@@ -371,7 +371,6 @@ RATE_PARAM = Path("/sys/module/gmbus_rate/parameters/reg0")
 AMD_RATE_PARAM = Path("/sys/module/amdgpu_ddc_rate/parameters/rate")
 RATE_KHZ = {0: 100, 1: 50, 2: 100, 3: 1000}      # GMBUS0 bits 10:8; code 2 ("400 kHz") measured at 100 kHz on UHD 770
 RATE_SCRIPT = {"i915": "gmbus_rate.py", "amdgpu": "amdgpu_ddc_rate.py"}
-OPT_IN = {"amdgpu"}     # Dan 2026-12-09 (#433): off unless asked (dev.py flash --fast-ddc); unit 2 lockup during the first 800 kHz flash
 # gmbus_rate.py / amdgpu_ddc_rate.py: make <= 60 s cold, sudo steps <= 10 s each; stall backstop 3x measured (load ~1 s warm).
 T_LOAD, T_UNLOAD = 90, 20
 
@@ -423,12 +422,12 @@ def reset_rate() -> bool:
 
 
 @contextmanager
-def fast_bus(bus: int, khz: int | None = None, opt_in: bool = False):
+def fast_bus(bus: int, khz: int | None = None):
     """Fast DDC clock (FAST_KHZ of the bus's driver) around ISP flashing (slave 0x4A) only; unloaded in finally.
     Yields the rate in effect. Debug slave 0x35 stays at 100 kHz (#12), so diag/OSD/EDID/DDC run unraised.
-    No raisable DDC controller (NVIDIA, DP AUX), an OPT_IN family without opt_in, or load refused (sudo): yields 100."""
+    No raisable DDC controller (NVIDIA, DP AUX) or load refused (sudo): yields 100. amdgpu on by default (Dan 2026-12-09, #433)."""
     fam = ddc_rate_family(bus)
-    if fam is None or (fam in OPT_IN and not opt_in):
+    if fam is None:
         yield 100
         return
     khz = khz or FAST_KHZ[fam]
