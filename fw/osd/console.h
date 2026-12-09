@@ -64,6 +64,7 @@ static_assert((AWTO_CON_ROWS + 2) + AWTO_MAPB_ROWS + 1 < AWTO_OSD_FS_END);
 #define AWTO_LOG_REDRAW_N   ((AWTO_CON_ROWS - AWTO_LOG_ROW0) / 2)   // lines a map-full redraw backfills (2 rows each at most)
 #define AWTO_LOG_VIEW_N     (AWTO_VIEW_ROWS - AWTO_LOG_ROW0 - 2)    // backfill under an episode start row drawn first (2 rows at most): all in view
 #define AwtoPutNum(v, min)  ((sizeof((v) + 0) <= 2) ? AwtoPutNumW((v), (min)) : AwtoPutNumL((v), (min)))
+#define AwtoRowStart()      do { s_pcAwtoRow[0] = ' '; d_s_ucAwtoLen = 1; } while(0)   // rows start one cell in, clear of the frame
 //---- user-facing screens: SDK timers and OSD states drive them as before; only the drawing is ours ----
 // - Message cards (#124): OsdDispOsdMessage (the SDK body is removed by keil2sdcc), incl. the ACTIVE input-info card.
 // - Source selector (#134): one row per board port + Auto. Backlight bar (#132): UP / DOWN with a picture.
@@ -220,7 +221,13 @@ BYTE AwtoSrcPort(BYTE ucI);
 void AwtoPortName(BYTE ucPort);
 void AwtoPortNameFull(BYTE ucPort);
 bit AwtoPortIsDp(BYTE ucPort);
-void AwtoPutTenths(DWORD ulV);
+void AwtoPutTenthsW(WORD usV);
+void AwtoPutTenthsL(DWORD ulV);
+#define AwtoPutTenths(v)    ((sizeof((v) + 0) <= 2) ? AwtoPutTenthsW(v) : AwtoPutTenthsL(v))
+void AwtoPutRes(void);
+void AwtoPutVHz(void);
+void AwtoPutPclkMHz(void);
+void AwtoPutDpRateName(BYTE ucRate);
 void AwtoPutDpRate(BYTE ucRate, BYTE ucLanes);
 void AwtoPortIcon(BYTE ucI, BYTE ucRow, BYTE ucCol, BYTE ucStyle);
 

@@ -57,8 +57,7 @@ static void AwtoTextOpenInit(BYTE ucCols)
 {
     s_ucAwtoCols = ucCols;
     s_ucFitMode = AWTO_FIT_DROP;
-    s_pcAwtoRow[0] = ' ';              // every row starts one cell in, clear of the frame
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
 }
 
 static void AwtoTextDiagPal(void)
@@ -242,20 +241,9 @@ static void AwtoPutInput(void)                  // "3840x2160 59.940Hz": the act
         AwtoPutStr("NO INPUT");
         return;
     }
-    AwtoPutNum(GET_INPUT_TIMING_HWIDTH(), 1);
-    AwtoPutChar('x');
-    AwtoPutNum(GET_INPUT_TIMING_VHEIGHT(), 1);
+    AwtoPutRes();
     AwtoPutChar(' ');
-    if(g_stAwtoFreq.ucValid != 0)
-    {
-        AwtoPutMilli(g_stAwtoFreq.ulVFreqmHz);
-    }
-    else
-    {
-        AwtoPutNum(GET_INPUT_TIMING_VFREQ() / 10, 1);
-        AwtoPutChar('.');
-        AwtoPutNum(GET_INPUT_TIMING_VFREQ() % 10, 1);
-    }
+    AwtoPutVHz();
     AwtoPutStr("Hz");
 }
 
@@ -301,8 +289,7 @@ static void AwtoConTitle(BYTE ucAll)            // compose; draw the runs of 2-c
             ucJ += 2;
         }
     }
-    s_pcAwtoRow[0] = ' ';
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
 }
 
 void AwtoConTitlePoll(void)                     // every pass while the console is open (AwtoOsdSyncPoll)

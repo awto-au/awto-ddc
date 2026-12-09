@@ -12,8 +12,7 @@ static void AwtoPanel(BYTE ucP)
     s_ucPanelRow = tAwtoPanelRow[ucP];
     s_ucAwtoCols = tAwtoPanelW[ucP];
     s_ucFitMode = AWTO_FIT_DROP;
-    s_pcAwtoRow[0] = ' ';
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
 }
 
 // Pop-up rows keep their SDK message-card row numbers: row _OSD_MESSAGE_ROW_START + n is text line n + 1 (line 0 = title).
@@ -34,8 +33,7 @@ static void AwtoDbgShow(BYTE ucRow, BYTE ucPage)
 
     if((s_ucDbgAll == 0) && (ucH == s_pucDbgH[ucN]))
     {
-        s_pcAwtoRow[0] = ' ';
-        d_s_ucAwtoLen = 1;
+        AwtoRowStart();
         return;
     }
     s_pucDbgH[ucN] = ucH;
@@ -45,7 +43,6 @@ static void AwtoDbgShow(BYTE ucRow, BYTE ucPage)
 void AwtoOsdDebugLines(void)
 {
     BYTE ucPort, ucMode, ucPwr;
-    WORD usV;                                      // 0.1 Hz
 
     if(g_ucAwtoConStep != 0)
     {
@@ -64,7 +61,6 @@ void AwtoOsdDebugLines(void)
     ucPort = SysSourceGetInputPort();
     ucMode = SysModeGetModeState();
     ucPwr = SysPowerGetPowerStatus();
-    usV = GET_INPUT_TIMING_VFREQ();
     AwtoPanel(2);
     if(s_ucDbgAll != 0)
     {
@@ -76,20 +72,9 @@ void AwtoOsdDebugLines(void)
     AwtoPutStr((ucPort >= _D0_PORT) ? "D" : "A");
     AwtoPutNum((ucPort >= _D0_PORT) ? (ucPort - _D0_PORT) : 0, 1);
     AwtoPutStr(" ");
-    AwtoPutNum(GET_INPUT_TIMING_HWIDTH(), 1);
-    AwtoPutStr("x");
-    AwtoPutNum(GET_INPUT_TIMING_VHEIGHT(), 1);
+    AwtoPutRes();
     AwtoPutStr(" ");
-    if(g_stAwtoFreq.ucValid != 0)
-    {
-        AwtoPutMilli(g_stAwtoFreq.ulVFreqmHz);
-    }
-    else
-    {
-        AwtoPutNum(usV / 10, 1);      // SDK 0.1 Hz value: no exact count yet
-        AwtoPutStr(".");
-        AwtoPutNum(usV % 10, 1);
-    }
+    AwtoPutVHz();
     AwtoPutStr("Hz");
     AwtoDbgShow(_OSD_MESSAGE_ROW_START, _PFONT_PAGE_0);
 

@@ -11,13 +11,6 @@ static void AwtoInfoLabel(BYTE ucT)
     AwtoPutCol(AWTO_INFO_VAL_COL);
 }
 
-static void AwtoInfoTenths(WORD usV)            // SDK 0.1-unit value (no exact measurement yet), as the awto menu shows it
-{
-    AwtoPutNum(usV / 10, 1);
-    AwtoPutChar('.');
-    AwtoPutNum(usV % 10, 1);
-}
-
 // Input information (DOWN, mode ACTIVE; Dan 2026-12-09, #357): timing, colour, link, how and how fast it was found, the build,
 // then every board port with its state, the input on screen marked. Exact frequencies from awto_freq (#34) when measured.
 static void AwtoInfoLink(BYTE ucPort)           // DP: lanes + rate; HDMI: version, TMDS ratio, scrambling; DVI
@@ -30,12 +23,7 @@ static void AwtoInfoLink(BYTE ucPort)           // DP: lanes + rate; HDMI: versi
     {
         AwtoPutNum(ScalerDpGetLaneCount(ucPort), 1);
         AwtoCardTxt(AWTO_CT_LANES);
-        ucV = ScalerDpGetLinkRate(ucPort);
-        if(ucV == _DP_LINK_RBR) AwtoCardTxt(AWTO_CT_RBR);
-        else if(ucV == _DP_LINK_HBR) AwtoCardTxt(AWTO_CT_RBR + 1);
-        else if(ucV == _DP_LINK_HBR2) AwtoCardTxt(AWTO_CT_RBR + 2);
-        else if(ucV == _DP_LINK_HBR3) AwtoCardTxt(AWTO_CT_HBR3);
-        else AwtoPutHex2(ucV);
+        AwtoPutDpRateName(ScalerDpGetLinkRate(ucPort));
         return;
     }
 #endif
@@ -80,30 +68,14 @@ void AwtoInfoCard(void)
     else
     {
         AwtoInfoLabel(AWTO_CT_RES);
-        AwtoPutNum(GET_INPUT_TIMING_HWIDTH(), 1);
-        AwtoPutChar('x');
-        AwtoPutNum(GET_INPUT_TIMING_VHEIGHT(), 1);
+        AwtoPutRes();
         AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
         AwtoInfoLabel(AWTO_CT_REFRESH);
-        if(g_stAwtoFreq.ucValid != 0)
-        {
-            AwtoPutMilli(g_stAwtoFreq.ulVFreqmHz);
-        }
-        else
-        {
-            AwtoInfoTenths(GET_INPUT_TIMING_VFREQ());
-        }
+        AwtoPutVHz();
         AwtoCardTxt(AWTO_CT_HZ);
         AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
         AwtoInfoLabel(AWTO_CT_PCLK);
-        if(g_stAwtoFreq.ucValid != 0)
-        {
-            AwtoPutMilli(g_stAwtoFreq.ulPclkHz / 1000);
-        }
-        else
-        {
-            AwtoInfoTenths(ScalerSyncGetInputPixelClk());
-        }
+        AwtoPutPclkMHz();
         AwtoCardTxt(AWTO_CT_HZ + 2);
         AwtoTextLine(ucRow++, AWTO_T_STYLE_TEXT);
         AwtoInfoLabel(AWTO_CT_COLOUR);              // as the format line (AwtoSyncFormat): space, bits per component

@@ -1801,7 +1801,6 @@ con_panels:AwtoInStyle
 gpio_txt:AwtoInText
 info_card:AwtoInfoCard
 info_card:AwtoInfoLabel
-info_card:AwtoInfoTenths
 con_panels:AwtoKeyLetter
 con_panels:AwtoOsdDebugLines
 con_panels:AwtoOsdGpioLines
@@ -1823,17 +1822,16 @@ con_text:AwtoPutClock
 con_text:AwtoPutCol
 con_text:AwtoPutDpRate
 con_text:AwtoPutHex2
-console:AwtoPutHours
 log_fmt:AwtoPutIso
 con_panels:AwtoPutKeyMsg
 con_panels:AwtoPutKeys
 con_text:AwtoPutMilli
-console:AwtoPutNum
 log_fmt:AwtoPutNvF
 log_fmt:AwtoPutNvFlush
 log_fmt:AwtoPutNvG
 con_text:AwtoPutStr
-con_text:AwtoPutTenths
+con_text:AwtoPutTenthsL
+con_text:AwtoPutTenthsW
 con_text:AwtoPutVolt
 con_text:AwtoRowHash
 osd_cards:AwtoSaveCard

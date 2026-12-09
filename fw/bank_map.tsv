@@ -6,7 +6,7 @@
 #stubs 40
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
 const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1440	11	0x404b	26
-const	_AwtoPutIniFlg_tName_10000_1533	7	0x0306	17
+const	_AwtoPutIniFlg_tName_10000_1538	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
 const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1418	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
@@ -50,16 +50,16 @@ const	___str_con_panels_42	7	0x2792	13
 const	___str_con_panels_43	7	0x279f	11
 const	___str_con_panels_44	7	0x27aa	11
 const	___str_con_panels_45	7	0x27b5	13
-const	___str_con_panels_46	7	0x27c2	13
-const	___str_con_panels_47	7	0x27cf	11
+const	___str_con_panels_46	7	0x27c2	24
+const	___str_con_panels_47	7	0x419d	33
 const	___str_con_panels_48	7	0x0d3f	24
 const	___str_con_panels_49	7	0x0d57	33
 const	___str_con_panels_5	7	0x27da	10
 const	___str_con_panels_50	7	0x0d78	14
 const	___str_con_panels_51	7	0x0d86	12
 const	___str_con_panels_52	7	0x0d92	10
-const	___str_con_panels_53	7	0x3df9	12
-const	___str_con_panels_54	7	0x3e05	14
+const	___str_con_panels_53	7	0x3df9	22
+const	___str_con_panels_54	7	0xa64d	44
 const	___str_con_panels_55	7	0x3e13	22
 const	___str_con_panels_56	7	0x3e29	44
 const	___str_con_panels_57	7	0x3e55	18
@@ -70,7 +70,7 @@ const	___str_con_panels_60	7	0x65d8	27
 const	___str_con_panels_61	7	0x65f3	14
 const	___str_con_panels_62	7	0x6601	10
 const	___str_con_panels_63	7	0x660b	15
-const	___str_con_panels_64	7	0x02ae	9
+const	___str_con_panels_64	7	0x5d0e	21
 const	___str_con_panels_65	7	0x661a	14
 const	___str_con_panels_66	7	0x6628	21
 const	___str_con_panels_67	7	0x663d	11
@@ -95,8 +95,6 @@ const	___str_con_panels_83	7	0x5ccf	15
 const	___str_con_panels_84	7	0x5cde	13
 const	___str_con_panels_85	7	0x5ceb	20
 const	___str_con_panels_86	7	0x5cff	15
-const	___str_con_panels_87	7	0x5d0e	15
-const	___str_con_panels_88	7	0x5d1d	15
 const	___str_con_panels_9	7	0x5d2c	14
 const	___str_con_text_0	7	0x5d3a	27
 const	___str_con_text_1	7	0x5d55	11
@@ -702,7 +700,6 @@ fn	_AwtoInfoCard	7	0x4e2e	947
 fn	_AwtoInfoLabel	7	0x51e1	17
 fn	_AwtoInfoLink	7	0x735b	251
 fn	_AwtoInfoRelease	7	0x0925	31
-fn	_AwtoInfoTenths	7	0x51f2	76
 fn	_AwtoInputSelect	3	0x8d1e	269
 fn	_AwtoKeyBusy	0	0x8a01	41
 fn	_AwtoKeyClick	5	0x4de4	90
@@ -852,6 +849,7 @@ fn	_AwtoPutClocks	7	0x6a96	181
 fn	_AwtoPutCol	7	0x6b4b	30
 fn	_AwtoPutDelta	7	0xaaf6	438
 fn	_AwtoPutDpRate	7	0x6b69	112
+fn	_AwtoPutDpRateName	7	0x51f2	47
 fn	_AwtoPutHex2	7	0x6bd9	51
 fn	_AwtoPutIniFlg	7	0xa890	239
 fn	_AwtoPutInput	7	0x6c0c	183
@@ -871,15 +869,19 @@ fn	_AwtoPutPad	7	0x5516	176
 fn	_AwtoPutPart	10	0x6f52	36
 fn	_AwtoPutPass	7	0x7a2d	231
 fn	_AwtoPutPassName	6	0x9493	72
+fn	_AwtoPutPclkMHz	7	0x8017	53
 fn	_AwtoPutPins	7	0xa97f	192
 fn	_AwtoPutReal	10	0x7b6c	909
+fn	_AwtoPutRes	7	0x4164	42
 fn	_AwtoPutSat	7	0x7b14	56
 fn	_AwtoPutSdHead	7	0x7b4c	99
 fn	_AwtoPutSdone	7	0x7baf	425
 fn	_AwtoPutSlink	7	0x7d58	611
 fn	_AwtoPutStr	C	0x1ab6	48
 fn	_AwtoPutT12	7	0x7fbb	92
-fn	_AwtoPutTenths	7	0x8017	94
+fn	_AwtoPutTenthsL	7	0x0944	94
+fn	_AwtoPutTenthsW	7	0x09a2	58
+fn	_AwtoPutVHz	7	0x09dc	46
 fn	_AwtoPutVisit	7	0x8075	261
 fn	_AwtoPutVolt	7	0x817a	58
 fn	_AwtoQ8Now	0	0x7bc0	154

@@ -44,8 +44,7 @@ void AwtoCardOpenW(BYTE ucCols, BYTE ucLines, BYTE ucTitle)
     s_ucPanelRow = 0;
     s_ucPanelCol = 0;
     s_ucAwtoCols = ucCols;
-    s_pcAwtoRow[0] = ' ';
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
     AwtoCardTxt(ucTitle);
     AwtoTextLine(0, AWTO_T_STYLE_ONACC);
     if(ucTitle != AWTO_CT_AWTO)

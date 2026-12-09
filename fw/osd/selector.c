@@ -99,21 +99,11 @@ static void AwtoSrcRate(BYTE ucPort)
 
     if((ucPort == SysSourceGetInputPort()) && (SysModeGetModeState() == _MODE_STATUS_ACTIVE))
     {
-        AwtoPutNum(GET_INPUT_TIMING_HWIDTH(), 1);
-        AwtoPutChar('x');
-        AwtoPutNum(GET_INPUT_TIMING_VHEIGHT(), 1);
+        AwtoPutRes();
         AwtoPutChar(' ');
-        if(g_stAwtoFreq.ucValid != 0)
-        {
-            AwtoPutMilli(g_stAwtoFreq.ulVFreqmHz);
-            AwtoPutStr("Hz ");
-            AwtoPutMilli(g_stAwtoFreq.ulPclkHz / 1000);
-            AwtoPutStr("MHz");
-            return;
-        }
-        AwtoPutTenths(GET_INPUT_TIMING_VFREQ());
+        AwtoPutVHz();
         AwtoPutStr("Hz ");
-        AwtoPutTenths(ScalerSyncGetInputPixelClk());
+        AwtoPutPclkMHz();
         AwtoPutStr("MHz");
         return;
     }

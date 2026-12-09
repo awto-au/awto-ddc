@@ -152,8 +152,7 @@ void AwtoTextLine(BYTE ucLine, BYTE ucStyle)
     AwtoFitCheck();
     AwtoPutCol(s_ucAwtoCols);
     AwtoTextAt(s_ucPanelRow + ucLine, s_ucPanelCol, s_pcAwtoRow, s_ucAwtoCols, ucStyle);
-    s_pcAwtoRow[0] = ' ';              // next row: leading space (the draw left glyph ids)
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
 }
 
 // Field update: text composed with AwtoPut* since AwtoFieldBegin is written at exactly row ucRow, column ucCol (nothing else touched).
@@ -168,8 +167,7 @@ void AwtoFieldEnd(BYTE ucRow, BYTE ucCol, BYTE ucStyle)
     s_ucFitEnd = ucCol + d_s_ucAwtoLen;
     AwtoFitCheck();
     AwtoTextAt(s_ucPanelRow + ucRow, s_ucPanelCol + ucCol, s_pcAwtoRow, d_s_ucAwtoLen, ucStyle);
-    s_pcAwtoRow[0] = ' ';              // rows start with the leading space the field just overwrote
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
 }
 
 // Rotate-xor hash of s_pcAwtoRow[ucFrom..ucTo): "did this text change" without a copy of it (XDATA).
@@ -315,20 +313,63 @@ bit AwtoPortIsDp(BYTE ucPort)
     return 0;
 }
 
-void AwtoPutTenths(DWORD ulV)
+void AwtoPutTenthsW(WORD usV)                   // 0.1-unit value -> "59.9" (AwtoPutTenths picks W / L by type)
+{
+    AwtoPutNum(usV / 10, 1);
+    AwtoPutChar('.');
+    AwtoPutNum(usV % 10, 1);
+}
+
+void AwtoPutTenthsL(DWORD ulV)
 {
     AwtoPutNum(ulV / 10, 1);
     AwtoPutChar('.');
     AwtoPutNum(ulV % 10, 1);
 }
 
-void AwtoPutDpRate(BYTE ucRate, BYTE ucLanes)
+void AwtoPutRes(void)                           // the active input: "3840x2160"
+{
+    AwtoPutNum(GET_INPUT_TIMING_HWIDTH(), 1);
+    AwtoPutChar('x');
+    AwtoPutNum(GET_INPUT_TIMING_VHEIGHT(), 1);
+}
+
+void AwtoPutVHz(void)                           // refresh, no unit: exact mHz when counted (awto_freq, #34), else the SDK 0.1 Hz value
+{
+    if(g_stAwtoFreq.ucValid != 0)
+    {
+        AwtoPutMilli(g_stAwtoFreq.ulVFreqmHz);
+    }
+    else
+    {
+        AwtoPutTenthsW(GET_INPUT_TIMING_VFREQ());
+    }
+}
+
+void AwtoPutPclkMHz(void)                       // pixel clock, no unit: exact kHz when counted, else the SDK 0.1 MHz value
+{
+    if(g_stAwtoFreq.ucValid != 0)
+    {
+        AwtoPutMilli(g_stAwtoFreq.ulPclkHz / 1000);
+    }
+    else
+    {
+        AwtoPutTenthsW(ScalerSyncGetInputPixelClk());
+    }
+}
+
+void AwtoPutDpRateName(BYTE ucRate)             // "RBR" / "HBR" / "HBR2" / "HBR3", else the DPCD byte in hex
 {
     if(ucRate == _DP_LINK_RBR) AwtoCardTxt(AWTO_CT_RBR);
     else if(ucRate == _DP_LINK_HBR) AwtoCardTxt(AWTO_CT_RBR + 1);
     else if(ucRate == _DP_LINK_HBR2) AwtoCardTxt(AWTO_CT_RBR + 2);
     else if(ucRate == _DP_LINK_HBR3) AwtoCardTxt(AWTO_CT_HBR3);
     else AwtoPutHex2(ucRate);
+}
+
+void AwtoPutDpRate(BYTE ucRate, BYTE ucLanes)
+{
+    AwtoPutDpRateName(ucRate);
     AwtoPutStr(" x");
     AwtoPutNum(ucLanes, 1);
 }

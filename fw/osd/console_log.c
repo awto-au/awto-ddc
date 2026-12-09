@@ -435,8 +435,7 @@ void AwtoConLogInit(void)
     s_ucPanelCol = AWTO_LOG_COL;
     s_ucAwtoCols = AWTO_LOG_W;
     s_ucPanelRow = AWTO_LOG_HDR;
-    s_pcAwtoRow[0] = ' ';
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
     if(d_s_ucConOpen == AWTO_CON_GPIO)
     {
         AwtoPutStr("INPUT CHANGES (NOT IN THE EVENT LOG)");
@@ -482,8 +481,7 @@ static void AwtoConLogStart(void)               // next log row: compose with Aw
     s_ucPanelCol = AWTO_LOG_COL;
     s_ucAwtoCols = AWTO_LOG_W;
     s_ucPanelRow = AWTO_LOG_ROW0 + s_ucLogHead;
-    s_pcAwtoRow[0] = ' ';
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
     s_ucLnStyle = AWTO_T_STYLE_TEXT;
     s_bAwtoWrap = (d_s_ucConOpen == AWTO_CON_MAIN);
     s_ucFitMode = AWTO_FIT_OFF;                 // main page wraps; the GPIO page log pane clips (open question, see the OSD fit issue)
@@ -603,8 +601,7 @@ static void AwtoConLogEnd(void)
     }
     s_ucAwtoCols = (s_ucLogFull != 0) ? AWTO_LOG_W : 6;
     s_ucPanelRow = AWTO_LOG_ROW0 + s_ucLogHead;      // marker on the next row: also blanks the oldest line (after a wrap)
-    s_pcAwtoRow[0] = ' ';
-    d_s_ucAwtoLen = 1;
+    AwtoRowStart();
     AwtoTxt(AWTO_TXT_MARK);
     AwtoTextLine(0, AWTO_T_STYLE_ACCENT);
 }

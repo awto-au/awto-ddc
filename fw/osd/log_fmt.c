@@ -235,11 +235,11 @@ void AwtoPutMon(BYTE ucArg)              // fmt mon (fw/diag/monitor.c; host cop
     else if(ucArg == AWTO_MON_EV_LOOP)
     {
         AwtoPutStr("loop "); AwtoPutNum(s_ulAwtoLnV >> 16, 1);
-        AwtoPutStr("/s, longest watchdog gap "); AwtoPutTenths(s_ulAwtoLnV & 0xFFFF); AwtoPutStr(" ms");
+        AwtoPutStr("/s, longest watchdog gap "); AwtoPutTenths((WORD)s_ulAwtoLnV); AwtoPutStr(" ms");
     }
     else if(ucArg == AWTO_MON_EV_CACHE)
     {
-        AwtoPutStr("cache miss "); AwtoPutTenths(s_ulAwtoLnV & 0xFFFF);
+        AwtoPutStr("cache miss "); AwtoPutTenths((WORD)s_ulAwtoLnV);
         AwtoPutStr(" % of "); AwtoPutNum(s_ulAwtoLnV >> 16, 1); AwtoPutStr(" k reads/s");
     }
     else if(ucArg == AWTO_MON_EV_HEAD)
