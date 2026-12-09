@@ -77,8 +77,6 @@ int set_status(BYTE ucId)
             return GET_INPUT_TIMING_HFREQ();                // 0.1 kHz
         case AWTO_SET_INFO_PCLK:
             return ScalerSyncGetInputPixelClk();            // 0.1 MHz
-        case AWTO_SET_INFO_HDCP:
-            return (ScalerSyncHdcpCheckEnabled(SysSourceGetInputPort()) != _FALSE) ? 1 : 0;
         case AWTO_SET_INFO_MODE:
             return SysModeGetModeState();
         case AWTO_SET_INFO_LOOP:
