@@ -3,12 +3,12 @@
 #define AWTO_SET_GEN_H
 #include <stdint.h>
 
-#define SET_COUNT   123u
+#define SET_COUNT   122u
 #define SET_PAGES   15u
-#define SET_SCHEMA  0x05BEu    /* CRC-16 of the NV rows (id, type, min, max) */
-#define SET_NV_COUNT 96u
-#define SET_TEXT_LEN 2153u
-#define SET_AUX_MAX 47u    /* aux block: check byte + stored rows without an SDK field (awto-ddc#151) */
+#define SET_SCHEMA  0x0804u    /* CRC-16 of the NV rows (id, type, min, max) */
+#define SET_NV_COUNT 95u
+#define SET_TEXT_LEN 2148u
+#define SET_AUX_MAX 46u    /* aux block: check byte + stored rows without an SDK field (awto-ddc#151) */
 
 #define SET_ID_BRIGHTNESS           1u
 #define SET_ID_BLACK_LEVEL          5u
@@ -59,7 +59,6 @@
 #define SET_ID_DP_VERSION           48u
 #define SET_ID_DP_EDID              49u
 #define SET_ID_EDID_PREF            50u
-#define SET_ID_HDCP                 51u
 #define SET_ID_COLOUR_DEPTH         52u
 #define SET_ID_HDMI_420             53u
 #define SET_ID_COLOUR_FORMAT        54u
