@@ -42,11 +42,12 @@ uint8_t ui_timing(struct ui_timing __xdata *t);       /* integrator: 1 = the act
 void ui_strip(uint8_t force);
 uint8_t ui_fmt_vfreq(char __xdata *dst, uint32_t vmhz);   /* "59.994 Hz" (3 decimals, from the measured timing) */
 
-/* selectable fixed menu fonts (0 Spleen, 1 Tamzen; awto/osd/font.c, generated data) */
+/* fixed fonts: 0 = the text font (Spleen 8x16), 1.. = diagnostic test fonts (awto/osd/font.c, generated data) */
+#define OSD_TEXT_FONT   0
 void osd_font_load(uint8_t font);
 void osd_font_lost(void);                               /* font cache (#443): another writer touched glyph SRAM */
+uint16_t osd_font_home(void);                           /* the text font's fixed glyph base (word) */
 uint8_t osd_font_cw(uint8_t font);
-uint8_t ui_font_selected(void);                         /* integrator: saved OSD font setting */
 uint8_t osd_font_glyph(char c);
 
 #endif

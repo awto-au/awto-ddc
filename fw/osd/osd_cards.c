@@ -33,7 +33,7 @@ void AwtoCardOpenW(BYTE ucCols, BYTE ucLines, BYTE ucTitle)
     else
     {
         g_ucAwtoCardUp = 1;
-        osd_tc_open(ucCols, ucLines, ui_font_selected());
+        osd_tc_open(ucCols, ucLines, AWTO_TEXT_FONT);
         usW = (WORD)ucCols * osd_cw;
         usH = (WORD)ucLines * osd_rh;
         osd_tc_bar(AWTO_WIN_FRAME, 0, 0, usW - 1, usH - 1, 1);

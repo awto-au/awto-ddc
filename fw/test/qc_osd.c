@@ -94,7 +94,7 @@ void AwtoQcOsd(BYTE ucOn)
         AwtoSyncPush(AWTO_SYNC_EV_ODEMO, 0x51, 0);
         return;
     }
-    AwtoOsdScreenBegin();                                                   // our own OSD off, windows closed, state reset
+    AwtoOsdScreenBeginLow();                                                // our own OSD off, windows closed, state reset; SRAM use ends below the text font (test_qc_osd_below_text_font)
     for(ucI = 0; ucI < AWTO_QC_PAL_N; ucI++)                                // ScalerQC_OSDTablePaletteAdjust
     {
         ScalerOsdSetColorPalette(ucI, g_qcPal[AWTO_QC_RGB * ucI + AWTO_QC_R], g_qcPal[AWTO_QC_RGB * ucI + AWTO_QC_G], g_qcPal[AWTO_QC_RGB * ucI + AWTO_QC_B]);

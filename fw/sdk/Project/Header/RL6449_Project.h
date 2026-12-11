@@ -1562,6 +1562,9 @@ extern unsigned char osd_icons_load(void);        // icon tiles into glyph SRAM 
 extern void osd_font_lost(void);                   // font cache (#443): a glyph SRAM writer other than osd_font_load ran
 extern unsigned int osd_font_at(unsigned int usMapEnd);   // glyph base for a map ending at usMapEnd: the fixed cache base, or usMapEnd (cache off)
 extern unsigned char osd_tc_rot180(void);          // text layer drawn turned 180 (glyphs load turned)
+#define AWTO_TEXT_FONT 0                            // osd_font_load index of the text font, Spleen 8x16 (gen_font.py FONT_SPECS, ui.h OSD_TEXT_FONT)
+extern unsigned int osd_font_home(void);            // the text font's fixed glyph base (word)
+extern unsigned int osd_tc_font_resident(void);     // the text font at osd_font_home(), turned with the display; loads on a cache miss only
 extern __xdata unsigned int g_usAwtoWinOn;         // text-layer windows 0..15 on (fw/osd/text_layer.c, #443)
 extern void AwtoOsdShow(void);                      // text layer on: OsdFuncEnableOsd + OSD double buffer on (#443)
 #define AWTO_TC_QC_OSD                                          0xB0    // test cmd: 0xB0 Realtek QC OSD test pattern on, 0xB1 off (#227)
@@ -1584,7 +1587,8 @@ extern void AwtoOsdWord(WORD usAddr, BYTE ucB0, WORD usB12);   // fw/osd/osd_scr
 extern void AwtoOsdRowCmds(BYTE ucRows, BYTE ucRowH, BYTE ucCols);       // ucRows row commands from SRAM 0 + the end marker word
 extern void AwtoOsdPlaceScaleUp(BYTE ucPosH, BYTE ucPosV, BYTE ucCols, BYTE ucRows, BYTE ucFactor);   // map of 12 x 18 tiles scaled up and shown
 extern void AwtoOsdMap1(BYTE ucCols, BYTE ucRows, BYTE ucAttr);              // 1-bit map, glyph id = cell, one attribute (fg << 4 | bg); SRAM bases set
-extern void AwtoOsdScreenBegin(void);                                           // screen prologue: close, latch rotation, reset, DVS
+extern void AwtoOsdScreenBegin(void);                                           // screen prologue: close, latch rotation, reset, DVS; font cache void
+extern void AwtoOsdScreenBeginLow(void);                                        // the same for a screen that writes SRAM below osd_font_home() only
 extern void AwtoOsdScreenOff(void);                                             // close + scale-up off
 #define AWTO_TC_DPG                                             0xB2    // test cmd: 0xB2 Realtek QC D-domain pattern generator on, 0xB3 off (#228)
 extern void AwtoDpgTest(unsigned char ucOn);

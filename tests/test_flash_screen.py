@@ -22,8 +22,54 @@ def c_define(name: str, text: str | None = None) -> int:
 def test_layout_matches_generated_header():
     inc = (ROOT / "fw/test/flash_screen_data.inc").read_text()
     for name, val in (("COLS", L.COLS), ("ROWS", L.ROWS), ("PM_COLS", L.PM_COLS), ("PM_ROWS", L.PM_ROWS), ("PM_COL0", L.PM_COL0),
-                      ("PM_ROW0", L.PM_ROW0), ("PM_OPEN", L.PM_OPEN), ("GLYPHS", L.GLYPHS)):
+                      ("PM_ROW0", L.PM_ROW0), ("PM_TILES", L.PM_TILES), ("TEXT_ID0", L.TEXT_ID0), ("BLANK", L.BLANK)):
         assert c_define(f"AWTO_FS_{name}", inc) == val, name
+
+
+def font_inc_define(name: str) -> int:
+    return c_define(name, (ROOT / "fw/rtdfw/awto/osd/font_data.inc").read_text())
+
+
+def text_font_base() -> int:
+    """OSD_FONT_AT of fw/rtdfw/awto/osd/font.c from its generated inputs."""
+    src = (ROOT / "fw/rtdfw/awto/osd/font.c").read_text()
+    words, tile = c_define("OSD_SRAM_WORDS", src.replace("u ", " ")), c_define("OSD_TILE_WORDS", src.replace("u ", " "))
+    return words - tile * (font_inc_define("OSD_ICON_FIRST") + font_inc_define("OSD_ICON_N") * font_inc_define("OSD_ICON_TILES"))
+
+
+def test_text_ids_are_the_text_font_map():
+    """Text glyph id = TEXT_ID0 + the firmware's font_ids entry (osd_font_glyph); ids stay 8-bit (B0 id bit 8 = 0)."""
+    inc = (ROOT / "fw/rtdfw/awto/osd/font_data.inc").read_text()
+    assert len(L.FONT) == font_inc_define("OSD_FONT_TILES") == L.FONT["~"] + 1
+    assert all(f"{n},  /* {ch!r} */" in inc for ch, n in L.FONT.items())
+    assert L.ids("A ")[:2] == [L.TEXT_ID0 + L.FONT["A"], L.BLANK] and max(L.ids(L.FONT_CHARS[-L.COLS:])) < 256
+
+
+def test_screen_stays_below_the_text_font():
+    """Map words and the Pac-Man tiles end at or below the text font's base: the screen never touches the font (#443)."""
+    words = L.ROWS + 1 + L.COLS * L.ROWS
+    assert words <= text_font_base() - L.PM_TILES * 9
+
+
+def test_qc_osd_below_text_font():
+    """fw/test/qc_osd.c (AwtoOsdScreenBeginLow): map 856 words, 1-bit + 2-bit tiles reserved, then the decoded 4-bit blob."""
+    import re
+
+    import osd_vlc
+    t = (ROOT / "fw/test/qc_osd_data.inc").read_text()
+    m = re.search(r"g_qcLuffy\[[^\]]*\]\s*=\s*\{([^}]*)\}", t)
+    luffy = osd_vlc.decode(bytes(int(x, 0) for x in m.group(1).split(",") if x.strip()))
+    src = (ROOT / "fw/test/qc_osd.c").read_text()
+    end = c_define("AWTO_QC_MAP_WORDS", src) + 9 * (c_define("AWTO_QC_1BIT_TILES", src) + c_define("AWTO_QC_2BIT_TILES", src)) + len(luffy) // 3
+    assert end <= text_font_base()
+
+
+def test_layout_check_finds_the_title(tmp_path):
+    img = tmp_path / "a.bin"
+    img.write_bytes(b"\xff" * 100 + L.title_bytes() + b"\x00")
+    assert FS.layout_ok(img) and FS.layout_ok(None)
+    img.write_bytes(b"\xff" * 200)
+    assert not FS.layout_ok(img)
 
 
 def test_char_commands():
@@ -48,7 +94,7 @@ def test_text_rows_fit():
     assert len(FS.rows_text(info)) == len(L.ROW_LINES)
     assert FS.rows_text(info)[0].endswith("SKIP 224/224")
     for t in FS.rows_text(info):
-        assert len(t) <= L.COLS and all(ch in L.FONT_CHARS for ch in t.upper()), t
+        assert len(t) <= L.COLS and all(ch in L.FONT for ch in t.upper()), t
 
 
 INFO = {"phase": "BANKED", "bank": 0, "nbank": 15, "addr": 0, "sec": 1, "nsec": 10, "pct": 10, "bad": 0, "recov": 0, "t": 1.0}
@@ -76,12 +122,12 @@ def cell_of(word: int, rot: int) -> int:
 
 def test_pacman_static_and_smaller():
     assert (L.PM_DISC, L.PM_DISC) == (3 * L.TILE_W, 2 * L.TILE_H)       # 36 x 36 px = 3 x 2 tiles
-    assert L.GLYPHS == L.PM_OPEN + L.PM_COLS * L.PM_ROWS               # one frame, no closed-mouth tiles
+    assert len(L.glyph_list()) == L.PM_TILES == L.PM_COLS * L.PM_ROWS    # one frame, no closed-mouth tiles
 
 
 def test_blank_glyph_is_the_firmware_fill():
-    assert L.FONT_CHARS[FS.GLYPH_BLANK] == " "
-    assert re.search(r"AWTO_FS_ROW_TITLE\)\s*\?.*:\s*0;", (ROOT / "fw/test/flash_screen.c").read_text())   # FsCellId: text rows = glyph 0
+    assert FS.GLYPH_BLANK == L.TEXT_ID0 + L.FONT[" "]
+    assert re.search(r"AWTO_FS_ROW_TITLE\)\s*\?.*:\s*AWTO_FS_BLANK;", (ROOT / "fw/test/flash_screen.c").read_text())   # FsCellId: text rows blank
 
 
 @pytest.mark.parametrize("rot", [0, 1])
@@ -171,6 +217,19 @@ def test_errors_and_last_sector_draw_at_once():
     assert p.tick(o, {**f(2, 1.2), "bad": 1})
     clk.now += 0.1
     assert p.tick(o, f(9, 1.3) | {"bad": 1})
+
+
+def test_no_text_for_another_layout(monkeypatch, tmp_path):
+    marker = tmp_path / "shown"
+    marker.write_text('{"rot": 0, "text": false}')
+    monkeypatch.setattr(FS, "_marker", lambda: marker)
+    monkeypatch.setattr(FS, "_paint", None)
+    monkeypatch.setattr(FS, "say", lambda _s: None)
+    port = FS.PortModel()
+    FS.tick(port, 0, {**INFO, "iface": IFACE})
+    assert FS._paint is False and not port.words
+    FS.clear(port)
+    assert FS._paint is None and not marker.exists()
 
 
 def test_tick_best_effort_and_clear(monkeypatch, tmp_path):

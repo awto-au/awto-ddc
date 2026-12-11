@@ -70,7 +70,6 @@
 #define AWTO_SET_OSD_HPOS             58
 #define AWTO_SET_OSD_VPOS             59
 #define AWTO_SET_OSD_SCALE            60
-#define AWTO_SET_OSD_FONT             106
 #define AWTO_SET_OSD_TRANSPARENCY     61
 #define AWTO_SET_LANGUAGE             62
 #define AWTO_SET_OSD_ROTATE           63
@@ -179,6 +178,6 @@
 #define AWTO_SET_DEF_SSC              0
 #define AWTO_SET_DEF_PANEL_HOURS      0
 #define AWTO_SET_DEF_PANEL_MIN        0
-#define AWTO_SET_SCHEMA              0x5B82
-#define AWTO_SET_AUX_MAX             48
+#define AWTO_SET_SCHEMA              0x05BE
+#define AWTO_SET_AUX_MAX             47
 #endif

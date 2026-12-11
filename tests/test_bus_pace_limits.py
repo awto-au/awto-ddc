@@ -48,7 +48,7 @@ def test_connector_adapter_from_sysfs_without_bus_traffic(tmp_path):
 def test_limits_scale_with_the_nvidia_cost(monkeypatch):
     monkeypatch.delenv(i2cbus.YIELD_ENV, raising=False)
     nv, intel, nb = i2cbus.msg_cost_s(NV), i2cbus.msg_cost_s(INTEL), 5
-    get4 = ["settings", "get", "console_mode", "osd_font", "panel_hours", "panel_min"]
+    get4 = ["settings", "get", "console_mode", "osd_scale", "panel_hours", "panel_min"]
     # per row: select (set call) + get call, one poll each, box reads as blocks (#412); the byte path was ~4.4 s per row (#404)
     assert GC.job_limit(get4, nv, nb)[0] > 4 * (GC.BOX_SET_MSGS + GC.BOX_GET_MSGS) * nv + GC.HOST_S
     # the ring read run directly took ~80 s on NVIDIA; the old fixed limit was 5.6 s

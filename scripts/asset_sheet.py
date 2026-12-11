@@ -7,7 +7,7 @@ Writes OUT/ (default tmp/asset_sheet/<catalog tag>/):
   screens.png        copy of the catalogue sheet (every pop-up, card and menu page)
   sdk_blobs_N.png    every SDK VLC blob (icons, logos, global fonts) decoded to 12x18 1 bpp tiles
   sdk_text_font.png  the SDK proportional text font (English table), glyph + width
-  awto_fonts.png     Spleen 8x16 and Tamzen 8x15 (the awto menu fonts)
+  awto_fonts.png     Spleen 8x16 (the awto text font)
   index.html         all of the above on one page (VS Code opens it rendered)
 Realtek-derived output stays in tmp/ (repo is private; scrub before any public use).
 Log: tmp/logs/asset_sheet.log
@@ -37,8 +37,7 @@ BLOB_FILES = [
     SDK / "RTD Factory/Code/RTDFactoryFunction.c",
     SDK / "RTD Series/RTD2014Osd/Code/RTD2014OsdFontTable.c",
 ]
-HEX_FONTS = [("Spleen 8x16 (awto menu default)", ROOT / "fw/rtdfw/awto/osd/spleen-8x16.hex", 8, 16),
-             ("Tamzen 8x15 (awto menu option)", ROOT / "fw/rtdfw/awto/osd/tamzen-8x15.hex", 8, 15)]
+HEX_FONTS = [("Spleen 8x16 (awto text font)", ROOT / "fw/rtdfw/awto/osd/spleen-8x16.hex", 8, 16)]
 PAGE_W, PAGE_MAX_H, SCALE = 3840, 7000, 3
 BG, FG, PANEL = (24, 24, 24), (230, 230, 230), (255, 255, 255)
 FONT = ImageFont.load_default(size=22)
@@ -195,7 +194,7 @@ def main():
 
     fpanels = [hex_font_panel(*f) for f in HEX_FONTS if f[1].exists()]
     names = pack(fpanels, "awto_fonts", out, "awto menu fonts")
-    sections.append(("awto menu fonts (Spleen, Tamzen)", names, "fw/rtdfw/awto/osd/*.hex"))
+    sections.append(("awto text font (Spleen 8x16)", names, "fw/rtdfw/awto/osd/spleen-8x16.hex"))
 
     body = "\n".join(
         f"<section><h2>{html.escape(t)}</h2><p>{html.escape(s)}</p>" + "".join(f'<a href="{n}"><img src="{n}"></a>' for n in ns) + "</section>"

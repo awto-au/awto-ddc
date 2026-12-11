@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 40
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1447	11	0x404b	19
-const	_AwtoPutIniFlg_tName_10000_1545	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1450	11	0x404b	19
+const	_AwtoPutIniFlg_tName_10000_1547	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1425	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1428	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -288,7 +288,6 @@ const	_font_blob_icons	8	0x6d79	788
 const	_font_blob_spleen	6	0x08ad	1256
 const	_font_blob_spleen5	6	0x0e3a	884
 const	_font_blob_spleen6	6	0x1224	966
-const	_font_blob_tamzen	6	0x166a	1050
 const	_font_blob_tamzen5	6	0x1b0f	857
 const	_font_blob_tamzen6	6	0x1edb	948
 const	_font_blob_tamzen7	6	0x230d	950
@@ -791,9 +790,10 @@ fn	_AwtoOsdRevByte	6	0x8d79	15
 fn	_AwtoOsdRoll	3	0x33bd	47
 fn	_AwtoOsdRot180	6	0xa781	27
 fn	_AwtoOsdRotCell	6	0x9430	22
+fn	_AwtoOsdRotLatch	9	0x22ec	83
 fn	_AwtoOsdRotSrc	6	0x9446	77
 fn	_AwtoOsdRowCmds	9	0x715a	99
-fn	_AwtoOsdScreenBegin	6	0xa79c	40
+fn	_AwtoOsdScreenBeginLow	9	0x22c4	40
 fn	_AwtoOsdShow	9	0x2215	22
 fn	_AwtoOsdSyncPoll	7	0x3e9f	299
 fn	_AwtoOsdTestReset	6	0xa738	73
@@ -2555,7 +2555,7 @@ fn	_UserOsdHandler	5	0x15b2	82
 fn	_VfBoot	6	0xb307	426
 fn	_VfCall	6	0xad04	27
 fn	_VfClockAdd	6	0x8544	92
-fn	_VfCopies	6	0xb4b1	31
+fn	_VfCopies	6	0xa79c	31
 fn	_VfCopyCheck	6	0xb87c	617
 fn	_VfCopyRecord_A	14	0x0457	440
 fn	_VfCopyRecord_B	13	0x0457	440
@@ -2567,7 +2567,7 @@ fn	_VfFeedEnd_B	13	0x060f	70
 fn	_VfFeed_A	14	0x0655	36
 fn	_VfFeed_B	13	0x0655	36
 fn	_VfFinish	6	0x0407	251
-fn	_VfFlashAt	6	0xb4d0	33
+fn	_VfFlashAt	6	0xb4b1	33
 fn	_VfFlashAt_A	14	0x0679	6
 fn	_VfFlashAt_B	13	0x0679	6
 fn	_VfFlashOff	6	0x3f2b	17
@@ -2587,9 +2587,9 @@ fn	_VfOk_B	13	0x07e9	209
 fn	_VfOrient_A	14	0x08ba	95
 fn	_VfOrient_B	13	0x08ba	95
 fn	_VfPass	6	0x8695	410
-fn	_VfPreReport	6	0xbe38	415
-fn	_VfReadSr	6	0x9632	26
-fn	_VfRec	6	0x964c	41
+fn	_VfPreReport	6	0x1667	415
+fn	_VfReadSr	6	0xb4d2	26
+fn	_VfRec	6	0x9632	41
 fn	_VfReg_A	14	0x0919	18
 fn	_VfReg_B	13	0x0919	18
 fn	_VfRun_A	14	0x092b	419
@@ -2597,18 +2597,18 @@ fn	_VfRun_B	13	0x092b	419
 fn	_VfSectorScan	6	0x0d95	162
 fn	_VfSectorScan_A	14	0x0ace	137
 fn	_VfSectorScan_B	13	0x0ace	137
-fn	_VfStepArm	6	0xbfd7	427
+fn	_VfStepArm	6	0x1806	427
 fn	_VfStepEngine	6	0x996f	166
-fn	_VfStepEntry	6	0xc182	510
+fn	_VfStepEntry	6	0xbe38	510
 fn	_VfStepErase	6	0x882f	369
-fn	_VfStepHdr	6	0xcee4	690
-fn	_VfStepOrient	6	0x9675	28
+fn	_VfStepHdr	6	0xc036	690
+fn	_VfStepOrient	6	0x965b	28
 fn	_VfStepPage	6	0x06c8	355
-fn	_VfStepProg	6	0xd196	492
+fn	_VfStepProg	6	0xcee4	492
 fn	_VfStepVerify	6	0x802f	172
 fn	_VfTake_A	14	0x0b57	132
 fn	_VfTake_B	13	0x0b57	132
-fn	_VfWrReport	6	0xd382	281
+fn	_VfWrReport	6	0x19b1	281
 fn	_VfuAddr_A	14	0x0bdb	16
 fn	_VfuAddr_B	13	0x0bdb	16
 fn	_VfuEntry_A	14	0x0beb	168
@@ -2704,6 +2704,7 @@ fn	_nv_slot_check	12	0x9989	487
 fn	_osd_font_at	6	0x1631	54
 fn	_osd_font_cw	6	0x9949	38
 fn	_osd_font_glyph	7	0x3901	48
+fn	_osd_font_home	6	0x80f7	15
 fn	_osd_font_load	6	0xc380	235
 fn	_osd_font_lost	6	0x85a6	19
 fn	_osd_icon_tile	6	0xa722	21
@@ -2718,6 +2719,7 @@ fn	_osd_tc_bar_off	5	0x9cf4	11
 fn	_osd_tc_cells	11	0x9824	600
 fn	_osd_tc_cells_at	9	0x6091	258
 fn	_osd_tc_close	5	0x9cff	84
+fn	_osd_tc_font_resident	9	0x233f	45
 fn	_osd_tc_open	9	0x89bb	26
 fn	_osd_tc_open_font	6	0xac7e	17
 fn	_osd_tc_open_map	6	0xb0ff	147
@@ -2762,7 +2764,6 @@ fn	_set_ap_input_select	5	0x7017	60
 fn	_set_ap_key_test	5	0x7053	17
 fn	_set_ap_msg_log	13	0x6c32	31
 fn	_set_ap_mute	6	0xa93d	58
-fn	_set_ap_osd_font	6	0xa977	21
 fn	_set_ap_osd_pos	5	0x7064	33
 fn	_set_ap_osd_scale	5	0x7085	23
 fn	_set_ap_osd_transparency	6	0xa98c	17
@@ -2835,7 +2836,6 @@ fn	_strip_port	11	0x75eb	352
 fn	_tx_at	11	0x853d	23
 fn	_ui_close	5	0x2201	11
 fn	_ui_fmt_vfreq	11	0x774b	201
-fn	_ui_font_selected	9	0x862f	13
 fn	_ui_highlight	5	0x220c	201
 fn	_ui_legend	11	0x7814	391
 fn	_ui_message	11	0x799b	100
@@ -3375,7 +3375,6 @@ stub	13__set_ap_input_mode	13	0x7b17	8
 stub	13__set_ap_input_select	13	0x7b1f	8
 stub	13__set_ap_key_test	13	0x7b27	8
 stub	13__set_ap_mute	13	0x7b2f	8
-stub	13__set_ap_osd_font	13	0x7b37	8
 stub	13__set_ap_osd_pos	13	0x7b3f	8
 stub	13__set_ap_osd_scale	13	0x7b47	8
 stub	13__set_ap_osd_transparency	13	0x7b4f	8
@@ -3730,6 +3729,7 @@ stub	6__AwtoMonCacheOn	6	0x9622	8
 stub	6__AwtoOsdOrient	6	0xacbf	8
 stub	6__AwtoOsdPlaceScaleUp	6	0x395f	8
 stub	6__AwtoOsdRowCmds	6	0x4501	8
+stub	6__AwtoOsdScreenBeginLow	6	0x8106	8
 stub	6__AwtoOsdShow	6	0x443f	8
 stub	6__AwtoPanelForeign	6	0x1206	8
 stub	6__AwtoPortMonCable	6	0xac8f	8
@@ -3846,6 +3846,7 @@ stub	6__nv_find	6	0x7925	8
 stub	6__nv_read_at	6	0x792d	8
 stub	6__osd_tc_b_off	6	0xacc7	8
 stub	6__osd_tc_close	6	0x088c	8
+stub	6__osd_tc_font_resident	6	0xa977	8
 stub	6__osd_tc_rot180	6	0xc46b	8
 stub	6__osd_tc_rowh	6	0xaccf	8
 stub	6__osd_tc_vlc_begin	6	0xacd7	8
@@ -3912,7 +3913,8 @@ stub	9__AwtoOsdDebugLines	9	0x9397	8
 stub	9__AwtoOsdGpioLines	9	0x939f	8
 stub	9__AwtoOsdKeyLines	9	0x93a7	8
 stub	9__AwtoOsdRoll	9	0x9407	8
-stub	9__AwtoOsdScreenBegin	9	0x93ef	8
+stub	9__AwtoOsdRot180	9	0x2374	8
+stub	9__AwtoOsdTestReset	9	0x236c	8
 stub	9__AwtoOsdWdtLines	9	0x93af	8
 stub	9__AwtoPutHex2	9	0x93b7	8
 stub	9__AwtoSaverTaken	9	0x921c	8
@@ -3943,6 +3945,8 @@ stub	9__ScalerOsdVerticalStartSelect	9	0x930f	8
 stub	9__ScalerOsdWriteAllByte	9	0x9317	8
 stub	9__UserCommonInterfacePanelPowerTick	9	0x9367	8
 stub	9__menu_close	9	0x936f	8
+stub	9__osd_font_home	9	0x93ef	8
+stub	9__osd_font_load	9	0x862f	8
 stub	9__osd_font_lost	9	0x937f	8
 stub	9__osd_tc_close	9	0x940f	8
 stub	9__osd_tc_open_font	9	0x9417	8

@@ -1062,7 +1062,7 @@ def cmd_flash(extra: list[str]) -> int:
         log(f"flash: byte mode on DP AUX bus {bus} is ~90 s per sector (#177): using burst", "WARN")
         wmode = "burst"
     log(f"flash: bus {bus} kind {kind}, write mode {wmode}, budget {max_min} min (checked before the first erase)")
-    _flash_warn(bus)
+    _flash_warn(bus, _flashed(u).get("image"))
     prepared = _flash_prepare(u, bus)       # #404: pending NVRAM saved, LED off; the last firmware call before ISP
     # #52.12: from here the flash holds an unknown mix; the old tag/map must not be used by dbg/osd/health.
     # tag "" -> _fwmap/_diag find nothing; image stays so `recover` can retry it.
@@ -1150,11 +1150,11 @@ def _host_time_now(n: str) -> None:
             + (_host_off(u) if u else ""), "WARN")
 
 
-def _flash_warn(bus: int) -> None:
+def _flash_warn(bus: int, running: str | None) -> None:
     """Before the ISP session: 1 s alert tone (finished before the MCU is halted, #229), then the warning screen from the running firmware (#232).
-    Old firmware: both are logged and skipped, the flash goes on."""
+    Old firmware: both are logged and skipped, the flash goes on. running = the recorded image (host text only for its screen layout)."""
     _py("alert.py", "--bus", str(bus))         # Dan 2026-12-02: always plays (mute does not apply), no wait: the 1 s tone runs while the screen draws
-    _py("flash_screen.py", "show", "--bus", str(bus))
+    _py("flash_screen.py", "show", "--bus", str(bus), *(["--image", running] if running else []))
 
 
 def _unit_settings(u: dict, bus: int, m: Path) -> None:

@@ -141,13 +141,10 @@ def main():
     prop = proportional_glyphs()
     spleen = {ch: [row[:8] for row in gen.unpacked(tile)]
               for ch, tile in gen.bitmap_glyphs(gen.SPLEEN, 16, "Spleen").items()}
-    tamzen = {ch: [row[:8] for row in gen.unpacked(tile)]
-              for ch, tile in gen.bitmap_glyphs(gen.TAMZEN, 15, "Tamzen").items()}
 
     panels = (
         ("1. EXISTING REALTEK PROPORTIONAL - pop-ups/status", render_prop(prop, 2)),
         ("2. AWTO DEFAULT: SPLEEN FIXED 8x16 - no scaling", render_fixed(spleen, 8, 18, 2)),
-        ("3. AWTO OPTION: TAMZEN FIXED 8x15 - no scaling", render_fixed(tamzen, 8, 18, 2)),
     )
     label_font = ImageFont.load_default(size=20)
     width = max(panel.width for _, panel in panels) + 40

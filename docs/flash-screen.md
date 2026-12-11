@@ -17,13 +17,17 @@ Status 2026-11-18. Seen on unit 3 (Dan: "looked great").
 
 ## How it works
 
-- Firmware: `fw/test/flash_screen.c` draws the screen (window 0 red, 30 x 11 tiles scaled 64 / 6 = 10.67, 1-bit glyphs); `fw/test/saver.c` serves VCP 0xEB in the main loop; sound: tone player in `fw/audio/audio.c`, track `alert` (316327d4).
+- Firmware: `fw/test/flash_screen.c` draws the screen (window 0 red, 30 x 11 tiles scaled 64 / 6 = 10.67, 1-bit glyphs);
+  - text in the resident text font (Spleen 8x16, 12 px cells), the 8 Pac-Man tiles just below it: the font cache stays valid (#443, `docs/osd/glyph-load.md` "Font cache");
+  - glyph ids: Pac-Man 0..7, text = 8 + the font's id (`gen_flash_screen.py` reads `font_ids` from `font_data.inc`; one source for firmware and host);
+  - `fw/test/saver.c` serves VCP 0xEB in the main loop; sound: tone player in `fw/audio/audio.c`, track `alert` (316327d4).
 - The OSD circuit keeps drawing while the MCU is held in ISP. The flasher (`scripts/rtd_flash_image.py`) calls `flash_screen.tick(isp, k, info)` per sector: it rewrites only changed char commands over the ISP F4 / F5 window (`rtd_osd.Osd`), text rows only (#404):
   - what: the changed cells as runs of consecutive map words (one address set per run, auto-increment); 1-cell gaps bridged (3 messages < a new run's 5); the first update writes only the text (the firmware drew the rows blank).
   - when: first update always; then at most once per `THROTTLE_S` = 5 s and only while the updates after the first stay within `SCREEN_SHARE` = 5 % (proposal, Dan's value) of the time since it, the next update's cost = its messages x the message time the last update measured. Fast buses stay at 5 s; slow ones update less often.
   - a change of the burst-failure / recovery counts and the last sector draw at once.
   - the pre-erase projection (`rtd_flash_image.project_s`) adds the screen: `flash_screen.simulate` runs the same budget on a port model at the measured write time.
 - Layout source `scripts/gen_flash_screen.py` (-> `fw/test/flash_screen_data.inc`); host `scripts/flash_screen.py`; `tests/test_flash_screen.py` keeps them equal.
+- Older running image (another glyph set): `dev.py flash` passes the recorded image to `flash_screen.py show --image`; without this layout's title bytes in it the screen shows without host text (log: `running image ... has another screen layout`).
 - Rotate 180: the firmware turns map and glyphs, the host writes the mirrored cell (`docs/osd/rotation.md`); the marker file `tmp/flash_screen.<bus>.shown` (per bus: flashes of several units run in parallel) carries the rotate flag from `show` to the flasher process.
 - Picture of old vs new, upright and Rotate 180, in the sim: `python scripts/flash_screen_pic.py OLD.bin NEW.bin` (`tmp/flash_screen_pic.png`). Rotate 180: text and Pac-Man turned, mouth to the left, as the panel is mounted.
 - Dry run of the screen without a flash: `python scripts/flash_screen.py test --bus 11`.

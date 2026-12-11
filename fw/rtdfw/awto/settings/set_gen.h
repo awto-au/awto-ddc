@@ -3,12 +3,12 @@
 #define AWTO_SET_GEN_H
 #include <stdint.h>
 
-#define SET_COUNT   124u
+#define SET_COUNT   123u
 #define SET_PAGES   15u
-#define SET_SCHEMA  0x5B82u    /* CRC-16 of the NV rows (id, type, min, max) */
-#define SET_NV_COUNT 97u
-#define SET_TEXT_LEN 2177u
-#define SET_AUX_MAX 48u    /* aux block: check byte + stored rows without an SDK field (awto-ddc#151) */
+#define SET_SCHEMA  0x05BEu    /* CRC-16 of the NV rows (id, type, min, max) */
+#define SET_NV_COUNT 96u
+#define SET_TEXT_LEN 2153u
+#define SET_AUX_MAX 47u    /* aux block: check byte + stored rows without an SDK field (awto-ddc#151) */
 
 #define SET_ID_BRIGHTNESS           1u
 #define SET_ID_BLACK_LEVEL          5u
@@ -78,7 +78,6 @@
 #define SET_ID_OSD_HPOS             58u
 #define SET_ID_OSD_VPOS             59u
 #define SET_ID_OSD_SCALE            60u
-#define SET_ID_OSD_FONT             106u
 #define SET_ID_OSD_TRANSPARENCY     61u
 #define SET_ID_LANGUAGE             62u
 #define SET_ID_OSD_ROTATE           63u
@@ -170,21 +169,20 @@
 #define AP_KEY_TEST             17u
 #define AP_MSG_LOG              18u
 #define AP_MUTE                 19u
-#define AP_OSD_FONT             20u
-#define AP_OSD_POS              21u
-#define AP_OSD_SCALE            22u
-#define AP_OSD_TRANSPARENCY     23u
-#define AP_OVERSCAN             24u
-#define AP_PORT                 25u
-#define AP_POWER                26u
-#define AP_POWER_MODE           27u
-#define AP_ROTATE               28u
-#define AP_SCREENSAVER_NOW      29u
-#define AP_SDK_LANGUAGE         30u
-#define AP_SDK_SYS              31u
-#define AP_SEARCH_TIME          32u
-#define AP_USER_RGB             33u
-#define AP_VOLUME               34u
+#define AP_OSD_POS              20u
+#define AP_OSD_SCALE            21u
+#define AP_OSD_TRANSPARENCY     22u
+#define AP_OVERSCAN             23u
+#define AP_PORT                 24u
+#define AP_POWER                25u
+#define AP_POWER_MODE           26u
+#define AP_ROTATE               27u
+#define AP_SCREENSAVER_NOW      28u
+#define AP_SDK_LANGUAGE         29u
+#define AP_SDK_SYS              30u
+#define AP_SEARCH_TIME          31u
+#define AP_USER_RGB             32u
+#define AP_VOLUME               33u
 
 /* apply functions: integrator (firmware side), one per registry 'apply' name */
 void set_ap_aspect(uint8_t id, int16_t v);
@@ -206,7 +204,6 @@ void set_ap_input_select(uint8_t id, int16_t v);
 void set_ap_key_test(uint8_t id, int16_t v);
 void set_ap_msg_log(uint8_t id, int16_t v);
 void set_ap_mute(uint8_t id, int16_t v);
-void set_ap_osd_font(uint8_t id, int16_t v);
 void set_ap_osd_pos(uint8_t id, int16_t v);
 void set_ap_osd_scale(uint8_t id, int16_t v);
 void set_ap_osd_transparency(uint8_t id, int16_t v);

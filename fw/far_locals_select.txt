@@ -2122,7 +2122,6 @@ settings_glue:set_ap_input_select
 settings_glue:set_ap_key_test
 settings_glue:set_ap_msg_log
 settings_glue:set_ap_mute
-settings_glue:set_ap_osd_font
 settings_glue:set_ap_osd_pos
 settings_glue:set_ap_osd_scale
 settings_glue:set_ap_osd_transparency
@@ -2137,7 +2136,6 @@ settings_glue:set_ap_volume
 settings_glue:set_now_ms
 settings_glue:set_status
 settings_glue:set_wait_ms
-settings_glue:ui_font_selected
 settings_glue:ui_port_state
 settings_glue:ui_timing
 swlog:AwtoPanelForeign
@@ -2205,6 +2203,7 @@ testcmd:AwtoMemForce
 testcmd:AwtoMsgLoad
 text_layer:AwtoOsdBlend
 text_layer:AwtoOsdOrient
+text_layer:AwtoOsdRotLatch
 text_layer:AwtoOsdRoll
 text_layer:osd_tc_bar
 text_layer:osd_tc_bar_off

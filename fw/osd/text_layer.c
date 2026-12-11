@@ -4,6 +4,7 @@
 #ifdef _AWTO_NEW_SETTINGS
 extern void osd_font_load(BYTE ucFont);
 extern BYTE osd_font_cw(BYTE ucFont);
+extern WORD osd_font_home(void);
 extern BYTE __xdata osd_cw;
 extern BYTE __xdata osd_rh;
 
@@ -49,7 +50,7 @@ BYTE osd_tc_rot180(void)                         // glyphs load turned: part of 
     return (s_ucAwtoOsdRot == _OSD_ROTATE_DEGREE_180);
 }
 
-static void AwtoOsdOrient(BYTE ucRows)
+static void AwtoOsdRotLatch(void)
 {
     BYTE ucWant = _OSD_ROTATE_DEGREE_0;
 
@@ -64,6 +65,11 @@ static void AwtoOsdOrient(BYTE ucRows)
         AwtoSyncPush(AWTO_SYNC_EV_ROT, (ucWant == _OSD_ROTATE_DEGREE_180) ? AWTO_ROT_OSD_180 : AWTO_ROT_OSD_UPRIGHT, 0);
     }
     s_ucAwtoOsdRot = ucWant;
+}
+
+static void AwtoOsdOrient(BYTE ucRows)
+{
+    AwtoOsdRotLatch();
     AwtoOsdRoll(0);
     ScalerOsdMapRotation(_OSD_ROTATE_DEGREE_0, _ENABLE, ucRows, _DISABLE, 0, _ENABLE);    // chip auto rotation off (undoes rot3 images)
 }
@@ -243,6 +249,16 @@ void osd_tc_open_part(BYTE ucPart, BYTE ucChars, BYTE ucLines, BYTE ucFont)
 void osd_tc_open(BYTE ucChars, BYTE ucLines, BYTE ucFont)
 {
     osd_tc_open_part(0xFF, ucChars, ucLines, ucFont);
+}
+
+// For a screen with its own map below the text font (flash warning screen, boot splash): call before its row commands
+// (a load rewrites the text map's row heights). Returns the glyph base (#443).
+WORD osd_tc_font_resident(void)
+{
+    AwtoOsdRotLatch();
+    g_usFontTableStart = osd_font_home();
+    osd_font_load(AWTO_TEXT_FONT);
+    return g_usFontTableStart;
 }
 
 void osd_tc_rowh(BYTE ucRh)
