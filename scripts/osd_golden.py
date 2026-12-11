@@ -7,7 +7,7 @@ usage: AWTO_SIM_CORE=fast osd_golden.py BIN MAP [--bless] [--only NAME,...]   (e
 - Not checked: SKIP shots (console, console_info, gpio): they show the build tag and boot timings, which change with every image.
 - VARY cells (info card: sync time, firmware tag, #357) are painted out in the render and the golden alike.
 - --bless: write the renders as the new goldens (after a deliberate UI or model change; review the diff PNGs first).
-- A difference writes tmp/osd_golden/<name>_{got,diff}.png (diff = changed pixels red).
+- A difference writes tmp/osd_golden/<name>_{got,diff}.png (diff = changed pixels red). A size change fails with both sizes; the common area is still compared (#445).
 Exact compare, no tolerance: the sim is deterministic (same image -> same pixels, checked twice 2026-11-27).
 Log: tmp/logs/osd_golden.log
 """
@@ -135,13 +135,16 @@ def main() -> int:
             continue
         bad += 1
         Image.fromarray(r[0]).save(OUT / f"{name}_got.png")
-        if g.shape == r[0].shape:
-            d = r[0].copy()
-            d[np.any(g != r[0], axis=2)] = (255, 0, 0)
-            Image.fromarray(d).save(OUT / f"{name}_diff.png")
-            why = f"{int(np.any(g != r[0], axis=2).sum())} px differ"
-        else:
-            why = f"size {r[0].shape[1]}x{r[0].shape[0]} vs golden {g.shape[1]}x{g.shape[0]}"
+        h, w = max(g.shape[0], r[0].shape[0]), max(g.shape[1], r[0].shape[1])     # a size change still compares pixels (#445)
+        ch, cw = min(g.shape[0], r[0].shape[0]), min(g.shape[1], r[0].shape[1])
+        d = np.full((h, w, 3), (255, 0, 0), np.uint8)                          # outside the common area: changed
+        d[:r[0].shape[0], :r[0].shape[1]] = r[0]
+        ne = np.any(g[:ch, :cw] != r[0][:ch, :cw], axis=2)
+        d[:ch, :cw][ne] = (255, 0, 0)
+        Image.fromarray(d).save(OUT / f"{name}_diff.png")
+        why = f"{int(ne.sum())} px differ"
+        if g.shape != r[0].shape:
+            why = f"size {r[0].shape[1]}x{r[0].shape[0]} vs golden {g.shape[1]}x{g.shape[0]}, {int(ne.sum())} px differ in the common {cw}x{ch}"
         if same:
             why = "pixels equal"
         say(f"  FAIL {name}: {why}; origin {r[1]} vs golden {pos.get(name)} -> {OUT.relative_to(ROOT)}/{name}_got.png")
