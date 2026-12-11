@@ -1723,7 +1723,6 @@ fn	_ScalerDpRx1ChangeSrambleSeed	4	0x4d03	10
 fn	_ScalerDpRx1CheckSourceOUI_EXINT0	11	0x428b	11
 fn	_ScalerDpRx1CheckVgipVsBypass	0	0x43a5	140
 fn	_ScalerDpRx1ColorimetrySetting	4	0x4d0d	337
-fn	_ScalerDpRx1CpIRQ	2	0x5fa1	337
 fn	_ScalerDpRx1CrcCalculate	4	0x6d2e	220
 fn	_ScalerDpRx1DFECheck	4	0x6e0a	176
 fn	_ScalerDpRx1DFECheck_EXINT0	11	0x4296	166
@@ -1750,7 +1749,6 @@ fn	_ScalerDpRx1GetVideoStream	4	0x76b5	21
 fn	_ScalerDpRx1HDCPBlockReset	0	0x4431	140
 fn	_ScalerDpRx1HDCPUnplugReset	0	0x2d97	39
 fn	_ScalerDpRx1HSActiveTrackingMode	4	0x76ca	55
-fn	_ScalerDpRx1HdcpCheck	4	0x0080	207
 fn	_ScalerDpRx1HpdIrqAssert	2	0x4e85	72
 fn	_ScalerDpRx1Initial	2	0x643a	114
 fn	_ScalerDpRx1IntHandler_EXINT0	11	0x43f7	869
@@ -1956,7 +1954,7 @@ fn	_ScalerMcuSetISPSlaveAddr	2	0x7512	27
 fn	_ScalerMeasureAutoFuncHBoundInitial	4	0x66fc	90
 fn	_ScalerMeasureAutoFuncVBoundInitial	4	0x2da2	119
 fn	_ScalerMeasureAutoFuncWaitFinish	4	0x9186	98
-fn	_ScalerMeasureAutoSame	4	0x33fb	55
+fn	_ScalerMeasureAutoSame	4	0x0080	188
 fn	_ScalerMeasureCheckFirstLineShift	4	0x2e19	445
 fn	_ScalerMeasureCheckInterlaceVst	4	0x2fd6	474
 fn	_ScalerMeasureCheckVsBypass	0	0x0d5a	26
@@ -2135,7 +2133,6 @@ fn	_ScalerSyncDigitalClrQuantizationChanged	0	0x2e8b	76
 fn	_ScalerSyncDpAuxManualModeSetting_EXINT	6	0x6dce	64
 fn	_ScalerSyncDpCableStatus	0	0x2ed7	24
 fn	_ScalerSyncDpCapabilitySwitchProc	0	0x2eef	168
-fn	_ScalerSyncDpCheckHdcpEnable	0	0x2f97	14
 fn	_ScalerSyncDpCheckUrgentHotPlugEventExist	C	0x0aed	23
 fn	_ScalerSyncDpFakeLTProtect	2	0x5d49	11
 fn	_ScalerSyncDpHpdIrqAssertTimer2EventProc_EXINT	C	0x0b04	110
@@ -2159,7 +2156,6 @@ fn	_ScalerSyncTMDSScanInitial	6	0x744d	30
 fn	_ScalerTMDSAfterHotPlugEventProc	6	0x3cf0	22
 fn	_ScalerTMDSBeforeHotPlugEventProc	6	0x3d06	22
 fn	_ScalerTMDSFirstActiveProc	6	0x3d1c	33
-fn	_ScalerTMDSHdcp1p4AksvClear	0	0x1243	22
 fn	_ScalerTMDSHdmi2FormatResetEvent	6	0x3d3d	22
 fn	_ScalerTMDSHdmiAVMuteProc	6	0x3d53	80
 fn	_ScalerTMDSHdmiPacketDetectEvent	6	0x3da3	22
@@ -2179,7 +2175,6 @@ fn	_ScalerTMDSResetProc	0	0x1259	41
 fn	_ScalerTMDSRx2AfterHotPlugEventProc	6	0x3efb	24
 fn	_ScalerTMDSRx2BeforeHotPlugEventProc	6	0x3f13	24
 fn	_ScalerTMDSRx2FirstActiveProc	6	0x8159	17
-fn	_ScalerTMDSRx2Hdcp1p4AksvClear	6	0x3f2b	24
 fn	_ScalerTMDSRx2Hdmi2FormatResetEvent	6	0x816a	24
 fn	_ScalerTMDSRx2HdmiAVMuteProc	6	0x3f43	24
 fn	_ScalerTMDSRx2HdmiPacketDetectEvent	6	0x8182	24
@@ -2203,7 +2198,6 @@ fn	_ScalerTMDSRx2TMDSVideoDetectEvent	6	0x8217	24
 fn	_ScalerTMDSRx3AfterHotPlugEventProc	6	0x414d	24
 fn	_ScalerTMDSRx3BeforeHotPlugEventProc	6	0x4165	24
 fn	_ScalerTMDSRx3FirstActiveProc	6	0x82ce	24
-fn	_ScalerTMDSRx3Hdcp1p4AksvClear	6	0x417d	24
 fn	_ScalerTMDSRx3Hdmi2FormatResetEvent	6	0x82e6	24
 fn	_ScalerTMDSRx3HdmiAVMuteProc	6	0x4195	24
 fn	_ScalerTMDSRx3HdmiPacketDetectEvent	6	0x82fe	24
@@ -2234,7 +2228,6 @@ fn	_ScalerTMDSRxFLDBandFineTune_EXINT0	12	0x4437	704
 fn	_ScalerTMDSRxFirstActiveProc	6	0x822f	9
 fn	_ScalerTMDSRxFormatDetect	0	0x1534	342
 fn	_ScalerTMDSRxFreqDetectDisable	6	0x4012	172
-fn	_ScalerTMDSRxHdcp1p4AksvClear	6	0x40be	20
 fn	_ScalerTMDSRxHdmi2FormatResetEvent	6	0x8238	30
 fn	_ScalerTMDSRxHdmiAVMuteProc	1	0x3264	144
 fn	_ScalerTMDSRxHdmiAviPixelRepInfoChanged	0	0x4e36	42
@@ -2568,16 +2561,16 @@ fn	_VfCopyRecord_A	14	0x0457	440
 fn	_VfCopyRecord_B	13	0x0457	440
 fn	_VfCrcPage	6	0x228f	119
 fn	_VfCrcRead	6	0x26c3	123
-fn	_VfFail	6	0x9651	17
+fn	_VfFail	6	0x40be	17
 fn	_VfFeedEnd_A	14	0x060f	70
 fn	_VfFeedEnd_B	13	0x060f	70
 fn	_VfFeed_A	14	0x0655	36
 fn	_VfFeed_B	13	0x0655	36
 fn	_VfFinish	6	0x0407	251
-fn	_VfFlashAt	6	0x9662	33
+fn	_VfFlashAt	6	0x9651	33
 fn	_VfFlashAt_A	14	0x0679	6
 fn	_VfFlashAt_B	13	0x0679	6
-fn	_VfFlashOff	6	0x9683	17
+fn	_VfFlashOff	6	0x3f2b	17
 fn	_VfFlashOff_A	14	0x067f	8
 fn	_VfFlashOff_B	13	0x067f	8
 fn	_VfGap_A	14	0x0687	58
@@ -2595,8 +2588,8 @@ fn	_VfOrient_A	14	0x08ba	95
 fn	_VfOrient_B	13	0x08ba	95
 fn	_VfPass	6	0x8695	410
 fn	_VfPreReport	6	0xbe38	415
-fn	_VfReadSr	6	0xb489	26
-fn	_VfRec	6	0xb4a3	41
+fn	_VfReadSr	6	0x9672	26
+fn	_VfRec	6	0xb489	41
 fn	_VfReg_A	14	0x0919	18
 fn	_VfReg_B	13	0x0919	18
 fn	_VfRun_A	14	0x092b	419
@@ -2609,7 +2602,7 @@ fn	_VfStepEngine	6	0x996f	166
 fn	_VfStepEntry	6	0xc182	510
 fn	_VfStepErase	6	0x882f	369
 fn	_VfStepHdr	6	0xcee4	690
-fn	_VfStepOrient	6	0xb4cc	28
+fn	_VfStepOrient	6	0xb4b2	28
 fn	_VfStepPage	6	0x06c8	355
 fn	_VfStepProg	6	0xd196	492
 fn	_VfStepVerify	6	0x802f	172
@@ -2626,7 +2619,7 @@ fn	_VfuGo_A	14	0x0ca6	25
 fn	_VfuGo_B	13	0x0ca6	25
 fn	_VfuHalt_A	14	0x0cbf	41
 fn	_VfuHalt_B	13	0x0cbf	41
-fn	_VfuLed	6	0x80db	28
+fn	_VfuLed	6	0xb4ce	28
 fn	_VfuNum_A	14	0x0ce8	132
 fn	_VfuNum_B	13	0x0ce8	132
 fn	_VfuPage_A	14	0x0d6c	234
@@ -2937,10 +2930,8 @@ stub	0__ScalerTMDSHdmiWatchDog	0	0xa042	8
 stub	0__ScalerTMDSHotPlugEvent	0	0xa04a	8
 stub	0__ScalerTMDSNormalPreDetect	0	0xa052	8
 stub	0__ScalerTMDSPSPreDetect	0	0xa05a	8
-stub	0__ScalerTMDSRx2Hdcp1p4AksvClear	0	0xa072	8
 stub	0__ScalerTMDSRx2PowerOffProc	0	0xa152	8
 stub	0__ScalerTMDSRx2PowerSavingProc	0	0xa07a	8
-stub	0__ScalerTMDSRx3Hdcp1p4AksvClear	0	0xa08a	8
 stub	0__ScalerTMDSRx3PowerOffProc	0	0xa162	8
 stub	0__ScalerTMDSRx3PowerSavingProc	0	0xa092	8
 stub	0__ScalerTMDSRxCheckCDRStable	0	0xa082	8
@@ -3471,7 +3462,6 @@ stub	2__ScalerDpRx1GetVideoInfo	2	0x753e	8
 stub	2__ScalerDpRx1GetVideoStream	2	0xae90	8
 stub	2__ScalerDpRx1HDCPBlockReset	2	0xa25f	8
 stub	2__ScalerDpRx1HSActiveTrackingMode	2	0xae98	8
-stub	2__ScalerDpRx1HdcpCheck	2	0x70d8	8
 stub	2__ScalerDpRx1InterlaceCheck	2	0x70b6	8
 stub	2__ScalerDpRx1MSACheck	2	0x8a59	8
 stub	2__ScalerDpRx1RebuildPhy	2	0xa187	8
