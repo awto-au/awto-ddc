@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flash warning screen (#232): red screen, a static 36 x 36 px Pac-Man (drawn once by the firmware), progress text, while the host flashes.
 
-usage: flash_screen.py show --bus N          start the screen in the running firmware (DDC/CI VCP 0xEB = 5)
+usage: flash_screen.py show --bus N [--image BIN]   start the screen in the running firmware (DDC/CI VCP 0xEB = 5); BIN = the image it runs
        flash_screen.py test --bus N [--ticks K]   show, enter ISP, K updates with fake progress, OSD off, reset (a flash dry run for the screen)
   Library (rtd_flash_image.py): show(bus), tick(isp, n, info) per sector, clear(isp) before the exit reset. Every call is best effort:
   a failure is logged and never fails the flash.
@@ -12,6 +12,8 @@ usage: flash_screen.py show --bus N          start the screen in the running fir
   Layout = scripts/gen_flash_screen.py. Host-written: the progress row (address / sector / percent) only, the errors row once non-zero
   (Dan 2026-12-02, #404); TEXT = False (flasher: short run) = no text at all.
   Display Rotate 180 (marker file): logical cell c is written at cells - 1 - c; the firmware already turned the glyphs.
+  Glyph ids = gen_flash_screen.ids (the text font's map, #443). A running image without this layout's title bytes (an older screen with its
+  own glyph set) gets the red screen without host text: the marker's "text" is false.
 Log: ./tmp/logs/flash_screen.log
 """
 import argparse
@@ -46,7 +48,7 @@ SETUP_MSGS = 4
 RUN_MSGS = 5
 CELL_MSGS = 3
 RUN_BRIDGE = RUN_MSGS // CELL_MSGS  # unchanged cells rewritten to join two runs: cheaper than a new run up to this gap
-GLYPH_BLANK = 0                 # the firmware draws the text rows blank (FsCellId), so the first update writes the text only
+GLYPH_BLANK = L.BLANK           # the firmware draws the text rows blank (FsCellId), so the first update writes the text only
 UNKNOWN = -1                    # map word state after a failed write: rewritten next time
 ENV_IFACE = "AWTO_FLASH_IFACE"
 ENV_OFF = "AWTO_FLASH_SCREEN_OFF"   # =1: never show (a flash from an image whose screen layout differs from this script)
@@ -87,7 +89,18 @@ def _rotated(bus: int) -> int:
     return 1 if m and int(m.group(1), 16) == 1 else 0
 
 
-def show(bus: int) -> bool:
+def layout_ok(image: Path | None) -> bool:
+    """The running image draws this layout (its title glyph ids are in it); unknown image (None, unreadable) = assume yes."""
+    if image is None:
+        return True
+    try:
+        return L.title_bytes() in Path(image).read_bytes()
+    except OSError as e:
+        say(f"show: running image {image} unreadable ({e}): host text assumed to match")
+        return True
+
+
+def show(bus: int, image: Path | None = None) -> bool:
     """Ask the running firmware for the screen. False = not shown (old firmware, DDC busy): the flash goes on without it."""
     global BUS
     BUS = bus
@@ -100,11 +113,13 @@ def show(bus: int) -> bool:
         say(f"show: firmware accepts VCP {VCP_SAVER:02X} up to {top} < {VCP_FLASH_SCREEN}: no flash screen this time")
         return False
     rot = _rotated(bus)
+    text = layout_ok(image)
     ok = _ddc(bus, "setvcp", f"{VCP_SAVER:02X}", str(VCP_FLASH_SCREEN)) is not None
-    say(f"show: setvcp {VCP_SAVER:02X} {VCP_FLASH_SCREEN} on bus {bus} (rotate 180: {rot}): {'ok' if ok else 'FAILED'}")
+    say(f"show: setvcp {VCP_SAVER:02X} {VCP_FLASH_SCREEN} on bus {bus} (rotate 180: {rot}): {'ok' if ok else 'FAILED'}"
+        + ("" if text else f"; running image {Path(image).name} has another screen layout: no host text this flash"))
     if ok:
         _marker().parent.mkdir(parents=True, exist_ok=True)
-        _marker().write_text(json.dumps({"rot": rot, "at": isostamp.now()}))
+        _marker().write_text(json.dumps({"rot": rot, "text": text, "at": isostamp.now()}))
         time.sleep(DRAW_WAIT_S)
     return ok
 
@@ -289,8 +304,10 @@ def tick(isp, n: int, info: dict) -> None:
         return
     try:
         if _paint is None:
-            _paint = Painter(json.loads(_marker().read_text()).get("rot", 0))
-        _paint.tick(_osd(isp), info)
+            m = json.loads(_marker().read_text())
+            _paint = Painter(m.get("rot", 0)) if m.get("text", True) else False
+        if _paint:
+            _paint.tick(_osd(isp), info)
     except Exception as e:                                  # noqa: BLE001 - best effort: never fail a flash for the picture
         import traceback
         say(f"tick {n}: {e!r}: " + " <- ".join(f"{f.name}:{f.lineno}" for f in reversed(traceback.extract_tb(e.__traceback__)[-5:])))
@@ -302,7 +319,7 @@ def clear(isp) -> None:
     if not _marker().exists():
         return
     _marker().unlink(missing_ok=True)
-    if _paint is not None:
+    if _paint:
         say(f"screen: {_paint.summary()}")
     _paint = None
     try:
@@ -335,9 +352,10 @@ def main() -> int:
     ap.add_argument("cmd", choices=("show", "test"))
     ap.add_argument("--bus", type=int, required=True)
     ap.add_argument("--ticks", type=int, default=12)
+    ap.add_argument("--image", type=Path, help="the image the unit runs (show: host text only when its layout matches)")
     a = ap.parse_args()
     if a.cmd == "show":
-        show(a.bus)                                         # not shown = logged, not an error: the flash goes on
+        show(a.bus, a.image)                                # not shown = logged, not an error: the flash goes on
         return 0
     return test(a.bus, a.ticks)
 

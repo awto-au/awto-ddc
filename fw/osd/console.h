@@ -13,7 +13,6 @@ extern void osd_tc_place_corner(WORD usLeft, WORD usBottom, BYTE ucBig);
 extern void osd_tc_close(void);
 extern void menu_close(void);
 extern void osd_font_load(BYTE ucFont);
-extern BYTE ui_font_selected(void);
 extern BYTE __xdata osd_cw;
 extern BYTE __xdata osd_rh;
 extern void osd_tc_viewport(BYTE ucRows);
@@ -51,7 +50,8 @@ extern BYTE AwtoConWrapBreak(const __xdata char *pcRow, BYTE ucLen, BYTE ucTxt0,
 static_assert((AWTO_CON_ROWS + 2) + AWTO_MAPB_WORDS + (WORD)AWTO_CON_COLS * (AWTO_CON_ROWS + 1) < AWTO_OSD_FETCH_END);
 static_assert((AWTO_CON_ROWS + 2) + AWTO_MAPB_ROWS + 1 < AWTO_OSD_FS_END);
 #define AWTO_VIEW_ROWS      50                  // rows shown at a time; UP / DOWN scroll the view over the map
-#define AWTO_CON_FONT       0                   // osd_font_load index: Spleen 8x16 (8 x 18 cell)
+#define AWTO_CON_PROBE_FONT 2                   // osd_font_load index: Spleen 5x8 (limit probe; gen_font.py FONT_SPECS)
+#define AWTO_CON_FONT       AWTO_TEXT_FONT
 #define AWTO_LOG_COL        ((d_s_ucConOpen == AWTO_CON_GPIO) ? 62 : 1)    // log pane: main page full width, GPIO page right of the table
 #define AWTO_LOG_W_MAIN     (AWTO_T_MAXCOLS - 1)                     // main-page log row (cells, incl. the leading space)
 #define AWTO_LOG_W          ((d_s_ucConOpen == AWTO_CON_GPIO) ? 57 : AWTO_LOG_W_MAIN)

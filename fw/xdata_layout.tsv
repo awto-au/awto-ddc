@@ -3,6 +3,7 @@ keytest	0xd700	0	154
 ScalerPLL	0xd700	154	110
 awto_settings_menu	0xd700	289	134
 awto_osd_ui	0xd700	423	125
+text_layer	0xd700	548	72
 ddcci	0xd700	657	91
 RTD2014NVRamOsd	0xd700	748	89
 UserCommonNVRamSystem	0xd700	837	85
@@ -145,7 +146,6 @@ video_flash_buf	0xe780	2443	256
 inputs	0xe780	2699	232
 hostnote	0xe780	2931	198
 ScalerDPRx1_SeptPhy	0xe780	3129	48
-text_layer	0xe780	3177	71
 awto_osd_font	0xe780	3248	43
 RL6449_Series_DPRx1	0xe780	3299	92
 SysJudge	0xe780	3391	13

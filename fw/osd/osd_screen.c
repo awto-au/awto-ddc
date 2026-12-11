@@ -58,10 +58,15 @@ void AwtoOsdPlaceScaleUp(BYTE ucPosH, BYTE ucPosV, BYTE ucCols, BYTE ucRows, BYT
     ScalerOsdScaleUpOnOff(_ENABLE);
 }
 
-void AwtoOsdScreenBegin(void)
+void AwtoOsdScreenBegin(void)                   // a screen that may write anywhere in glyph SRAM: the text-layer font cache is void (#443)
+{
+    AwtoOsdScreenBeginLow();
+    osd_font_lost();
+}
+
+void AwtoOsdScreenBeginLow(void)                // a screen whose SRAM writes stay below osd_font_home(): the font cache stays (#443)
 {
     osd_tc_close();
-    osd_font_lost();                            // the screen's map + glyphs overwrite the text-layer font (#443)
     g_ucAwtoOsdRot = AwtoOsdRot180();
     AwtoOsdTestReset();
     ScalerOsdGlobalDoubleBuffer(_DISABLE);

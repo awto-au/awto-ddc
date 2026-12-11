@@ -31,7 +31,7 @@ uint8_t set_recovery_requested(void) { return 0; }
 #define AP(n) void set_ap_##n(uint8_t id, int16_t v) { (void)id; (void)v; }
 AP(aspect) AP(backlight) AP(black_level) AP(colour_temp) AP(contrast) AP(debug_msgs) AP(debug_popup) AP(dp_edid)
 AP(dp_version) AP(factory_menu) AP(gamma) AP(gpio_test) AP(input_mode) AP(input_select) AP(key_test) AP(msg_log) AP(mute)
-AP(osd_font) AP(osd_pos) AP(osd_scale) AP(osd_transparency) AP(overscan) AP(port) AP(power) AP(power_mode) AP(rotate)
+AP(osd_pos) AP(osd_scale) AP(osd_transparency) AP(overscan) AP(port) AP(power) AP(power_mode) AP(rotate)
 AP(screensaver_now) AP(sdk_language) AP(sdk_sys) AP(search_time) AP(user_rgb) AP(volume)
 
 /* the box as the host sees it: settings_cli.py BOX offsets, rows[] at 12 */

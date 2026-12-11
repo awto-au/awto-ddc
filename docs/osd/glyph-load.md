@@ -54,13 +54,16 @@
 
 ## Font cache (#443)
 - Text-layer glyphs load once to a fixed base at the SRAM top: `OSD_FONT_AT` = 12288 - 9 x (95 font tiles + 7 icons x 8 tiles) = word 10929 (`fw/rtdfw/awto/osd/font.c`). Maps grow from below; a map that would reach the base clears the cache and loads after the map, as before.
-- Key `osd_font_in` = (font + 1) | 0x80 when loaded turned 180; 0 = unknown (XDATA cleared at boot). Icons: `osd_icons_in`.
+- One text font (Spleen 8x16, font 0; the Tamzen 8x15 option and its menu setting were removed, Dan 2026-12-11). Key `osd_font_in` = 0x01 | 0x80 when loaded turned 180; 0 = unknown (XDATA cleared at boot). Icons: `osd_icons_in`.
+- Diagnostic test fonts (test cmd 0x60 + n, limit probe) load uncached and clear the key.
 - Writers that call `osd_font_lost()` (anything that writes glyph SRAM or resets the OSD):
   - `ScalerOsdHardwareVLC` / `ScalerOsdHardwareCompression` (SDK VLC: factory menu, factory one-piece icon).
-  - `AwtoOsdScreenBegin` (savers, QC OSD, flash-in-video screen, apps / games, test-command HW screens).
+  - `AwtoOsdScreenBegin`: extra apps (`fw/apps`, off in release) and the test-command HW screens (`fw/test/testcmd.c`: planes, ladder, OT-8 big cells; they test SRAM ranges up to the top).
   - `ScalerGlobalOsdInitial` (boot, power-on, wake from power saving: `SysPower.c`); covers SRAM retention over power saving, which regdb does not document.
   - `osd_font_at()` when the map reaches the base.
-  - Font change in settings (`settings_glue.c`) reloads through `osd_font_load` with a new key.
+- Screens that keep the cache (`AwtoOsdScreenBeginLow`, all SRAM writes below `osd_font_home()`):
+  - flash warning screen / boot splash (`fw/test/flash_screen.c`): text in the resident font (`osd_tc_font_resident`, loads on a miss only); 8 Pac-Man tiles in the 72 words below the font base; screen font base = base - 72, so Pac-Man = ids 0..7, text = 8 + font id (`scripts/gen_flash_screen.py`, host writer `scripts/flash_screen.py` uses the same ids).
+  - QC OSD (`fw/test/qc_osd.c`): map + fonts end at word 4996 (`tests/test_flash_screen.py::test_qc_osd_below_text_font`).
 - Cache off: `_AWTO_OSD_HWTEST` / `_AWTO_PROBES` builds (host-addressed SRAM writes).
 - Not covered: host ISP writes to the OSD data port; send a font-changing command or reset after such a poke.
 - The SDK menu font loader `OsdFontVLCLoadFont` is not in the tree (Realtek menu stripped).

@@ -5,8 +5,8 @@
 // Flash warning screen (#232): drawn by the running firmware just before the host flasher halts the MCU (DDC/CI VCP 0xEB = 5, `dev.py flash`).
 // Red over the whole panel (window 0), a static 36 x 36 px Pac-Man (mouth open, drawn once) and text rows; the map is 30 x 11 tiles of 12 x 18 px
 // scaled 64 / 6 = 10.67 (3840 px wide). The OSD circuit keeps drawing while the MCU is held in ISP: scripts/flash_screen.py rewrites map words over ISP
-// (progress text, at most once a second). Layout constants come from scripts/gen_flash_screen.py (flash_screen_data.inc); the rest is mirrored in
-// scripts/flash_screen.py and checked by tests/test_flash_screen.py. Turned 180 when the display is (docs/osd/rotation.md): map cells mirrored, glyphs turned.
+// (progress text). Text = the resident text font (font cache kept, #443); the Pac-Man tiles sit just below it. Layout: scripts/gen_flash_screen.py
+// (flash_screen_data.inc), mirrored in scripts/flash_screen.py, checked by tests/test_flash_screen.py. Turned 180 with the display (docs/osd/rotation.md).
 extern void osd_tc_show(BYTE ucOn);
 extern void osd_tc_close(void);
 
@@ -20,8 +20,8 @@ extern void osd_tc_close(void);
 #define AWTO_FS_ROW_WORD                        0                   // row commands from here, one per row
 #define AWTO_FS_CHAR_WORD                       (AWTO_FS_ROWS + 1)  // char commands, row-major
 #define AWTO_FS_CELLS                           (AWTO_FS_COLS * AWTO_FS_ROWS)
-#define AWTO_FS_FONT_BASE                       (AWTO_FS_CHAR_WORD + AWTO_FS_CELLS)
 #define AWTO_FS_GLYPH_WORDS                     9
+#define AWTO_FS_FONT_BASE(f)                    ((f) - AWTO_FS_PM_TILES * AWTO_FS_GLYPH_WORDS)     // screen glyph id 0 = Pac-Man tile 0, below text font base f
 #define AWTO_FS_KICK_MASK                       0x3F                // watchdog kick every 64 data port bytes
 #define AWTO_FS_BG_R                            200                 // warning red
 #define AWTO_FS_BG_G                            0
@@ -38,9 +38,9 @@ extern void osd_tc_close(void);
 #define AWTO_FS_WIN                             0                   // full-panel red window behind everything
 #define AWTO_FS_ZERO                            0x00
 #define AWTO_FS_CELL_CHUNK                      110                 // cells per draw step (330 cells: 3 steps); the splash draws one step per main pass
-#define AWTO_FS_GLYPH_CHUNK                     30                  // glyphs per step (90: 3 steps)
+#define AWTO_FS_GLYPH_CHUNK                     AWTO_FS_PM_TILES    // own glyphs (the Pac-Man tiles) in one step
 #define AWTO_FS_CELL_STEPS                      ((AWTO_FS_CELLS + AWTO_FS_CELL_CHUNK - 1) / AWTO_FS_CELL_CHUNK)
-#define AWTO_FS_GLYPH_STEPS                     ((AWTO_FS_GLYPHS + AWTO_FS_GLYPH_CHUNK - 1) / AWTO_FS_GLYPH_CHUNK)
+#define AWTO_FS_GLYPH_STEPS                     ((AWTO_FS_PM_TILES + AWTO_FS_GLYPH_CHUNK - 1) / AWTO_FS_GLYPH_CHUNK)
 #define AWTO_FS_STEP_SETUP                      0
 #define AWTO_FS_STEP_GLYPH0                     (1 + AWTO_FS_CELL_STEPS)
 #define AWTO_FS_STEP_LAST                       (AWTO_FS_STEP_GLYPH0 + AWTO_FS_GLYPH_STEPS)
@@ -57,16 +57,16 @@ static BYTE FsTitle(BYTE ucCol)
     return g_aucFsTitle[ucCol];
 }
 
-static BYTE FsCellId(WORD usCell, BYTE ucSplash)  // glyph id of the logical cell: Pac-Man tile (id >= AWTO_FS_PM_OPEN), title char or blank
+static BYTE FsCellId(WORD usCell, BYTE ucSplash)  // glyph id of the logical cell: Pac-Man tile (id < AWTO_FS_PM_TILES), title char or blank
 {
     BYTE ucRow = (BYTE)(usCell / AWTO_FS_COLS);
     BYTE ucCol = (BYTE)(usCell % AWTO_FS_COLS);
 
     if((ucRow >= AWTO_FS_PM_ROW0) && (ucRow < AWTO_FS_PM_ROW0 + AWTO_FS_PM_ROWS) && (ucCol >= AWTO_FS_PM_COL0) && (ucCol < AWTO_FS_PM_COL0 + AWTO_FS_PM_COLS))
     {
-        return (BYTE)(AWTO_FS_PM_OPEN + (ucRow - AWTO_FS_PM_ROW0) * AWTO_FS_PM_COLS + (ucCol - AWTO_FS_PM_COL0));
+        return (BYTE)((ucRow - AWTO_FS_PM_ROW0) * AWTO_FS_PM_COLS + (ucCol - AWTO_FS_PM_COL0));
     }
-    return (ucRow == AWTO_FS_ROW_TITLE) ? FsTitle((BYTE)(ucCol + ((ucSplash != 0) ? AWTO_FS_COLS : 0))) : 0;
+    return (ucRow == AWTO_FS_ROW_TITLE) ? FsTitle((BYTE)(ucCol + ((ucSplash != 0) ? AWTO_FS_COLS : 0))) : AWTO_FS_BLANK;
 }
 
 // One draw step (ucSplash: second title text); 0 = more steps follow, 1 = drawn and shown. Steps: set-up, cell chunks, glyph chunks, show.
@@ -78,7 +78,8 @@ BYTE AwtoFlashDraw(BYTE ucSplash, BYTE ucStep)
 
     if(ucStep == AWTO_FS_STEP_SETUP)
     {
-        AwtoOsdScreenBegin();                                           // rotation latched for the steps that follow
+        AwtoOsdScreenBeginLow();                                        // rotation latched for the steps that follow
+        osd_tc_font_resident();                                         // the text font at its base, loaded on a cache miss only
         ScalerOsdSetColorPalette(AWTO_FS_ZERO, AWTO_FS_ZERO, AWTO_FS_ZERO, AWTO_FS_ZERO);
         ScalerOsdSetColorPalette(AWTO_FS_BG, AWTO_FS_BG_R, AWTO_FS_BG_G, AWTO_FS_BG_B);
         ScalerOsdSetColorPalette(AWTO_FS_YELLOW, AWTO_FS_YEL_R, AWTO_FS_YEL_G, AWTO_FS_YEL_B);
@@ -97,15 +98,15 @@ BYTE AwtoFlashDraw(BYTE ucSplash, BYTE ucStep)
             ucB = FsCellId((g_ucAwtoOsdRot != 0) ? AwtoOsdRotCell(usI, AWTO_FS_CELLS) : usI, ucSplash);
             AWTO_OSD_PORT(AWTO_FS_CHAR_B0);
             AWTO_OSD_PORT(ucB);
-            AWTO_OSD_PORT((BYTE)((((ucB >= AWTO_FS_PM_OPEN) ? AWTO_FS_YELLOW : AWTO_FS_WHITE) << AWTO_FS_FG_SHIFT) | AWTO_FS_BG));
+            AWTO_OSD_PORT((BYTE)((((ucB < AWTO_FS_PM_TILES) ? AWTO_FS_YELLOW : AWTO_FS_WHITE) << AWTO_FS_FG_SHIFT) | AWTO_FS_BG));
         }
         return 0;
     }
     if(ucStep < AWTO_FS_STEP_LAST)
     {
         usI = (WORD)(ucStep - AWTO_FS_STEP_GLYPH0) * AWTO_FS_GLYPH_CHUNK;
-        ScalerOsdAddrSet(_OSD_SRAM, _OSD_BYTEALL, AWTO_FS_FONT_BASE + usI * AWTO_FS_GLYPH_WORDS, _OSD_WITHOUT_DB);
-        for(; (usI < (WORD)(ucStep - AWTO_FS_STEP_GLYPH0 + 1) * AWTO_FS_GLYPH_CHUNK) && (usI < AWTO_FS_GLYPHS); usI++)
+        ScalerOsdAddrSet(_OSD_SRAM, _OSD_BYTEALL, AWTO_FS_FONT_BASE(osd_font_home()) + usI * AWTO_FS_GLYPH_WORDS, _OSD_WITHOUT_DB);
+        for(; (usI < (WORD)(ucStep - AWTO_FS_STEP_GLYPH0 + 1) * AWTO_FS_GLYPH_CHUNK) && (usI < AWTO_FS_PM_TILES); usI++)
         {
             for(ucK = 0; ucK < AWTO_FS_GLYPH_BYTES; ucK++)
             {
@@ -124,7 +125,7 @@ BYTE AwtoFlashDraw(BYTE ucSplash, BYTE ucStep)
         return 0;
     }
     SET_OSD_MAPA_COL_MAX(AWTO_FS_COLS);
-    ScalerOsdSramBaseAddressSet(_OSD_A, AWTO_FS_ROW_WORD, AWTO_FS_CHAR_WORD, AWTO_FS_FONT_BASE);
+    ScalerOsdSramBaseAddressSet(_OSD_A, AWTO_FS_ROW_WORD, AWTO_FS_CHAR_WORD, AWTO_FS_FONT_BASE(osd_font_home()));
     AwtoOsdPlaceScaleUp(AWTO_FS_ZERO, AWTO_FS_ZERO, AWTO_FS_COLS, AWTO_FS_ROWS, AWTO_FS_SU_FACTOR);
     memset(&g_stOsdWindow, 0, sizeof(g_stOsdWindow));
     SET_OSD_WINDOW_REFERENCE_DELAY(_OSD_FIRST_DELAY);

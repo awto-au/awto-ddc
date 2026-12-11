@@ -25,12 +25,6 @@ extern void menu_relayout(void);
 extern BYTE menu_active(void);
 extern void vcp_box_service(void);
 extern __xdata struct { BYTE ucMagic, cmd; } vcp_box;   // awto-rtdfw vcp.c: first two bytes (magic, cmd)
-extern void osd_font_load(BYTE ucFont);
-
-BYTE ui_font_selected(void)
-{
-    return (BYTE)set_get(AWTO_SET_OSD_FONT);
-}
 
 __xdata BYTE g_ucAwtoDdcciOn;              // GET_OSD_DDCCI_STATUS (RL6449_Project.h): Debug link off and DDC/CI on
 __xdata BYTE g_ucAwtoKeepIdle = 1;         // AWTO_IDLE_RX_OFF: Keep idle inputs
@@ -437,15 +431,6 @@ void set_ap_osd_scale(BYTE ucId, int iV)
     ucId = ucId;
     SET_OSD_NVRAM_DOUBLE_SIZE((BYTE)iV);
     menu_relayout();
-}
-
-void set_ap_osd_font(BYTE ucId, int iV)
-{
-    ucId = ucId;
-    if(g_ucAwtoMenuOn != 0)
-    {
-        osd_font_load((BYTE)iV);                  // same glyph IDs and 8 px geometry; redraw uses the new atlas
-    }
 }
 
 void set_ap_osd_transparency(BYTE ucId, int iV)

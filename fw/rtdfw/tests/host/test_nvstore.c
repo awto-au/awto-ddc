@@ -56,7 +56,7 @@ static int ap_calls;
 #define AP(n) void set_ap_##n(uint8_t id, int16_t v) { (void)id; (void)v; ap_calls++; }
 AP(aspect) AP(backlight) AP(black_level) AP(colour_temp) AP(contrast) AP(debug_msgs) AP(debug_popup)
 AP(dp_edid) AP(dp_version) AP(factory_menu) AP(gamma) AP(gpio_test) AP(input_mode) AP(input_select)
-AP(key_test) AP(msg_log) AP(osd_font) AP(osd_pos) AP(osd_scale) AP(osd_transparency) AP(overscan) AP(power)
+AP(key_test) AP(msg_log) AP(osd_pos) AP(osd_scale) AP(osd_transparency) AP(overscan) AP(power)
 AP(rotate) AP(screensaver_now)
 AP(power_mode) AP(sdk_language) AP(sdk_sys) AP(search_time) AP(user_rgb) AP(mute) AP(volume) AP(port)
 static int veto_id;                                 /* set_veto refuses this id (0 = none) */
