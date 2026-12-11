@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-unit flash-state manifest + incremental diff + drift guard for rtd_flash_image.py (#12). Pure logic, no hardware.
 
-Manifest: tmp/fw/<serial>-flash-state.json
+Manifest: <main checkout>/tmp/fw/<serial>-flash-state.json (manifest_path; shared by every worktree)
   {version, serial, sector_size, image, image_size, time, git_commit, source, sectors: [sha256-hex | null] x 256}
   - sectors[i] = SHA-256 of what is KNOWN to be in flash sector i; null = unknown (never read, or a write was
     in flight / failed). Entries beyond the last image are kept: those sectors are never touched (banks 14-15, #8).
@@ -84,6 +84,12 @@ def crc8(data: bytes, crc: int = 0) -> int:
 
 def now_iso() -> str:
     return isostamp.now()
+
+
+def manifest_path(serial: str) -> Path:
+    """One manifest per unit for every worktree: the main checkout's tmp/fw, as the flash record (#434: per-worktree copies went stale)."""
+    import unit_flock
+    return unit_flock.lock_root() / "tmp" / "fw" / f"{serial}-flash-state.json"
 
 
 def git_commit(repo: Path) -> str:

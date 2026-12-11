@@ -18,7 +18,7 @@ Pre-flash alert tone honours mute (VCP 0x8D) and `AWTO_SOUND=off`: `docs/flash-s
 
 - No valid manifest (erased, no valid word, bad CRC, aborted flash, other sector count, `--full`): hardware CRC of every image sector builds the diff (CRC8 per quarter sector, `flash_state.CRC_PARTS`, a changed sector hides with p = 2^-32), or a readback without the CRC engine. Logged `no valid device manifest (...)`. The manifest is written at the end.
 - `--no-device-manifest`: no invalidation and no manifest write (a valid manifest is still read and used).
-- Local `tmp/fw/<serial>-flash-state.json` is kept for MIXED-image tracking, deploy (EDID sector) and `_log_unit_state`; the diff never reads it.
+- The flash-state manifest `<main checkout>/tmp/fw/<serial>-flash-state.json` (one per unit for every worktree, #434) is kept for MIXED-image tracking, deploy (EDID sector) and `_log_unit_state`; the diff never reads it.
 
 ## Manifest format (`scripts/flash_manifest.py`)
 

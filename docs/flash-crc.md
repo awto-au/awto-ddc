@@ -8,7 +8,7 @@
 - 8 bit: a corrupted sector passes with p = 1/256. Observed corruption mode (shifted/duplicated chunk, #12) is a burst, which CRC8 catches 255/256
 - Status: [oss] for RTD2660; RTD2795T behaviour is [guess] until `rtd_flash_image.py` logs `CRC calibration OK` on hardware. The tool self-checks per session (hw CRC vs crc8 of a readback of 0x0+4096 and 0x0+1024) and falls back to readback verify on any mismatch
 
-## Manifest `tmp/fw/<serial>-flash-state.json`
+## Manifest `<main checkout>/tmp/fw/<serial>-flash-state.json` (shared by every worktree, #434)
 - `sectors[256]`: SHA-256 of what is known to be in each 4 KiB sector, `null` = unknown
 - Written after every verified sector (saved each 16), after any full flash read; a sector is `null` from its erase until its verify passes
 - Plan: hash image locally; `hash == manifest` skip, `differs` write, `null` readback then write only if different

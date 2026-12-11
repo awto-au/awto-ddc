@@ -719,7 +719,7 @@ def _record_unit_edid(u: dict, img: Path, sector_addr: int, patched: Path) -> No
     flash_registry.update(u["serial"], edid_serial=u["serial"], shared_firmware=str(img))
     try:
         import flash_state
-        manifest = FW / f"{u['serial']}-flash-state.json"
+        manifest = flash_state.manifest_path(u["serial"])
         fs = flash_state.FlashState.load(manifest, u["serial"], lambda s: log(s, "WARN"))
         if fs is not None:
             fs.sectors[sector_addr // 4096] = flash_state.sha(patched.read_bytes())
@@ -980,10 +980,10 @@ def _settings_snapshot(u: dict, bus: int, img: Path):
     return out
 
 
-def _flash_prepare(u: dict, bus: int) -> bool:
-    """test cmd AWTO_TC_FLASH_PREP on the running image (#404); a failure only warns: the flash goes on.
-    True = sent (the LED may show 'flash in progress' until the next boot)"""
-    m = _flashed(u).get("map")
+def _flash_prepare(u: dict, bus: int, m=None) -> bool:
+    """test cmd AWTO_TC_FLASH_PREP on the running image (#404); a failure only warns: the flash goes on. m: the running image's map
+    (default: the flash record's). True = sent (the LED may show 'flash in progress' until the next boot)"""
+    m = m or _flashed(u).get("map")
     if not m:
         log("flash: no prepare command (no map for the image on the unit): pending settings may be lost", "WARN")
         return False
@@ -1175,7 +1175,7 @@ def _log_unit_state(u: dict, bus: int, img: Path, rc: int) -> bool:
     """After a failed flash: what the unit holds, from the manifest (rtd_flash_image never resets onto a mixed image, #177).
     True = held in ISP on a mixed image (no reset, no host time)."""
     import flash_state
-    st = flash_state.FlashState.load(FW / f"{u['serial']}-flash-state.json", u["serial"], lambda _m: None)
+    st = flash_state.FlashState.load(flash_state.manifest_path(u["serial"]), u["serial"], lambda _m: None)
     if st is not None and st.source in ("write-in-progress", "write-failed"):
         log(f"flash rc={rc}: {u['serial']} holds a MIXED image ({st.image}); the scaler is HALTED in ISP (no reset sent). "
             f"Continue: ./dev.py flash --unit <n> --bus {bus} {img}. Do not power-cycle: it boots the mix "
@@ -1838,18 +1838,22 @@ def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int
         if new.read_bytes()[:IMG_END] == old.read_bytes()[:IMG_END]:
             log(f"video-flash: {new.name} = {old.name} in banks 0-14: nothing to send, nothing recorded (#434)")
             return 0
-        _flash_prepare(u, int(b))                 # #404 / #434: pending settings saved before the run's self-reset
-        rc = _video_install_runs(n, u, b, img, fwmap, extra, new)
+        _flash_prepare(u, int(b), fwmap[1])       # #404 / #434: pending settings saved before the run's self-reset
+        rc = _video_install_runs(n, u, b, img, fwmap, extra, new, old)
         if rc == 0:
             rc = _video_install_done(u, n, new)
         return rc
     if extra[:1] == ["image"]:
-        _flash_prepare(u, int(b))                 # every image run ends in a self-reset (#434)
+        _flash_prepare(u, int(b), fwmap[1])       # every image run ends in a self-reset (#434)
     rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
     if rc and (why := _host_off(u)):
         log(f"video-flash rc={rc}{why}", "WARN")
     if rc == 0 and whole:                         # #434: any verified whole-image run goes in the flash record
         rc = _video_install_done(u, n, Path(img[1] if img else extra[extra.index("--image") + 1]))
+    elif rc == 0 and extra[:1] == ["image"] and "--run" in extra and "--changed-from" in extra:
+        res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
+        if res.get("run") and res.get("run") == res.get("runs"):    # #437: the last run of a resumed install records it
+            rc = _video_install_done(u, n, Path(img[1] if img else extra[extra.index("--image") + 1]))
     if rc == 0 and isp_verify and extra[:1] == ["image"]:  # the last sector the engine wrote (bank 0 common, boot_last)
         res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
         new = img[1] if img else extra[extra.index("--image") + 1]
@@ -1858,9 +1862,10 @@ def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int
     return rc
 
 
-def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: list[str], new: Path) -> int:
+def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: list[str], new: Path, old: Path) -> int:
     """Dual writer (#403): run 1 = the copy whose bank is untouched (both touched: A over all but bank 14), self-reset into NEW; run 2 = B over
-    bank 14 (video_flash_check.install_runs). Run 2 polls with NEW's map; both read the result from NEW's boot."""
+    bank 14 (video_flash_check.install_runs). Run 2 polls with NEW's map; both read the result from NEW's boot. Each run waits for
+    ACTIVE before its arm (#437). A failed run 2 leaves NEW + old bank 14: the flash record is marked mixed with the resume command."""
     newmap = new.with_suffix(".map")
     if not newmap.exists():
         raise SystemExit(f"video-flash: {newmap} missing (the map of {new.name}): needed for the result after the self-reset; nothing sent")
@@ -1872,12 +1877,24 @@ def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: 
         if rc:
             if why := _host_off(u):
                 log(f"video-flash run {k} rc={rc}{why}", "WARN")
+            if k > 1:
+                _video_mixed(n, u, new, old, newmap, k)
             return rc
         res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
         if int(res.get("runs") or 0) <= k:     # no-change: 0 (an older writer wrote [], #434)
             return 0
         log(f"video-flash: run {k} of {res['runs']} done (copy {res.get('copy', '?').upper()}), unit on {new.name} except bank 14; run {k + 1} next")
     return 0
+
+
+def _video_mixed(n: str, u: dict, new: Path, old: Path, newmap: Path, k: int) -> None:
+    """#437: run k failed after run k-1 reset the unit into NEW: banks 0-13 NEW, bank 14 old (the unit's boot line 'writer copies:2'
+    says the same). Flash record = mid-flash (no tag) + the command that finishes the install and records it."""
+    cmd = f"./dev.py video-flash --unit {n} image --image {new} --changed-from {old} --map {newmap} --run {k}"
+    flash_registry.invalidate(u["serial"], new, f"video install run {k} failed: banks 0-13 {new.name}, bank 14 {old.name}")
+    flash_registry.update(u["serial"], mixed=f"bank 14 = {old.name}", resume=cmd)
+    log(f"video-flash: run {k} failed: {u['serial']} holds a MIXED image ({new.name} except bank 14 = {old.name}); it runs. "
+        f"Finish the install (records it): {cmd}", "FATAL")
 
 
 def _video_install_done(u: dict, n: str, new: Path) -> int:
@@ -1891,7 +1908,7 @@ def _video_install_done(u: dict, n: str, new: Path) -> int:
     if res.get("manifest"):
         import flash_state
         img = new.read_bytes()
-        path = REPO / "tmp/fw" / f"{u['serial']}-flash-state.json"         # rtd_flash_image's default; MIXED tracking, deploy, unit state
+        path = flash_state.manifest_path(u["serial"])                       # rtd_flash_image's default; MIXED tracking, deploy, unit state
         st = flash_state.FlashState.load(path, u["serial"], log) or flash_state.FlashState.empty(path, u["serial"])
         st.sectors[:len(img) // flash_state.SECTOR] = flash_state.sector_hashes(img)
         st.save(image=new.name.removesuffix(".bin"), image_size=len(img), source="write", commit=flash_state.git_commit(REPO))
