@@ -92,6 +92,7 @@ enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_ARM_BACK          0x24
 #define VF_EV_RES_BAD           0x25                    // a run record (known version) whose check byte fails: cleared, logged
 #define VF_EV_ARM_BAD           0x26                    // armed run at VF_ARM_LIMIT_MS: what the last ladder probe saw (VF_W_ORIENT / VF_W_RANGE)
+#define VF_EV_MIXED             0x27                    // boot: a writer bank is not this build's (value = the bank)
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
 /* Flash mode run limit: datasheet worst case of one scratch-sector run on the SDK path (MX25L8006E Table: tW 40 ms, tSE 200 ms, tBP 50 us):
@@ -1100,6 +1101,10 @@ static void VfBoot(void)                                // first poll: which cop
 
     VfCopies();
     AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
+    if((g_stAwtoVf.ucAOk == 0) || (g_stAwtoVf.ucBOk == 0))    // a writer bank from another build = an unfinished install (#437)
+    {
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MIXED, (g_stAwtoVf.ucAOk == 0) ? VFW_A_BANK : VFW_B_BANK);
+    }
     for(i = 0; i < VFW_RES_N; i++)
     {
         c ^= p[i];

@@ -669,6 +669,8 @@ ISP_READS_MAX = 4                        # isp-read: sector reads until two in a
 BLK = 24                                 # dbg_xdata.BLK_MAX
 POLL_S = 0.25                            # struct poll period (one poll ~30-60 ms over NVIDIA I2C-over-AUX)
 POLL_IMAGE_S = 0.5                       # stage 7: result latency; polls in the engine phase (EA = 0, debug slave deaf) NAK and are counted
+BOOT_ACTIVE_S = 1.64                     # warm reset -> ACTIVE, worst measured on unit 3 (sync log fw ms, #437)
+ACTIVE_WAIT_S = round(BOOT_ACTIVE_S * 1.25, 2)   # image run: wait for ACTIVE before the arm; expiry: nothing sent, mode logged, rc 3
 PAGE_B = 256
 SE_TYP_S, SE_MAX_S = 0.040, 0.200        # MX25L8006E Table (datasheet v1.6): tSE, tW, tBP typ / max
 TW_TYP_S, TW_MAX_S = 0.005, 0.040
@@ -741,7 +743,7 @@ def arm_ok(map_path: str | None) -> bool:
     """The image runs the one-command arm (AwtoVfArm) and writes the device manifest from the frame (same build generation, #403).
     A code symbol: its map line starts with 'C:' (SL.sym reads XDATA lines only)."""
     import re
-    return map_path is not None and re.search(r"^C:\s+[0-9A-F]{8}\s+_AwtoVfArm\b", Path(map_path).read_text(errors="replace"), re.M) is not None
+    return map_path is not None and re.search(r"^C:\s+[0-9A-F]{8}\s+_AwtoVfArm\b", Path(map_path).read_text(errors="replace"), re.MULTILINE) is not None
 
 
 class MsgCount:
@@ -1011,6 +1013,32 @@ def unit_image(img: bytes, unit: int) -> bytes:
     return img[:base] + patched + img[base + F.SECTOR:]
 
 
+def wait_active(a, limit_s: float = ACTIVE_WAIT_S) -> tuple[bool, str, float]:
+    """Poll the mode state (isr_g_stModeInfo, a.map) until ACTIVE or limit_s (#437: run 2 armed while the fresh boot was still in DISPLAY
+    SETTING). -> (active, last mode name, seconds waited). A NAK counts as not ACTIVE (the boot may still park the debug slave)."""
+    import ddr_frame_test as T
+    import unit_health as UH
+    addr = SL.sym(Path(a.map), "isr_g_stModeInfo")
+    name, t0 = "no answer", time.monotonic()
+    d = T.Dbg(a.unit, a.bus)
+    try:
+        while True:
+            t = time.monotonic()
+            try:
+                ms = UH.decode_mode(d.block(addr, 1))
+                name = UH.MODE_NAMES[ms] if ms < len(UH.MODE_NAMES) else f"mode {ms}"
+                if ms == UH.MODE_ACTIVE:
+                    return True, name, round(t - t0, 2)
+            except OSError:
+                name = "no answer"
+            if t - t0 >= limit_s:
+                return False, name, round(t - t0, 2)
+            while time.monotonic() - t < POLL_S:
+                pass
+    finally:
+        d.io.close()
+
+
 def image(a) -> int:
     """The unit rewrites image sectors from the frame with one writer copy (--copy a: 0x14, bank 14; b: 0x16, bank 13), boot_last order; the run
     ends in a self-reset. --run k: the k-th run of install_runs (dev.py drives both). Without --changed-from: the running image, every sector
@@ -1071,6 +1099,13 @@ def image(a) -> int:
         f"(pre-pass {pre:.1f} s + write {typ:.1f} s at datasheet typ), datasheet worst {pre + worst:.0f} s, hold limit {hold} s; "
         f"image {Path(a.image).name}; skipped {skipped}; order boot_last, first {plan.header.sectors[0][0]:#x}, last {plan.header.sectors[-1][0]:#x}")
     after = SL.sym(Path(a.map_after), "g_stAwtoVf") if a.map_after else SL.sym(Path(a.map), "g_stAwtoVf")
+    active, mode, waited = wait_active(a)
+    say(f"mode state before the arm: {mode} after {waited} s (limit {ACTIVE_WAIT_S} s)")
+    if not active:
+        say(f"VERDICT IMAGE SELF-WRITE NOT SENT: the unit is not ACTIVE ({mode}) {waited} s after the wait start: no flash frame can land (#437)")
+        (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "copy": key, "run": a.run, "runs": len(runs),
+                                                                          "sectors": secs, "not_active": mode}))
+        return 3
     res = _run_write(a, plan, COPY_TC[key], hold, POLL_IMAGE_S, addr_after=after)
     ok = (res.get("state") == 2 and res.get("why") == 0 and res.get("wr_done") == nsec and res.get("wr_pages") == pages
           and res.get("wr_bad") == 0 and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL and res.get("copy") == (0 if key == "a" else 1))

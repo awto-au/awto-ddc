@@ -1,4 +1,5 @@
-"""#434: a no-change video install neither crashes dev.py nor starts the ISP manifest step; whole-image runs are recorded. No hardware."""
+"""#434 / #437: video install bookkeeping in dev.py: no-change installs, records, a failed run 2 (mixed + resume), the resumed last run,
+the shared flash-state manifest, the ACTIVE wait before the arm. No hardware."""
 from __future__ import annotations
 
 import importlib.util
@@ -42,7 +43,7 @@ def test_nochange_runs_and_done(dev, tmp_path):
     new.with_suffix(".map").write_text("")
     for runs in (0, []):                                  # [] = the writer before #434
         _res(tmp_path, image=str(new), runs=runs, nochange=True)
-        assert dev._video_install_runs("1", U, "17", [], [], ["image", "--image", str(new)], new) == 0
+        assert dev._video_install_runs("1", U, "17", [], [], ["image", "--image", str(new)], new, new) == 0
     assert dev._video_install_done(U, "1", new) == 0
     assert not [c for c in dev.calls if c[0] in ("isp", "record")]
 
@@ -62,3 +63,77 @@ def test_whole_run_recorded(dev, tmp_path):
     assert dev._video_flash_run("1", U, ["image", "--image", str(a), "--map", "x.map"], False) == 0
     kinds = [c[0] for c in dev.calls]
     assert kinds[0] == "prepare" and "dbg" in kinds and "isp" in kinds
+
+
+def _runs_dbg(dev, tmp_path, rcs: dict):
+    """_dbg_py stand-in: run k writes the writer's result json (2 runs) and returns rcs[k]."""
+    def f(*a, **k):
+        run = int(a[a.index("--run") + 1])
+        _res(tmp_path, image="n.bin", run=run, runs=2, copy="ab"[run - 1], manifest=False, result={})
+        dev.calls.append(("dbg", a))
+        return rcs[run]
+    return f
+
+
+def test_failed_run2_marks_mixed_with_resume(dev, tmp_path, monkeypatch):
+    new, old = tmp_path / "n.bin", tmp_path / "o.bin"
+    new.write_bytes(b"\x22" * 64)
+    old.write_bytes(b"\x11" * 64)
+    new.with_suffix(".map").write_text("")
+    reg = []
+    monkeypatch.setattr(dev, "_dbg_py", _runs_dbg(dev, tmp_path, {1: 0, 2: 3}))
+    monkeypatch.setattr(dev.flash_registry, "invalidate", lambda *a: reg.append(("invalidate", a)))
+    monkeypatch.setattr(dev.flash_registry, "update", lambda s, **kv: reg.append(("update", kv)))
+    rc = dev._video_flash_run("3", U, ["image", "--image", str(new), "--changed-from", str(old), "--map", "x.map"], False)
+    assert rc == 3
+    assert [c[0] for c in dev.calls] == ["prepare", "dbg", "dbg"]          # no record, no manifest step
+    run2 = dev.calls[2][1]
+    assert run2[run2.index("--map") + 1] == str(new.with_suffix(".map"))   # run 2 polls with NEW's map
+    assert reg[0][0] == "invalidate" and reg[0][1][1] == new
+    cmd = reg[1][1]["resume"]
+    assert f"--image {new}" in cmd and f"--changed-from {old}" in cmd and cmd.endswith("--run 2") and f"--map {new.with_suffix('.map')}" in cmd
+
+
+def test_resumed_last_run_records(dev, tmp_path, monkeypatch):
+    new, old = tmp_path / "n.bin", tmp_path / "o.bin"
+    new.write_bytes(b"\x22" * 64)
+    old.write_bytes(b"\x11" * 64)
+    monkeypatch.setattr(dev, "_dbg_py", _runs_dbg(dev, tmp_path, {1: 0, 2: 0}))
+    rc = dev._video_flash_run("3", U, ["image", "--image", str(new), "--changed-from", str(old), "--map", "x.map", "--run", "2"], False)
+    assert rc == 0 and [c[0] for c in dev.calls] == ["prepare", "dbg", "isp"]
+    dev.calls.clear()
+    assert dev._video_flash_run("3", U, ["image", "--image", str(new), "--changed-from", str(old), "--map", "x.map", "--run", "1"], False) == 0
+    assert [c[0] for c in dev.calls] == ["prepare", "dbg"]                 # not the last run: nothing recorded
+
+
+def test_flash_state_manifest_is_shared():
+    sys.path.insert(0, str(REPO / "scripts"))
+    import flash_state
+    import unit_flock
+    assert flash_state.manifest_path("AWT0") == unit_flock.lock_root() / "tmp/fw/AWT0-flash-state.json"
+
+
+class _Dbg:
+    def __init__(self, modes):
+        self.modes, self.io = list(modes), self
+
+    def block(self, addr, n):
+        m = self.modes.pop(0) if len(self.modes) > 1 else self.modes[0]
+        if m is None:
+            raise OSError("nak")
+        return bytes([m])
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize(("modes", "active", "name"), [([None, 1, 2, 3], True, "ACTIVE"), ([2, 4], False, "NOSUPPORT"), ([None], False, "no answer")])
+def test_wait_active(monkeypatch, modes, active, name):
+    sys.path.insert(0, str(REPO / "scripts"))
+    import ddr_frame_test
+    import video_flash_check as V
+    monkeypatch.setattr(V.SL, "sym", lambda p, s: 0xF000)
+    monkeypatch.setattr(ddr_frame_test, "Dbg", lambda unit, bus: _Dbg(modes))
+    monkeypatch.setattr(V, "POLL_S", 0.001)
+    ok, got, _waited = V.wait_active(type("A", (), {"map": "x.map", "unit": 3, "bus": 20})(), limit_s=0.05)
+    assert (ok, got) == (active, name)

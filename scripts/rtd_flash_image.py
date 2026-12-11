@@ -8,7 +8,7 @@ usage: rtd_flash_image.py <bus> <image.bin> --serial AWT2611000N [--write] [--no
             save the backup + flash-state manifest, list the 4 KiB sectors inside the image length that differ. Nothing written.
   --write : then erase + program + verify each differing sector (rtd_flash_sector.py routines), stop at the
             first verify failure (flash left unprotected, no reprotect of a bad image), else re-protect.
-  --no-backup (own builds, no dump): INCREMENTAL by the per-unit manifest tmp/fw/<serial>-flash-state.json (scripts/flash_state.py):
+  --no-backup (own builds, no dump): INCREMENTAL by the per-unit manifest <main checkout>/tmp/fw/<serial>-flash-state.json (scripts/flash_state.py):
             only sectors whose CRC differs from the valid device manifest are written (no manifest: hardware CRC diff of every sector).
             --truth-check: also CRC every unchanged sector against the image (off by default, Dan 2026-12-02).
             No manifest = write every image sector (then the manifest is created).
@@ -1061,7 +1061,7 @@ def main() -> int:
     ap.add_argument("--verify", choices=("crc", "readback"), default="crc")
     ap.add_argument("--write-mode", choices=F.WRITE_MODES, default="burst")
     ap.add_argument("--burst-chunk", type=int, default=F.BURST_CHUNK, help="data bytes per I2C write in burst mode (1..256)")
-    ap.add_argument("--manifest", type=Path, help="default: <repo>/tmp/fw/<serial>-flash-state.json")
+    ap.add_argument("--manifest", type=Path, help="default: <main checkout>/tmp/fw/<serial>-flash-state.json (shared by every worktree, #434)")
     ap.add_argument("--identity", help="EDID silent (unit held): how the bus was proven to be this unit")
     ap.add_argument("--max-min", type=float, default=0, help="time budget in minutes, checked before the first erase from a "
                     "timed dry page (0 = off); never stops a run that has started writing")
@@ -1118,7 +1118,7 @@ def flash_main(a) -> int:
     global BLANK_CHECK
     BLANK_CHECK = a.blank_check
     o = Opts(serial=a.serial, write=a.write, no_backup=a.no_backup, full=a.full, verify=a.verify, reprot=reprot, per_sector=a.per_sector, max_min=a.max_min,
-             backup_dir=a.backup_dir, manifest=a.manifest or root / "tmp/fw" / f"{a.serial}-flash-state.json",
+             backup_dir=a.backup_dir, manifest=a.manifest or S.manifest_path(a.serial),
              tag=a.tag or a.image.stem, commit=S.git_commit(root),
              device_manifest=not a.no_device_manifest, erase_policy=a.erase_policy,
              banks=frozenset(int(b, 0) for b in a.banks.split(",")) if a.banks else None, truth_check=a.truth_check,
