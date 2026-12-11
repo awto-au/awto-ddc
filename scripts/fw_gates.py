@@ -16,6 +16,7 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
   conkeep: con_keep_sim (awto-ddc log-keep: console close / reopen / new episode / flood keep the ring lines on screen; a watchdog reset keeps the previous boot's lines).
   conwrap: con_wrap_sim (#162: console lines whole, a wide line on two rows; widest lines + map end, no watchdog bite).
   condelta (extensive): con_delta_sim (console real time + delta from 32-bit ms, red episode starts, joined rows; a 131 s gap after a host sync).
+  mixed: mixed_row_sim (#437: copy A's descriptor CRC flipped -> BA 27 line, console held past the Until-signal close, red MIXED row under the title).
   nvlog: nv_test --sim flushlog (#151: NVRAM flush line per close / power off, "wrote N B ..." vs "nothing changed").
   sync: sync_sim (#139). bootsim: boot_sim (#144, #29, #216: Until signal = console after the picture; bootsim_always: console at power-on; `boot` is the fw_sim --boot-check). wake: wake_sim (#144 task 4). pokes: poke_loops TREE (static, #138).
   panel: panel_sim (#162 step 2): panel VDD / backlight pin / PWM / DPTx link only from the panel machine; no blink; backlight
@@ -39,7 +40,7 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
   memovl: mem_overlap.py MAP (#442: IRAM parts placed from the map + the .rel files it names, not sdcc_link's bookkeeping: no two
     of DSEG / DDOVL* / BSEG_BYTES / register banks / stack share a byte, direct-only areas below 0x80; XDATA areas disjoint, off DDC RAM).
   regmap: regmap_build.py --check (re/regmap register knowledge base current, hand columns valid; ~4 s; re/regmap/README.md).
-  IMAGE_STEM = tmp/fw/<tag> (.bin + .map beside it). link: 0 findings (#66, no baseline).
+  IMAGE_STEM = tmp/fw/<tag> or a bare <tag> (looked up in <tree>/tmp/fw/, then this repo; .bin + .map beside it). link: 0 findings (#66, no baseline).
   --speed LABEL: also append a speed_bench row (docs/speed-bench.tsv) for the image.
   Each gate's output -> tmp/logs/fw_gates/<stem>.<gate>.log; one PASS/FAIL/SKIP line per gate; exit 1 if any fails.
 SKIP (counted, printed): the image lacks the feature (SKIP_IF_MISSING: map symbols), or the gate needs a tree (--tree, default this repo) without the file.
@@ -136,6 +137,7 @@ SKIP_IF_MISSING = {      # gate -> map symbols the image must define, else SKIP 
     "conmode": ("_g_ucAwtoConAuto",),
     "conwrap": ("_AwtoConWrapLine",),
     "condelta": ("_g_stAwtoHt", "_AwtoConWrapLine"),
+    "mixed": ("_g_ucAwtoMixedBank",),
     "conkeep": ("_g_stAwtoSync", "_AwtoConWrapLine"),
     "deadport": ("_AwtoDeadPortPoll",),
     "portcfg": ("_isr_g_ucAwtoPortOff",),
@@ -310,6 +312,7 @@ def gates(b: Path, m: Path, ref, tree):
     g["conwrap_full"] = [*PY, f"{s}/con_wrap_sim.py", b, "--map", m, "--out", out / "conwrap_full", *(["--tree", tree] if tree else [])]   # no line clipped, real events
     g["conwrap"] = [*PY, f"{s}/con_wrap_sim.py", b, "--map", m, "--out", out / "conwrap", "--scope", "inject", *(["--tree", tree] if tree else [])]    # NORMAL: injected widest lines
     g["condelta"] = [*PY, f"{s}/con_delta_sim.py", b, "--map", m, "--out", out / "condelta"]   # console time columns + joined rows (awto-ddc#354)
+    g["mixed"] = [*PY, f"{s}/mixed_row_sim.py", b, "--map", m, "--out", out / "mixed"]   # NORMAL: writer bank from another build -> console held, red row (#437)
     if header(tree):
         g["crash_full"] = [*PY, f"{s}/crash_sim_test.py", "--header", header(tree), "--out", out / "wdt", b, m]
         g["crash"] = [*g["crash_full"], "--tests", "stall"]                            # NORMAL: the 0x4C stall -> bite -> record
@@ -436,6 +439,18 @@ def run_once(name, cmd, out: Path, log):
     return rc, time.monotonic() - t0, last[1], killed[0] and rc != 0     # a gate that finished cleanly as the guard fired is a pass
 
 
+def image_path(stem: str, tree: Path) -> Path:
+    """IMAGE_STEM -> .bin: as given (cwd-relative), else a bare stem in <tree>/tmp/fw/ then this repo's tmp/fw/."""
+    p = Path(stem)
+    b = p if p.suffix == ".bin" else p.with_name(p.name + ".bin")
+    if b.is_file() or p.parent != Path("."):
+        return b
+    for d in (tree / "tmp/fw", ROOT / "tmp/fw"):
+        if (d / b.name).is_file():
+            return d / b.name
+    return b
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("stem")
@@ -455,8 +470,9 @@ def main() -> int:
         line = f"{isostamp.now()} {s}"
         print(line, flush=True); lf.write(line + "\n")
 
-    stem = Path(a.stem)
-    b = stem.with_suffix(".bin") if stem.suffix != ".bin" else stem
+    b = image_path(a.stem, Path(a.tree))
+    if not b.is_file():
+        raise SystemExit(f"fw_gates: no image {b} (looked as given, in {a.tree}/tmp/fw and {ROOT}/tmp/fw); nothing done")
     m = b.with_suffix(".map")
     bjf = b.with_name(b.stem + ".build.json")
     xf = json.loads(bjf.read_text()).get("extra_fw", "") if bjf.is_file() else ""

@@ -1359,6 +1359,7 @@ typedef char tAwtoVfResPin[(AWTO_VFRES_ADDR == 0xF531) ? 1 : -1];     // pinned:
 #define AWTO_PF_IMAGE                                           1       // g_ucAwtoPostFlash: the manifest image id changed over a warm reset
 #define AWTO_PF_VFLASH                                          2       // a flash-in-video run record was reported this boot
 extern __xdata unsigned char g_ucAwtoPostFlash;    // != 0: this boot came after a flash; the console holds AWTO_CON_FLASH_HOLD_MS
+extern __xdata unsigned char g_ucAwtoMixedBank;    // != 0: that writer bank is from another build (VfBoot, #437): console held, red row
 extern void AwtoPostFlashCheck(void);
 extern unsigned char AwtoConMode(void);             // console_mode as the console acts on it (Off -> Until signal after a flash)
 extern void AwtoConVfRow(void);                     // fw/osd/console_log.c: latch the writer progress row (#416)

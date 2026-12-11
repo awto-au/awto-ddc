@@ -55,92 +55,91 @@ static const struct setting __code tab[SET_COUNT] = {
     { 48, 1, 0,  6, 0x81, 0, 2, 1, 1, 0xF1, 11, 778u, 0x0315u},  /* dp_version */
     { 49, 1, 0,  6, 0x81, 0, 2, 1, 0, 0xFD, 10, 801u, 0x0329u},  /* dp_edid */
     { 50, 1, 0,  6, 0x61, 0, 2, 1, 0, 0x00, 0, 829u, 0x034Cu},  /* edid_pref */
-    { 51, 0, 0,  6, 0x61, 0, 1, 1, 1, 0x00, 0, 883u, 0xFFFFu},  /* hdcp */
-    { 52, 1, 0,  6, 0x61, 0, 2, 1, 0, 0x00, 0, 888u, 0x0385u},  /* colour_depth */
-    { 53, 0, 0,  6, 0x61, 0, 1, 1, 0, 0x00, 0, 919u, 0xFFFFu},  /* hdmi_420 */
-    { 54, 1, 0,  6, 0xA1, 0, 1, 1, 0, 0x00, 0, 930u, 0x03B0u},  /* colour_format */
-    { 55, 0, 0,  6, 0xA1, 0, 1, 1, 0, 0x00, 0, 952u, 0xFFFFu},  /* clone */
-    { 56, 0, 0,  6, 0xC1, 0, 1, 1, 1, 0x00, 0, 958u, 0xFFFFu},  /* ddcci */
-    { 75, 0, 0,  7, 0x01, 0, 1, 1, 1, 0xF6, 25, 965u, 0xFFFFu},  /* pwr_l1_en */
-    { 76, 2, 2,  7, 0x21, 0, 30000, 100, 0, 0xF7, 25, 982u, 0xFFFFu},  /* pwr_l1_ms */
-    { 77, 0, 0,  7, 0x01, 0, 1, 1, 1, 0xF8, 25, 991u, 0xFFFFu},  /* pwr_l2_en */
-    { 78, 2, 3,  7, 0x01, 0, 3600, 10, 60, 0xF9, 25, 1004u, 0xFFFFu},  /* pwr_l2_s */
-    { 79, 0, 0,  7, 0x01, 0, 1, 1, 1, 0xFA, 25, 1013u, 0xFFFFu},  /* pwr_l3_en */
-    { 80, 2, 3,  7, 0x21, 0, 7200, 30, 600, 0xFB, 25, 1027u, 0xFFFFu},  /* pwr_l3_s */
-    { 81, 0, 0,  7, 0x21, 0, 1, 1, 1, 0x00, 25, 1036u, 0xFFFFu},  /* wake_d1 */
-    { 82, 0, 0,  7, 0x21, 0, 1, 1, 1, 0x00, 25, 1047u, 0xFFFFu},  /* wake_d2 */
-    { 83, 0, 0,  7, 0x21, 0, 1, 1, 1, 0x00, 25, 1058u, 0xFFFFu},  /* wake_d3 */
-    { 57, 2, 3,  8, 0x81, 0, 120, 5, 30, 0xEA, 0, 1069u, 0xFFFFu},  /* osd_timeout */
-    { 58, 2, 1,  8, 0x83, 0, 100, 1, 50, 0x00, 20, 1082u, 0xFFFFu},  /* osd_hpos */
-    { 59, 2, 1,  8, 0x83, 0, 100, 1, 50, 0x00, 20, 1098u, 0xFFFFu},  /* osd_vpos */
-    { 60, 1, 0,  8, 0x83, 0, 1, 1, 0, 0xF4, 21, 1114u, 0x0464u},  /* osd_scale */
-    { 61, 2, 1,  8, 0x83, 0, 100, 1, 50, 0x00, 22, 1130u, 0xFFFFu},  /* osd_transparency */
-    { 62, 1, 0,  8, 0x81, 0, 1, 1, 0, 0x00, 29, 1143u, 0x048Du},  /* language */
-    { 63, 1, 0,  8, 0xA1, 0, 3, 1, 0, 0x00, 0, 1183u, 0x04ABu},  /* osd_rotate */
-    { 67, 2, 2,  9, 0x49, 0, 100, 1, 10, 0x00, 0, 1208u, 0xFFFFu},  /* panel_t1 */
-    { 68, 2, 2,  9, 0x49, 0, 1000, 10, 250, 0x00, 0, 1220u, 0xFFFFu},  /* panel_t2 */
-    { 71, 2, 2,  9, 0x09, 0, 1000, 10, 250, 0x00, 0, 1235u, 0xFFFFu},  /* panel_t4 */
-    { 72, 2, 2,  9, 0x09, 0, 500, 10, 20, 0x00, 0, 1253u, 0xFFFFu},  /* panel_t5 */
-    { 73, 2, 2,  9, 0x09, 500, 5000, 100, 900, 0x00, 0, 1272u, 0xFFFFu},  /* panel_t6 */
-    { 74, 2, 2,  9, 0x09, 0, 200, 1, 0, 0x00, 0, 1285u, 0xFFFFu},  /* bl_pwm_ms */
-    { 84, 0, 0, 10, 0x69, 0, 1, 1, 1, 0x00, 0, 1295u, 0xFFFFu},  /* debug_link */
-    { 85, 0, 0, 10, 0x83, 0, 1, 1, 0, 0xF0, 7, 1306u, 0xFFFFu},  /* debug_msgs */
-    { 86, 0, 0, 10, 0x02, 0, 1, 1, 0, 0x00, 18, 1321u, 0xFFFFu},  /* msg_log */
-    { 87, 3, 0, 10, 0x00, 0, 1, 1, 0, 0x00, 8, 1333u, 0xFFFFu},  /* debug_popup */
-    {104, 3, 0, 10, 0x00, 0, 1, 1, 0, 0x00, 17, 1346u, 0xFFFFu},  /* key_test */
-    {105, 3, 0, 10, 0x00, 0, 1, 1, 0, 0x00, 14, 1355u, 0xFFFFu},  /* gpio_test */
-    { 88, 2, 1, 11, 0x83, 0, 100, 1, 50, 0x62, 33, 1367u, 0xFFFFu},  /* volume */
-    { 89, 1, 0, 11, 0x83, 0, 1, 1, 0, 0x8D, 19, 1374u, 0x0563u},  /* mute */
-    { 90, 0, 0, 11, 0xA1, 0, 1, 1, 0, 0x00, 0, 1386u, 0xFFFFu},  /* audio_standalone */
-    { 91, 1, 0, 11, 0xA1, 0, 1, 1, 0, 0x00, 0, 1398u, 0x0583u},  /* audio_source */
-    {  4, 3, 0, 12, 0x00, 0, 1, 1, 0, 0x04, 9, 1426u, 0xFFFFu},  /* factory_reset */
-    {102, 3, 0, 12, 0x00, 0, 1, 1, 0, 0x08, 4, 1440u, 0xFFFFu},  /* colour_reset */
-    {103, 1, 0,  7, 0x02, 0, 4, 1, 0, 0xD6, 26, 1453u, 0x05B8u},  /* power_mode */
-    { 92, 3, 0, 12, 0x00, 0, 1, 1, 0, 0x00, 12, 1496u, 0xFFFFu},  /* factory_menu */
-    { 95, 1, 0, 14, 0x10, 0, 2, 1, 0, 0x00, 0, 1509u, 0x05EBu},  /* info_input */
-    { 96, 2, 0, 14, 0x10, 0, 8192, 1, 0, 0x00, 0, 1537u, 0xFFFFu},  /* info_hres */
-    { 97, 2, 0, 14, 0x10, 0, 8192, 1, 0, 0x00, 0, 1546u, 0xFFFFu},  /* info_vres */
-    { 98, 2, 6, 14, 0x10, 0, 2400, 1, 0, 0x00, 0, 1555u, 0xFFFFu},  /* info_vfreq */
-    { 99, 2, 0, 14, 0x10, 0, 15, 1, 0, 0x00, 0, 1562u, 0xFFFFu},  /* info_mode */
-    {100, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1573u, 0xFFFFu},  /* info_loop */
-    {101, 2, 0, 14, 0x10, 0, 32767, 1, 0, 0x00, 0, 1586u, 0xFFFFu},  /* info_schema */
-    {107, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1602u, 0xFFFFu},  /* info_hfreq */
-    {108, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1609u, 0xFFFFu},  /* info_pclk */
-    {128, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1621u, 0xFFFFu},  /* info_cpu */
-    {129, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1631u, 0xFFFFu},  /* info_pll */
-    {130, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1641u, 0xFFFFu},  /* info_spi */
-    {131, 2, 0, 14, 0x10, 0, 255, 1, 0, 0x00, 0, 1651u, 0xFFFFu},  /* info_pwm */
-    {132, 2, 0, 14, 0x10, 0, 4095, 1, 0, 0x00, 0, 1666u, 0xFFFFu},  /* info_tag_hi */
-    {133, 2, 0, 14, 0x10, 0, 4095, 1, 0, 0x00, 0, 1680u, 0xFFFFu},  /* info_tag_lo */
-    {110, 1, 0,  8, 0x03, 0, 2, 1, 1, 0x00, 0, 1694u, 0x06B1u},  /* console_mode */
-    {111, 0, 0, 13, 0x81, 0, 1, 1, 1, 0x00, 30, 1737u, 0xFFFFu},  /* power_on */
-    {112, 2, 0, 13, 0xC1, 1, 4, 1, 4, 0x00, 30, 1746u, 0xFFFFu},  /* dp_lanes */
-    {113, 2, 0, 13, 0xC1, 0, 95, 1, 75, 0x00, 30, 1755u, 0xFFFFu},  /* dp_irq_10us */
-    {114, 2, 0, 13, 0xC1, 0, 15, 1, 0, 0x00, 30, 1773u, 0xFFFFu},  /* ssc */
-    {115, 2, 0, 13, 0x81, 0, 32767, 1, 0, 0x00, 30, 1789u, 0xFFFFu},  /* panel_hours */
-    {116, 2, 0, 13, 0x81, 0, 59, 1, 0, 0x00, 30, 1801u, 0xFFFFu},  /* panel_min */
-    {121, 1, 0,  8, 0x02, 0, 7, 1, 0, 0xEB, 28, 1815u, 0x0727u},  /* screensaver_now */
-    {122, 0, 0,  8, 0x03, 0, 1, 1, 1, 0x00, 0, 1913u, 0xFFFFu},  /* boot_splash */
-    {123, 0, 0, 11, 0x03, 0, 1, 1, 0, 0x00, 0, 1925u, 0xFFFFu},  /* key_click */
-    {124, 0, 0, 10, 0x03, 0, 1, 1, 1, 0x00, 0, 1935u, 0xFFFFu},  /* monitor */
-    {125, 0, 0,  6, 0x03, 0, 1, 1, 1, 0x00, 0, 1950u, 0xFFFFu},  /* cec_en */
-    {126, 0, 0,  6, 0x03, 0, 1, 1, 0, 0x00, 0, 1954u, 0xFFFFu},  /* cec_ctl */
-    {127, 2, 2,  3, 0x01, 0, 255, 5, 120, 0x00, 0, 1966u, 0xFFFFu},  /* backlight_on_delay */
-    {134, 0, 0,  6, 0x01, 0, 1, 1, 1, 0x00, 0, 1985u, 0xFFFFu},  /* hdmi_ratio_mem */
-    {135, 0, 0, 13, 0x01, 0, 1, 1, 0, 0x00, 0, 2003u, 0xFFFFu},  /* hdmi_ratio_d2 */
-    {136, 0, 0, 13, 0x01, 0, 1, 1, 0, 0x00, 0, 2014u, 0xFFFFu},  /* hdmi_ratio_d3 */
+    { 52, 1, 0,  6, 0x61, 0, 2, 1, 0, 0x00, 0, 883u, 0x0380u},  /* colour_depth */
+    { 53, 0, 0,  6, 0x61, 0, 1, 1, 0, 0x00, 0, 914u, 0xFFFFu},  /* hdmi_420 */
+    { 54, 1, 0,  6, 0xA1, 0, 1, 1, 0, 0x00, 0, 925u, 0x03ABu},  /* colour_format */
+    { 55, 0, 0,  6, 0xA1, 0, 1, 1, 0, 0x00, 0, 947u, 0xFFFFu},  /* clone */
+    { 56, 0, 0,  6, 0xC1, 0, 1, 1, 1, 0x00, 0, 953u, 0xFFFFu},  /* ddcci */
+    { 75, 0, 0,  7, 0x01, 0, 1, 1, 1, 0xF6, 25, 960u, 0xFFFFu},  /* pwr_l1_en */
+    { 76, 2, 2,  7, 0x21, 0, 30000, 100, 0, 0xF7, 25, 977u, 0xFFFFu},  /* pwr_l1_ms */
+    { 77, 0, 0,  7, 0x01, 0, 1, 1, 1, 0xF8, 25, 986u, 0xFFFFu},  /* pwr_l2_en */
+    { 78, 2, 3,  7, 0x01, 0, 3600, 10, 60, 0xF9, 25, 999u, 0xFFFFu},  /* pwr_l2_s */
+    { 79, 0, 0,  7, 0x01, 0, 1, 1, 1, 0xFA, 25, 1008u, 0xFFFFu},  /* pwr_l3_en */
+    { 80, 2, 3,  7, 0x21, 0, 7200, 30, 600, 0xFB, 25, 1022u, 0xFFFFu},  /* pwr_l3_s */
+    { 81, 0, 0,  7, 0x21, 0, 1, 1, 1, 0x00, 25, 1031u, 0xFFFFu},  /* wake_d1 */
+    { 82, 0, 0,  7, 0x21, 0, 1, 1, 1, 0x00, 25, 1042u, 0xFFFFu},  /* wake_d2 */
+    { 83, 0, 0,  7, 0x21, 0, 1, 1, 1, 0x00, 25, 1053u, 0xFFFFu},  /* wake_d3 */
+    { 57, 2, 3,  8, 0x81, 0, 120, 5, 30, 0xEA, 0, 1064u, 0xFFFFu},  /* osd_timeout */
+    { 58, 2, 1,  8, 0x83, 0, 100, 1, 50, 0x00, 20, 1077u, 0xFFFFu},  /* osd_hpos */
+    { 59, 2, 1,  8, 0x83, 0, 100, 1, 50, 0x00, 20, 1093u, 0xFFFFu},  /* osd_vpos */
+    { 60, 1, 0,  8, 0x83, 0, 1, 1, 0, 0xF4, 21, 1109u, 0x045Fu},  /* osd_scale */
+    { 61, 2, 1,  8, 0x83, 0, 100, 1, 50, 0x00, 22, 1125u, 0xFFFFu},  /* osd_transparency */
+    { 62, 1, 0,  8, 0x81, 0, 1, 1, 0, 0x00, 29, 1138u, 0x0488u},  /* language */
+    { 63, 1, 0,  8, 0xA1, 0, 3, 1, 0, 0x00, 0, 1178u, 0x04A6u},  /* osd_rotate */
+    { 67, 2, 2,  9, 0x49, 0, 100, 1, 10, 0x00, 0, 1203u, 0xFFFFu},  /* panel_t1 */
+    { 68, 2, 2,  9, 0x49, 0, 1000, 10, 250, 0x00, 0, 1215u, 0xFFFFu},  /* panel_t2 */
+    { 71, 2, 2,  9, 0x09, 0, 1000, 10, 250, 0x00, 0, 1230u, 0xFFFFu},  /* panel_t4 */
+    { 72, 2, 2,  9, 0x09, 0, 500, 10, 20, 0x00, 0, 1248u, 0xFFFFu},  /* panel_t5 */
+    { 73, 2, 2,  9, 0x09, 500, 5000, 100, 900, 0x00, 0, 1267u, 0xFFFFu},  /* panel_t6 */
+    { 74, 2, 2,  9, 0x09, 0, 200, 1, 0, 0x00, 0, 1280u, 0xFFFFu},  /* bl_pwm_ms */
+    { 84, 0, 0, 10, 0x69, 0, 1, 1, 1, 0x00, 0, 1290u, 0xFFFFu},  /* debug_link */
+    { 85, 0, 0, 10, 0x83, 0, 1, 1, 0, 0xF0, 7, 1301u, 0xFFFFu},  /* debug_msgs */
+    { 86, 0, 0, 10, 0x02, 0, 1, 1, 0, 0x00, 18, 1316u, 0xFFFFu},  /* msg_log */
+    { 87, 3, 0, 10, 0x00, 0, 1, 1, 0, 0x00, 8, 1328u, 0xFFFFu},  /* debug_popup */
+    {104, 3, 0, 10, 0x00, 0, 1, 1, 0, 0x00, 17, 1341u, 0xFFFFu},  /* key_test */
+    {105, 3, 0, 10, 0x00, 0, 1, 1, 0, 0x00, 14, 1350u, 0xFFFFu},  /* gpio_test */
+    { 88, 2, 1, 11, 0x83, 0, 100, 1, 50, 0x62, 33, 1362u, 0xFFFFu},  /* volume */
+    { 89, 1, 0, 11, 0x83, 0, 1, 1, 0, 0x8D, 19, 1369u, 0x055Eu},  /* mute */
+    { 90, 0, 0, 11, 0xA1, 0, 1, 1, 0, 0x00, 0, 1381u, 0xFFFFu},  /* audio_standalone */
+    { 91, 1, 0, 11, 0xA1, 0, 1, 1, 0, 0x00, 0, 1393u, 0x057Eu},  /* audio_source */
+    {  4, 3, 0, 12, 0x00, 0, 1, 1, 0, 0x04, 9, 1421u, 0xFFFFu},  /* factory_reset */
+    {102, 3, 0, 12, 0x00, 0, 1, 1, 0, 0x08, 4, 1435u, 0xFFFFu},  /* colour_reset */
+    {103, 1, 0,  7, 0x02, 0, 4, 1, 0, 0xD6, 26, 1448u, 0x05B3u},  /* power_mode */
+    { 92, 3, 0, 12, 0x00, 0, 1, 1, 0, 0x00, 12, 1491u, 0xFFFFu},  /* factory_menu */
+    { 95, 1, 0, 14, 0x10, 0, 2, 1, 0, 0x00, 0, 1504u, 0x05E6u},  /* info_input */
+    { 96, 2, 0, 14, 0x10, 0, 8192, 1, 0, 0x00, 0, 1532u, 0xFFFFu},  /* info_hres */
+    { 97, 2, 0, 14, 0x10, 0, 8192, 1, 0, 0x00, 0, 1541u, 0xFFFFu},  /* info_vres */
+    { 98, 2, 6, 14, 0x10, 0, 2400, 1, 0, 0x00, 0, 1550u, 0xFFFFu},  /* info_vfreq */
+    { 99, 2, 0, 14, 0x10, 0, 15, 1, 0, 0x00, 0, 1557u, 0xFFFFu},  /* info_mode */
+    {100, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1568u, 0xFFFFu},  /* info_loop */
+    {101, 2, 0, 14, 0x10, 0, 32767, 1, 0, 0x00, 0, 1581u, 0xFFFFu},  /* info_schema */
+    {107, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1597u, 0xFFFFu},  /* info_hfreq */
+    {108, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1604u, 0xFFFFu},  /* info_pclk */
+    {128, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1616u, 0xFFFFu},  /* info_cpu */
+    {129, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1626u, 0xFFFFu},  /* info_pll */
+    {130, 2, 0, 14, 0x10, 0, 30000, 1, 0, 0x00, 0, 1636u, 0xFFFFu},  /* info_spi */
+    {131, 2, 0, 14, 0x10, 0, 255, 1, 0, 0x00, 0, 1646u, 0xFFFFu},  /* info_pwm */
+    {132, 2, 0, 14, 0x10, 0, 4095, 1, 0, 0x00, 0, 1661u, 0xFFFFu},  /* info_tag_hi */
+    {133, 2, 0, 14, 0x10, 0, 4095, 1, 0, 0x00, 0, 1675u, 0xFFFFu},  /* info_tag_lo */
+    {110, 1, 0,  8, 0x03, 0, 2, 1, 1, 0x00, 0, 1689u, 0x06ACu},  /* console_mode */
+    {111, 0, 0, 13, 0x81, 0, 1, 1, 1, 0x00, 30, 1732u, 0xFFFFu},  /* power_on */
+    {112, 2, 0, 13, 0xC1, 1, 4, 1, 4, 0x00, 30, 1741u, 0xFFFFu},  /* dp_lanes */
+    {113, 2, 0, 13, 0xC1, 0, 95, 1, 75, 0x00, 30, 1750u, 0xFFFFu},  /* dp_irq_10us */
+    {114, 2, 0, 13, 0xC1, 0, 15, 1, 0, 0x00, 30, 1768u, 0xFFFFu},  /* ssc */
+    {115, 2, 0, 13, 0x81, 0, 32767, 1, 0, 0x00, 30, 1784u, 0xFFFFu},  /* panel_hours */
+    {116, 2, 0, 13, 0x81, 0, 59, 1, 0, 0x00, 30, 1796u, 0xFFFFu},  /* panel_min */
+    {121, 1, 0,  8, 0x02, 0, 7, 1, 0, 0xEB, 28, 1810u, 0x0722u},  /* screensaver_now */
+    {122, 0, 0,  8, 0x03, 0, 1, 1, 1, 0x00, 0, 1908u, 0xFFFFu},  /* boot_splash */
+    {123, 0, 0, 11, 0x03, 0, 1, 1, 0, 0x00, 0, 1920u, 0xFFFFu},  /* key_click */
+    {124, 0, 0, 10, 0x03, 0, 1, 1, 1, 0x00, 0, 1930u, 0xFFFFu},  /* monitor */
+    {125, 0, 0,  6, 0x03, 0, 1, 1, 1, 0x00, 0, 1945u, 0xFFFFu},  /* cec_en */
+    {126, 0, 0,  6, 0x03, 0, 1, 1, 0, 0x00, 0, 1949u, 0xFFFFu},  /* cec_ctl */
+    {127, 2, 2,  3, 0x01, 0, 255, 5, 120, 0x00, 0, 1961u, 0xFFFFu},  /* backlight_on_delay */
+    {134, 0, 0,  6, 0x01, 0, 1, 1, 1, 0x00, 0, 1980u, 0xFFFFu},  /* hdmi_ratio_mem */
+    {135, 0, 0, 13, 0x01, 0, 1, 1, 0, 0x00, 0, 1998u, 0xFFFFu},  /* hdmi_ratio_d2 */
+    {136, 0, 0, 13, 0x01, 0, 1, 1, 0, 0x00, 0, 2009u, 0xFFFFu},  /* hdmi_ratio_d3 */
 };
 
 static const uint8_t __code id2idx[137] = {
-    0xFF, 0x00, 0x02, 0x21, 0x57, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0F, 0x10, 0x11,
+    0xFF, 0x00, 0x02, 0x21, 0x56, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0F, 0x10, 0x11,
     0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x1B, 0x1C,
     0x1D, 0x1F, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0xFF,
-    0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46,
-    0xFF, 0xFF, 0xFF, 0x47, 0x48, 0xFF, 0xFF, 0x49, 0x4A, 0x4B, 0x4C, 0x37, 0x38, 0x39, 0x3A, 0x3B,
-    0x3C, 0x3D, 0x3E, 0x3F, 0x4D, 0x4E, 0x4F, 0x50, 0x53, 0x54, 0x55, 0x56, 0x5A, 0xFF, 0xFF, 0x5B,
-    0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x61, 0x58, 0x59, 0x51, 0x52, 0xFF, 0x62, 0x63, 0xFF, 0x6A, 0x6B,
-    0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x1E, 0xFF, 0xFF, 0xFF, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77,
-    0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x78, 0x79, 0x7A,
+    0x2E, 0x2F, 0x30, 0xFF, 0x31, 0x32, 0x33, 0x34, 0x35, 0x3F, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45,
+    0xFF, 0xFF, 0xFF, 0x46, 0x47, 0xFF, 0xFF, 0x48, 0x49, 0x4A, 0x4B, 0x36, 0x37, 0x38, 0x39, 0x3A,
+    0x3B, 0x3C, 0x3D, 0x3E, 0x4C, 0x4D, 0x4E, 0x4F, 0x52, 0x53, 0x54, 0x55, 0x59, 0xFF, 0xFF, 0x5A,
+    0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x57, 0x58, 0x50, 0x51, 0xFF, 0x61, 0x62, 0xFF, 0x69, 0x6A,
+    0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x1E, 0xFF, 0xFF, 0xFF, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76,
+    0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x77, 0x78, 0x79,
 };
 
 static const char __code txt[] =
@@ -155,23 +154,23 @@ static const char __code txt[] =
     "D1 DP enable\0""D2 HDMI enable\0""D3 HDMI enable\0""Search order\0""D1 D2 D3\0""D1 D3 D2\0""D2 D1 D3\0"
     "D2 D3 D1\0""D3 D1 D2\0""D3 D2 D1\0""HDMI search\0""DP search\0""HDMI no cable\0""DP no cable\0"
     "Fast switch\0""Keep idle inputs\0""Pre-fill cache\0""DP version\0""1.1\0""1.2\0""1.3\0""DP EDID\0""1080p\0"
-    "1440p\0""2160p60\0""EDID preferred\0""3840x2160@60\0""2560x1440@60\0""1920x1080@60\0""HDCP\0""Colour depth\0"
-    "Auto\0""8 bpc\0""10 bpc\0""HDMI 4:2:0\0""Colour format\0""RGB\0""YUV\0""Clone\0""DDC/CI\0"
-    "L1 backlight off\0""L1 delay\0""L2 panel off\0""L2 delay\0""L3 deep sleep\0""L3 delay\0""Wake on D1\0"
-    "Wake on D2\0""Wake on D3\0""Menu timeout\0""Menu H position\0""Menu V position\0""Menu size\0""1x\0""2x\0"
-    "Transparency\0""Realtek menu language\0""English\0""Chinese-T\0""Menu rotate\0""0\0""90\0""270\0""180\0"
-    "T1 VDD rise\0""T2 VDD to link\0""T4 BL to link off\0""T5 link to VDD off\0""T6 off to on\0""BL to PWM\0"
-    "Debug link\0""Debug messages\0""Message log\0""Debug pop-up\0""Key test\0""GPIO inputs\0""Volume\0""Mute\0"
-    "Off\0""On\0""Stand alone\0""Audio source\0""Analog\0""Digital\0""Factory reset\0""Colour reset\0"
-    "Power mode\0""On\0""Standby\0""Suspend\0""Off\0""Off hard\0""Factory menu\0""Input\0""D1 DP\0""D2 HDMI\0"
-    "D3 HDMI\0""H active\0""V active\0""V freq\0""Mode state\0""Loop rate /s\0""Settings schema\0""H freq\0"
-    "Pixel clock\0""CPU clock\0""PLL clock\0""SPI clock\0""Backlight PWM4\0""FW tag hash 1\0""FW tag hash 2\0"
-    "Diagnostic console\0""Off\0""Until signal\0""Always\0""Power on\0""DP lanes\0""DP IRQ HPD x10 us\0"
-    "Spread spectrum\0""Panel hours\0""Panel minutes\0""Screensaver now\0""Stop\0""(retired)\0""(retired)\0"
-    "(retired)\0""(retired)\0""Flash warning\0""Alert tone\0""Boot splash\0""Boot splash\0""Key click\0"
-    "Health monitor\0""CEC\0""CEC control\0""Backlight on delay\0""HDMI ratio memory\0""D2 at 1:40\0"
-    "D3 at 1:40\0""Picture\0""Colour\0""Six-axis colour\0""Display\0""Input\0""KVM switching\0""Signal\0""Power\0"
-    "OSD\0""Panel timing\0""Debug\0""Audio\0""System\0""Service\0""Information\0";
+    "1440p\0""2160p60\0""EDID preferred\0""3840x2160@60\0""2560x1440@60\0""1920x1080@60\0""Colour depth\0""Auto\0"
+    "8 bpc\0""10 bpc\0""HDMI 4:2:0\0""Colour format\0""RGB\0""YUV\0""Clone\0""DDC/CI\0""L1 backlight off\0"
+    "L1 delay\0""L2 panel off\0""L2 delay\0""L3 deep sleep\0""L3 delay\0""Wake on D1\0""Wake on D2\0"
+    "Wake on D3\0""Menu timeout\0""Menu H position\0""Menu V position\0""Menu size\0""1x\0""2x\0""Transparency\0"
+    "Realtek menu language\0""English\0""Chinese-T\0""Menu rotate\0""0\0""90\0""270\0""180\0""T1 VDD rise\0"
+    "T2 VDD to link\0""T4 BL to link off\0""T5 link to VDD off\0""T6 off to on\0""BL to PWM\0""Debug link\0"
+    "Debug messages\0""Message log\0""Debug pop-up\0""Key test\0""GPIO inputs\0""Volume\0""Mute\0""Off\0""On\0"
+    "Stand alone\0""Audio source\0""Analog\0""Digital\0""Factory reset\0""Colour reset\0""Power mode\0""On\0"
+    "Standby\0""Suspend\0""Off\0""Off hard\0""Factory menu\0""Input\0""D1 DP\0""D2 HDMI\0""D3 HDMI\0""H active\0"
+    "V active\0""V freq\0""Mode state\0""Loop rate /s\0""Settings schema\0""H freq\0""Pixel clock\0""CPU clock\0"
+    "PLL clock\0""SPI clock\0""Backlight PWM4\0""FW tag hash 1\0""FW tag hash 2\0""Diagnostic console\0""Off\0"
+    "Until signal\0""Always\0""Power on\0""DP lanes\0""DP IRQ HPD x10 us\0""Spread spectrum\0""Panel hours\0"
+    "Panel minutes\0""Screensaver now\0""Stop\0""(retired)\0""(retired)\0""(retired)\0""(retired)\0"
+    "Flash warning\0""Alert tone\0""Boot splash\0""Boot splash\0""Key click\0""Health monitor\0""CEC\0"
+    "CEC control\0""Backlight on delay\0""HDMI ratio memory\0""D2 at 1:40\0""D3 at 1:40\0""Picture\0""Colour\0"
+    "Six-axis colour\0""Display\0""Input\0""KVM switching\0""Signal\0""Power\0""OSD\0""Panel timing\0""Debug\0"
+    "Audio\0""System\0""Service\0""Information\0";
 
 /* enum rows whose VCP values are not the option index: (row, option, vcp value) */
 static const uint8_t __code vopt[16][3] = {
@@ -184,13 +183,13 @@ static const uint8_t __code vopt[16][3] = {
     {33, 0, 0x0F},
     {33, 1, 0x11},
     {33, 2, 0x12},
-    {84, 0, 0x02},
-    {84, 1, 0x01},
-    {89, 0, 0x01},
-    {89, 1, 0x02},
-    {89, 2, 0x03},
-    {89, 3, 0x04},
-    {89, 4, 0x05},
+    {83, 0, 0x02},
+    {83, 1, 0x01},
+    {88, 0, 0x01},
+    {88, 1, 0x02},
+    {88, 2, 0x03},
+    {88, 3, 0x04},
+    {88, 4, 0x05},
 };
 
 /* DDC/CI capabilities (379 chars), from the vcp column; read by set_caps_at only */
@@ -201,8 +200,8 @@ static const char __code caps[] =
     "A FB FC(00 01 02 03 04 05) FD(00 01 02) FE(00 01 02 03 04 05) FF)mccs_ver(2.2))";
 
 static const uint8_t __code vcode[36][2] = {
-    {0x04, 87},
-    {0x08, 88},
+    {0x04, 86},
+    {0x08, 87},
     {0x10, 0},
     {0x12, 2},
     {0x14, 5},
@@ -210,44 +209,44 @@ static const uint8_t __code vcode[36][2] = {
     {0x18, 7},
     {0x1A, 8},
     {0x60, 33},
-    {0x62, 83},
+    {0x62, 82},
     {0x87, 3},
-    {0x8D, 84},
-    {0xD6, 89},
+    {0x8D, 83},
+    {0xD6, 88},
     {0xE6, 43},
     {0xE7, 44},
-    {0xEA, 64},
-    {0xEB, 113},
+    {0xEA, 63},
+    {0xEB, 112},
     {0xEC, 35},
     {0xED, 36},
     {0xEE, 37},
     {0xEF, 34},
-    {0xF0, 78},
+    {0xF0, 77},
     {0xF1, 46},
     {0xF2, 4},
     {0xF3, 1},
-    {0xF4, 67},
-    {0xF6, 55},
-    {0xF7, 56},
-    {0xF8, 57},
-    {0xF9, 58},
-    {0xFA, 59},
-    {0xFB, 60},
+    {0xF4, 66},
+    {0xF6, 54},
+    {0xF7, 55},
+    {0xF8, 56},
+    {0xF9, 57},
+    {0xFA, 58},
+    {0xFB, 59},
     {0xFC, 38},
     {0xFD, 47},
     {0xFE, 27},
     {0xFF, 28},
 };
 
-static const uint8_t __code pent[125] = {
+static const uint8_t __code pent[124] = {
     0x00, 0x01, 0x02, 0x03, 0x82, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E,
     0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E,
-    0x1F, 0x20, 0x77, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D,
-    0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x75, 0x76, 0x78, 0x37, 0x38, 0x39, 0x3A,
-    0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x59, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x6A, 0x71, 0x72,
-    0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50, 0x51, 0x52, 0x74, 0x53, 0x54, 0x55,
-    0x56, 0x73, 0x8D, 0x57, 0x58, 0x5A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x79, 0x7A, 0x5B, 0x5C,
-    0x5D, 0x5E, 0x5F, 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
+    0x1F, 0x20, 0x76, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D,
+    0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x74, 0x75, 0x77, 0x36, 0x37, 0x38, 0x39, 0x3A,
+    0x3B, 0x3C, 0x3D, 0x3E, 0x58, 0x3F, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x69, 0x70, 0x71, 0x46,
+    0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50, 0x51, 0x73, 0x52, 0x53, 0x54, 0x55,
+    0x72, 0x8D, 0x56, 0x57, 0x59, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x78, 0x79, 0x5A, 0x5B, 0x5C,
+    0x5D, 0x5E, 0x5F, 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68,
 };
 static const uint8_t __code pinfo[SET_PAGES][3] = {    /* first entry, entries, parent */
     {0, 4, 0xFF},  /* Picture */
@@ -256,17 +255,17 @@ static const uint8_t __code pinfo[SET_PAGES][3] = {    /* first entry, entries, 
     {28, 7, 0xFF},  /* Display */
     {35, 10, 0xFF},  /* Input */
     {45, 3, 0xFF},  /* KVM switching */
-    {48, 12, 0xFF},  /* Signal */
-    {60, 10, 0xFF},  /* Power */
-    {70, 10, 0xFF},  /* OSD */
-    {80, 6, 0xFF},  /* Panel timing */
-    {86, 7, 0xFF},  /* Debug */
-    {93, 5, 0xFF},  /* Audio */
-    {98, 4, 0xFF},  /* System */
-    {102, 8, 0x0C},  /* Service */
-    {110, 15, 0xFF},  /* Information */
+    {48, 11, 0xFF},  /* Signal */
+    {59, 10, 0xFF},  /* Power */
+    {69, 10, 0xFF},  /* OSD */
+    {79, 6, 0xFF},  /* Panel timing */
+    {85, 7, 0xFF},  /* Debug */
+    {92, 5, 0xFF},  /* Audio */
+    {97, 4, 0xFF},  /* System */
+    {101, 8, 0x0C},  /* Service */
+    {109, 15, 0xFF},  /* Information */
 };
-static const uint16_t __code ptitle[SET_PAGES] = {2025u, 2033u, 2040u, 2056u, 2064u, 2070u, 2084u, 2091u, 2097u, 2101u, 2114u, 2120u, 2126u, 2133u, 2141u};
+static const uint16_t __code ptitle[SET_PAGES] = {2020u, 2028u, 2035u, 2051u, 2059u, 2065u, 2079u, 2086u, 2092u, 2096u, 2109u, 2115u, 2121u, 2128u, 2136u};
 
 uint8_t set_idx(uint8_t id)
 {

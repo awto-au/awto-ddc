@@ -343,6 +343,16 @@ void AwtoConTitleBar(void)
     }
     AwtoTextLine(0, AWTO_T_STYLE_ONACC);
     AwtoConTitle(1);
+    if(g_ucAwtoMixedBank != 0)                  // red row under the title, kept there as the map rolls (#437)
+    {
+        s_ucAwtoCols = AWTO_T_MAXCOLS;
+        s_ucPanelCol = 0;
+        s_ucPanelRow = s_ucConFirst + 1;
+        AwtoPutStr("MIXED image: bank ");
+        AwtoPutNum(g_ucAwtoMixedBank, 1);
+        AwtoPutStr(" from another build - finish the install");
+        AwtoTextLine(0, AWTO_T_STYLE_ALERT);
+    }
 }
 
 // The console: 0 close, AWTO_CON_MAIN / AWTO_CON_GPIO open that page (another page open: drawn anew), 2 toggle the main page.
@@ -571,6 +581,10 @@ BYTE AwtoConMode(void)                          // after a flash Off acts as Unt
 {
     BYTE ucM = AWTO_SET(CONSOLE_MODE);
 
+    if(g_ucAwtoMixedBank != 0)
+    {
+        return AWTO_CON_MODE_ALWAYS;            // unfinished video install: held open with its red row until the install ends (#437)
+    }
     return ((g_ucAwtoPostFlash != 0) && (ucM == AWTO_CON_MODE_OFF)) ? AWTO_CON_MODE_UNTIL : ucM;
 }
 

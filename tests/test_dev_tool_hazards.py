@@ -35,7 +35,7 @@ def dev(monkeypatch, tmp_path):
     flash_registry = m.flash_registry         # the shared record lives in the main checkout: keep tests inside tmp_path
     monkeypatch.setattr(flash_registry, "base", lambda: tmp_path / "tmp" / "flashed")
     monkeypatch.setattr(flash_registry, "debris_dir", lambda: tmp_path / "build-debris" / "images")
-    monkeypatch.setattr(m, "_flash_warn", lambda bus: None)                   # no ddcutil / tone / screen from a test
+    monkeypatch.setattr(m, "_flash_warn", lambda bus, img=None: None)                 # no ddcutil / tone / screen from a test
     monkeypatch.setattr(m, "_unit_settings", lambda u, bus, mp: None)         # no DDC/CI write to a unit from a test
     monkeypatch.setattr(m, "LOGS", tmp_path / "tmp" / "logs")
     monkeypatch.setattr(m, "LOG", tmp_path / "tmp" / "logs" / "dev.log")

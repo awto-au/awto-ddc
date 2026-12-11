@@ -14,7 +14,7 @@ import fw_gates as G
 
 def test_extensive_names_are_real_gates_and_the_core_stays_normal():
     names = set(G.gates(Path("x-be.bin"), Path("tests/conftest.py"), None, ROOT))     # the map is only read for the menu / ddc keys
-    assert set(G.EXTENSIVE) <= names | {"menu", "menu_full", "delays_full", "canary"}      # image-dependent: registry, a -clk87 sibling, the canary symbol
+    assert set(G.EXTENSIVE) <= names | {"menu", "menu_full", "delays_full", "canary", "rgb"}      # image-dependent: registry, a -clk87 sibling, the canary / _set_sdk_prepare symbol
     for core in ("boot", "isr", "link", "panel", "delays", "htime", "nvlog", "bootsim", "pump", "ddc"):
         assert core not in G.EXTENSIVE
 

@@ -108,6 +108,8 @@ const	___str_console_13	7	0xa6c3	13
 const	___str_console_14	7	0xa6d0	33
 const	___str_console_15	7	0xa6f1	11
 const	___str_console_16	7	0xa6fc	14
+const	___str_console_17	7	0x5221	29
+const	___str_console_18	7	0x3a56	54
 const	___str_console_2	9	0x00b6	19
 const	___str_console_3	7	0x01d8	13
 const	___str_console_4	7	0x01e5	18
@@ -2556,7 +2558,7 @@ fn	_UserInterfacePowerSwitch	3	0x36f7	111
 fn	_UserInterfaceTimerEventProc	5	0x17a0	114
 fn	_UserInterfaceUncallFunction	6	0x47ec	9
 fn	_UserOsdHandler	5	0x15b2	82
-fn	_VfBoot	6	0xb307	426
+fn	_VfBoot	6	0xb307	431
 fn	_VfCall	6	0xad04	27
 fn	_VfClockAdd	6	0x8544	92
 fn	_VfCopies	6	0xa79c	31
@@ -2571,7 +2573,7 @@ fn	_VfFeedEnd_B	13	0x060f	70
 fn	_VfFeed_A	14	0x0655	36
 fn	_VfFeed_B	13	0x0655	36
 fn	_VfFinish	6	0x0407	251
-fn	_VfFlashAt	6	0xb4b1	33
+fn	_VfFlashAt	6	0xb4b6	33
 fn	_VfFlashAt_A	14	0x0679	6
 fn	_VfFlashAt_B	13	0x0679	6
 fn	_VfFlashOff	6	0x3f2b	17
@@ -2592,7 +2594,7 @@ fn	_VfOrient_A	14	0x08ba	95
 fn	_VfOrient_B	13	0x08ba	95
 fn	_VfPass	6	0x8695	410
 fn	_VfPreReport	6	0x1667	415
-fn	_VfReadSr	6	0xb4d2	26
+fn	_VfReadSr	6	0xb4d7	26
 fn	_VfRec	6	0x9632	41
 fn	_VfReg_A	14	0x0919	18
 fn	_VfReg_B	13	0x0919	18

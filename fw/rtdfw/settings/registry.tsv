@@ -8,6 +8,7 @@
 #   119 screensaver, 120 screensaver_s (the game screensavers were removed, Dan 2026-11-25, docs/games.md).
 #   109 info_hdcp (HDCP compiled out, _AWTO_HDCP off, awto-ddc#44; Dan 2026-12-09).
 #   106 osd_font (one text font, Spleen 8x16; the Tamzen 8x15 option removed, awto-ddc#443; Dan 2026-12-11).
+#   51 hdcp (inert, HDCP compiled out, awto-ddc#440; Dan 2026-12-12).
 # - type: bool | enum | int | action. unit: none percent ms s step hz dhz (0.1 Hz).
 # - flags: nv (saved), live (applied on every change, else on confirm), risky (can blank or cut access: auto-revert
 #   unless confirmed), reboot (takes effect after a restart), ro (status, read from the firmware), inert (stored only:
@@ -71,7 +72,6 @@
 48	dp_version	enum	none	signal	nv,sdk	0	2	1	1	auto	0xF1	dp_version	DP version	1.1|1.2|1.3	D1 capability; HBR2 needs 1.2 [sdk-ui]
 49	dp_edid	enum	none	signal	nv,sdk	0	2	1	0	auto	0xFD	dp_edid	DP EDID	1080p|1440p|2160p60	Realtek SDK DP resolution list [sdk-ui]
 50	edid_pref	enum	none	signal	nv,reboot,inert	0	2	1	0	auto	-	-	EDID preferred	3840x2160@60|2560x1440@60|1920x1080@60	owner: EDID tables (fw-edid)
-51	hdcp	bool	none	signal	nv,reboot,inert	0	1	1	1	auto	-	-	HDCP	-	owner: HDCP (#65 step 13)
 52	colour_depth	enum	none	signal	nv,reboot,inert	0	2	1	0	auto	-	-	Colour depth	Auto|8 bpc|10 bpc	EDID deep-colour advert (#59); owner: EDID tables
 53	hdmi_420	bool	none	signal	nv,reboot,inert	0	1	1	0	auto	-	-	HDMI 4:2:0	-	4K60 YCbCr 4:2:0 10 bpc advert (#59); owner: EDID tables
 54	colour_format	enum	none	signal	nv,inert,sdk	0	1	1	0	auto	-	-	Colour format	RGB|YUV	Realtek SDK: VGA/DVI only [sdk-ui]

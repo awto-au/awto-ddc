@@ -51,7 +51,6 @@
 #define AWTO_SET_DP_VERSION           48
 #define AWTO_SET_DP_EDID              49
 #define AWTO_SET_EDID_PREF            50
-#define AWTO_SET_HDCP                 51
 #define AWTO_SET_COLOUR_DEPTH         52
 #define AWTO_SET_HDMI_420             53
 #define AWTO_SET_COLOUR_FORMAT        54
@@ -178,6 +177,6 @@
 #define AWTO_SET_DEF_SSC              0
 #define AWTO_SET_DEF_PANEL_HOURS      0
 #define AWTO_SET_DEF_PANEL_MIN        0
-#define AWTO_SET_SCHEMA              0x05BE
-#define AWTO_SET_AUX_MAX             47
+#define AWTO_SET_SCHEMA              0x0804
+#define AWTO_SET_AUX_MAX             46
 #endif
