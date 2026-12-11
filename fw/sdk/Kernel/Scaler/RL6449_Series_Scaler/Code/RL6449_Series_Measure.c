@@ -390,27 +390,31 @@ bit ScalerMeasureGetAutoResult(StructAutoActiveData *pstActiveRegion, bit bWait)
 static __xdata BYTE s_ucAwtoSyncInv;             // #436: sync inversion the auto-function ran with
 static __xdata StructAutoActiveData s_stAwtoAuto; // #436: first auto-function result, the re-check must match it
 
-#define AWTO_FC_VS_DELAY_STEP       2   // regdb 0x310F vs_delay8_main_num: 00 = 2 lines .. 11 = 8 lines
+#define AWTO_FC_EO_LINES            2   // F-to-P (E/O line) mode: 2 input lines -> 1 line of twice the width
 
 //--------------------------------------------------
-// Description  : Auto-function result equal to the saved first one, V moved up by the F-to-P VS delay (regdb 0x310B
-//                reg_vs_delay8_main, 0x310F vs_delay8_main_num) that FmtCnvFinalSetting turns on after the first run (#436)
+// Description  : Auto-function result consistent with the saved first one (#436). F-to-P on (regdb 0x3106 b7, turned on
+//                by FmtCnvFinalSetting after the first run): same H start, width x2, height / 2 (V start moves with the
+//                VS delay, not compared); off: all four equal
 // Input Value  : None
-// Output Value : _TRUE = same
+// Output Value : _TRUE = consistent
 //--------------------------------------------------
 static bit ScalerMeasureAutoSame(void)
 {
-    WORD usShift = 0;
+    WORD usW0 = s_stAwtoAuto.usHActiveEnd - s_stAwtoAuto.usHActiveStart + 1;
+    WORD usH0 = s_stAwtoAuto.usVActiveEnd - s_stAwtoAuto.usVActiveStart + 1;
+    WORD usW1 = g_stActiveRegion.usHActiveEnd - g_stActiveRegion.usHActiveStart + 1;
+    WORD usH1 = g_stActiveRegion.usVActiveEnd - g_stActiveRegion.usVActiveStart + 1;
 
-    if(ScalerGetBit(P31_0B_FC_FPRMAT_PRO_OUTPUT, _BIT1) == _BIT1)
+    if(g_stActiveRegion.usHActiveStart != s_stAwtoAuto.usHActiveStart)
     {
-        usShift = ((ScalerGetBit(P31_0F_VS_DELAY_CTRL, (_BIT5 | _BIT4)) >> 4) + 1) * AWTO_FC_VS_DELAY_STEP;
+        return _FALSE;
     }
-
-    return ((g_stActiveRegion.usHActiveStart == s_stAwtoAuto.usHActiveStart) &&
-            (g_stActiveRegion.usHActiveEnd == s_stAwtoAuto.usHActiveEnd) &&
-            ((g_stActiveRegion.usVActiveStart + usShift) == s_stAwtoAuto.usVActiveStart) &&
-            ((g_stActiveRegion.usVActiveEnd + usShift) == s_stAwtoAuto.usVActiveEnd));
+    if(ScalerGetBit(P31_06_FC_EO_LINE_CTRL, _BIT7) == _BIT7)
+    {
+        return ((usW1 == (usW0 * AWTO_FC_EO_LINES)) && ((usH1 * AWTO_FC_EO_LINES) == usH0));
+    }
+    return ((usW1 == usW0) && (g_stActiveRegion.usVActiveStart == s_stAwtoAuto.usVActiveStart) && (usH1 == usH0));
 }
 
 //--------------------------------------------------
