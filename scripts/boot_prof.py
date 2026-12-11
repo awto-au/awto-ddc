@@ -27,8 +27,8 @@ POWER_ACTIONS = ["OFF_TO_NORMAL", "OFF_TO_FAKE_OFF", "AC_ON_TO_NORMAL", "AC_ON_T
 BOOT_PROBES = {0x30: "TimerEvent init done, UserCommonInterfaceInitial next", 0x31: "UserCommonInterfaceInitial done (NVRAM, DDC/CI)",
                0x32: "ScalerMcuDdcRamEnable done", 0x33: "SysSourceInitial done", 0x34: "SysPowerInitial done = SysMainSystemInitial end",
                0x35: "SysPowerInitial: whole chip reset done", 0x36: "SysPowerInitial: IOSC trimming done",
-               0x37: "SysPowerInitial: LDO done, EDID load next", 0x38: "SysPowerInitial: EDID loaded, HDCP key next",
-               0x39: "SysPowerInitial: HDCP key + DP D0 init done", 0x3A: "SysPowerInitial: DP init done",
+               0x37: "SysPowerInitial: LDO done, EDID load next", 0x38: "SysPowerInitial: EDID loaded, IRQ on next",
+               0x39: "SysPowerInitial: IRQ on, DP D1 init next", 0x3A: "SysPowerInitial: DP init done",
                0x3B: "OSD flow: mode INITIAL entered (console + panel next)", 0x3C: "UserInterfaceInitial done (NVRAM load)",
                0x3D: "OSD flow: AwtoBootConsole returned", 0x3E: "OSD flow: RTDOsdSystemFlowProc returned",
                0x3F: "OSD flow: RTDOsdEventMsgProc returned"}

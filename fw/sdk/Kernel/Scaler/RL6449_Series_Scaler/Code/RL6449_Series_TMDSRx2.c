@@ -2639,6 +2639,7 @@ void ScalerTMDSRxIntHandler_EXINT0(void)
 
 #endif // End of #if(_D2_HDMI_2_0_SUPPORT == _ON)
 
+#if(_AWTO_HDCP == _ON)    // awto: no Aksv IRQ without HDCP (#440)
     // HDCP 1.4 Write Aksv IRQ have been Received
     if((RxGetBit(P71_A9_TMDS_ABC0, _BIT7) == _BIT7) && (RxGetBit(P71_AA_TMDS_ABC1, _BIT4) == _BIT4))
     {
@@ -2656,6 +2657,7 @@ void ScalerTMDSRxIntHandler_EXINT0(void)
         RxSetBit(P2D_26_HDCP_I2C_CTRL_0, ~_BIT7, 0x00);
 #endif
     }
+#endif
 
 #if(_AUDIO_SUPPORT == _ON)
     // Detect if Auido Sampling is Changed
@@ -3996,7 +3998,7 @@ BYTE ScalerTMDSRxTMDSScanInputPort(BYTE ucInputType)
         {
             DebugMessageRx2("Format Detect HDMI", 0x00);
 
-#if(_TMDS_HDCP_FEATURE == _HDCP_FEATURE_BY_INPUT)
+#if((_AWTO_HDCP == _ON) && (_TMDS_HDCP_FEATURE == _HDCP_FEATURE_BY_INPUT))    // awto: HDCP slave parked (#440)
             ScalerSetDataPortBit(RXA(P71_C3_HDCP_AP), _P71_C4_PT_40_PORT_PAGE71_BCAPS, ~_BIT1, _BIT1);
 #endif
 
@@ -4010,7 +4012,7 @@ BYTE ScalerTMDSRxTMDSScanInputPort(BYTE ucInputType)
         }
         else
         {
-#if(_TMDS_HDCP_FEATURE == _HDCP_FEATURE_BY_INPUT)
+#if((_AWTO_HDCP == _ON) && (_TMDS_HDCP_FEATURE == _HDCP_FEATURE_BY_INPUT))    // awto: HDCP slave parked (#440)
             ScalerSetDataPortBit(RXA(P71_C3_HDCP_AP), _P71_C4_PT_40_PORT_PAGE71_BCAPS, ~_BIT1, 0x00);
 #endif
 
@@ -4516,6 +4518,7 @@ bit ScalerTMDSRxTMDSStableDetect(BYTE ucSourceType)
         }
     }
 
+#if(_AWTO_HDCP == _ON)    // awto: Ri read without Aksv = HDCP abnormal: meaningless with the slave parked (#440)
     if(RXSEL((GET_TMDS_RX2_Z0_ASSERTED()), (GET_TMDS_RX3_Z0_ASSERTED())) == _TRUE)
     {
         if((RxGetBit(P71_A9_TMDS_ABC0, _BIT6) == _BIT6) && (!((((RxGetBit(P71_A9_TMDS_ABC0, _BIT7)) == _BIT7) || ((RxGetBit(P71_AE_TMDS_RPS, _BIT1)) == _BIT1)) && ((RxGetBit(P71_A9_TMDS_ABC0, _BIT5)) == _BIT5))))
@@ -4543,6 +4546,7 @@ bit ScalerTMDSRxTMDSStableDetect(BYTE ucSourceType)
             DebugMessageRx2("7. HDCP Normal", 0);
         }
     }
+#endif
 
     if(ucSourceType == _SOURCE_DVI)
     {
@@ -4864,6 +4868,7 @@ void ScalerTMDSRx2AfterHotPlugEventProc(void)
     RX_CUR = ucOld;
 }
 
+#if(_AWTO_HDCP == _ON)    // awto: HDCP only (#440)
 //--------------------------------------------------
 // Description  : HDCP 1.4 R0 IIC 20k issue Function
 // Input Value  : None
@@ -4874,6 +4879,8 @@ void ScalerTMDSRxHdcp1p4AksvClear(void)
     // Disable R0 ready bit
     RxSetBit(P71_AE_TMDS_RPS, ~_BIT1, 0x00);
 }
+#endif
+#if(_AWTO_HDCP == _ON)    // awto: HDCP only (#440)
 void ScalerTMDSRx2Hdcp1p4AksvClear(void)
 {
     BYTE ucOld = RX_CUR;
@@ -4882,6 +4889,7 @@ void ScalerTMDSRx2Hdcp1p4AksvClear(void)
     ScalerTMDSRxHdcp1p4AksvClear();
     RX_CUR = ucOld;
 }
+#endif
 
 #endif // End of #if(_D2_TMDS_SUPPORT == _ON)
 

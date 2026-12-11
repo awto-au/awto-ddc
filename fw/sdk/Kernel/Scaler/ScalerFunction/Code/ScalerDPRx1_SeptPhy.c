@@ -2232,6 +2232,7 @@ bit ScalerDpRx1CDRCheck(BYTE ucDpLinkRate, BYTE ucDpcdLane)
         return _FALSE;
     }
 }
+#if(_AWTO_HDCP == _ON)    // awto: HDCP only (#440)
 //--------------------------------------------------
 // Description  : DP Content Protection Interrupt Request
 // Input Value  : None
@@ -2345,6 +2346,7 @@ void ScalerDpRx1CpIRQ(EnumDpRxBStatusType enumBStatusType)
 
     ScalerDpRx1HpdIrqAssert();
 }
+#endif
 
 
 //--------------------------------------------------
@@ -2785,19 +2787,7 @@ void ScalerDpRx1HDCPBlockReset(void)
     ScalerDpRx1SetDpcdValue(0x06, 0x80, 0x0B, 0x00);
 
     SET_DP_RX1_AUX_AUTO_MODE();
-#else
-    // awto: only the source-written Aksv is cleared; V' / RxStatus / KSV FIFO are written by HDCP code only (#44)
-    SET_DP_RX1_AUX_MANUAL_MODE();
-
-    // Clear Aksv
-    ScalerDpRx1SetDpcdValue(0x06, 0x80, 0x07, 0x00);
-    ScalerDpRx1SetDpcdValue(0x06, 0x80, 0x08, 0x00);
-    ScalerDpRx1SetDpcdValue(0x06, 0x80, 0x09, 0x00);
-    ScalerDpRx1SetDpcdValue(0x06, 0x80, 0x0A, 0x00);
-    ScalerDpRx1SetDpcdValue(0x06, 0x80, 0x0B, 0x00);
-
-    SET_DP_RX1_AUX_AUTO_MODE();
-#endif
+#endif  // awto: without HDCP nothing reads Aksv (HdcpCheck gone), so no DPCD clear (#440)
 
 #if((_DP_TX_SUPPORT == _ON) && (_DP_MST_SUPPORT == _ON))
     ScalerDpRx1HDCPChangeAuthState(_DP_RX_HDCP_STATE_IDLE);
@@ -3891,6 +3881,7 @@ static BYTE AwtoDpsStart(void)                  // SDK steps 1..4, then the meas
 
     AWTO_SW_MARK(30);
     AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 1);
+#if(_AWTO_HDCP == _ON)    // awto: no Aksv / link integrity to check without HDCP (#440)
     if(ScalerDpRx1HdcpCheck() == _FALSE)
     {
         DebugMessageRx1("7. DP HDCP Check Fail", 0);
@@ -3906,6 +3897,7 @@ static BYTE AwtoDpsStart(void)                  // SDK steps 1..4, then the meas
 
         return AwtoDpsFail();
     }
+#endif
 
     AWTO_SW_MARK(31);
     AWTO_SCAN_STAGE(AWTO_SCAN_DP_LT + 2);

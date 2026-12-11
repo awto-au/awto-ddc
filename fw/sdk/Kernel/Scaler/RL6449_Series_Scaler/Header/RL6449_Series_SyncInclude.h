@@ -76,7 +76,7 @@
 //****************************************************************************
 // VARIABLE EXTERN
 //****************************************************************************
-#if(_DIGITAL_PORT_SUPPORT == _ON)
+#if((_DIGITAL_PORT_SUPPORT == _ON) && (_AWTO_HDCP == _ON))
 extern BYTE idata g_pucHdcpBksvBackup[5];
 #endif
 
