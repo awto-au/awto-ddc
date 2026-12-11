@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 40
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1450	11	0x404b	19
-const	_AwtoPutIniFlg_tName_10000_1547	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1453	11	0x404b	18
+const	_AwtoPutIniFlg_tName_10000_1550	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1428	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1431	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -323,7 +323,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1449	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1452	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -687,6 +687,8 @@ fn	_AwtoFlashWrBegin	12	0x9b70	99
 fn	_AwtoFlashWrDis	12	0x8503	28
 fn	_AwtoFlashWrEnd	12	0x9bd3	81
 fn	_AwtoFlashWren	12	0x0f4a	32
+fn	_AwtoFreqCalc	4	0xa6c4	713
+fn	_AwtoFreqPoll	4	0xa98d	393
 fn	_AwtoFreqUpdate	4	0x9ae5	747
 fn	_AwtoFrzWrite	5	0xabc9	89
 fn	_AwtoGpioConSet	7	0x9b0e	65
@@ -978,6 +980,7 @@ fn	_AwtoSyncEdidLoad	5	0x0a67	138
 fn	_AwtoSyncEdidOn	0	0x9a99	49
 fn	_AwtoSyncFormat	0	0x486e	55
 fn	_AwtoSyncFreq	5	0x8c0c	132
+fn	_AwtoSyncFreqMove	5	0x51be	58
 fn	_AwtoSyncInit	5	0x8c90	235
 fn	_AwtoSyncInitial	5	0x8d7b	432
 fn	_AwtoSyncLine	7	0xaf73	4188
@@ -1030,6 +1033,7 @@ fn	_AwtoTrimArm	1	0x9677	212
 fn	_AwtoTrimCheckLog	5	0x869d	219
 fn	_AwtoTrimLog	5	0x940a	165
 fn	_AwtoTrimOfsReg	1	0x6155	31
+fn	_AwtoTrimRearm	1	0x60a5	50
 fn	_AwtoTrimSame	1	0x92c3	321
 fn	_AwtoTrimStop	1	0x6174	14
 fn	_AwtoTrimTask	1	0x9404	611
@@ -2354,7 +2358,7 @@ fn	_SysMachinePowerStep	2	0x80cb	722
 fn	_SysMachineRequest	5	0xb1e6	624
 fn	_SysMachineReset	2	0x839d	336
 fn	_SysMachineWork	6	0xb4f3	905
-fn	_SysMainPass	0	0x534b	532
+fn	_SysMainPass	0	0xa5b7	660
 fn	_SysMainSystemInitial	2	0x84ed	123
 fn	_SysMainSytemPowerDetect	6	0x8a47	10
 fn	_SysModeCheckToDisableGlobalDoubleBuffer	0	0x555f	69
@@ -2869,6 +2873,7 @@ stub	0__AwtoDiagTestCmd	0	0xa2e2	8
 stub	0__AwtoDlFlush	0	0xa242	8
 stub	0__AwtoDpScanBusy	0	0x7ce0	8
 stub	0__AwtoFastScalerMeasureOk	0	0xa23a	8
+stub	0__AwtoFreqPoll	0	0xa072	8
 stub	0__AwtoGpioPoll	0	0xa24a	8
 stub	0__AwtoKeyPoll	0	0xa252	8
 stub	0__AwtoMonCache	0	0x3ecb	8
@@ -3569,6 +3574,8 @@ stub	4__AwtoDpsStart	4	0x795f	8
 stub	4__AwtoDpsVblkArm	4	0x7967	8
 stub	4__AwtoMsg0	4	0x9e3c	8
 stub	4__AwtoRbPrime	4	0x9ebc	8
+stub	4__AwtoSyncFreqMove	4	0x3413	8
+stub	4__AwtoTrimRearm	4	0x340b	8
 stub	4__ScalerDisplayDPTx1AuxRead	4	0x9e9c	8
 stub	4__ScalerDisplayDPTx1MeasureInputInfo	4	0x9ea4	8
 stub	4__ScalerDisplayDPTxSSCSet	4	0x9df4	8
@@ -3584,9 +3591,11 @@ stub	4__ScalerDpRx1SinkStatusSet	4	0x9e94	8
 stub	4__ScalerDpRx1StreamClkStart	4	0x9e1c	8
 stub	4__ScalerDpRx1StreamClkTrack	4	0x9e44	8
 stub	4__ScalerMeasureCheckVsBypass	4	0x9dfc	8
+stub	4__ScalerMeasureGetInputRegionCountResult	4	0x33fb	8
 stub	4__ScalerMeasureGetOfflineMeasureResult	4	0x9e04	8
 stub	4__ScalerMeasureInitialSetting	4	0x9eac	8
 stub	4__ScalerMeasureInterlaceInitial	4	0x9e0c	8
+stub	4__ScalerMeasureSetInputRegionCount	4	0x3403	8
 stub	4__ScalerSyncGetInputPixelClk	4	0x9e14	8
 stub	4__ar_muldiv	4	0x9eb4	8
 stub	5__AwtoBlDraw	5	0xa219	8
@@ -3640,8 +3649,8 @@ stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
 stub	5__AwtoVfArm	5	0x94af	8
 stub	5__AwtoVfPoll	5	0x47d4	8
-stub	5__AwtoVfStart	5	0x66e2	8
-stub	5__AwtoVfWriteStart	5	0x66ea	8
+stub	5__AwtoVfStart	5	0x51f8	8
+stub	5__AwtoVfWriteStart	5	0x66e2	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8

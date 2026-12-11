@@ -381,7 +381,7 @@ def fmt_delta(d: int | None) -> str:
 # Joined rows (fw/osd/console_log.c AWTO_LN_PAIR / AWTO_LN_JOIN_MS): the next line shares the row when the pair is listed and it came within JOIN_MS
 JOIN_MS = 3
 MON_EV = 0xEA                                            # AWTO_SYNC_EV_MON: a joined monitor line shows its values only
-JOIN_PAIRS = {(MON_EV, MON_EV), (0xF5, 0xF6), (0xF7, 0xF8), (0xF8, 0xF9), (0xC7, 0xC8)}
+JOIN_PAIRS = {(MON_EV, MON_EV), (0xF5, 0xF6), (0xF7, 0xF8), (0xF8, 0xF9), (0xC7, 0xC8), (0xC9, 0xC7)}
 MSTEP_EV = 0xE2                                          # #216 AwtoMparts rows (console AWTO_LN_PART): E2 40 -> 43 -> 46 -> 49, 4B -> 4E -> 51; fine tune 24 / 2C / 34 -> +3 -> +6
 PART_LEADS = (0x40, 0x43, 0x46, 0x4B, 0x4E, 0x24, 0x27, 0x2C, 0x2F)    # heartbeat rows (not an ADC move, arg 1), FBUF -> MCFG, DVF -> SCALE -> LIMIT, VFREQ -> PCLK (#359)
 MON_ADC = 1
