@@ -390,23 +390,27 @@ bit ScalerMeasureGetAutoResult(StructAutoActiveData *pstActiveRegion, bit bWait)
 static __xdata BYTE s_ucAwtoSyncInv;             // #436: sync inversion the auto-function ran with
 static __xdata StructAutoActiveData s_stAwtoAuto; // #436: first auto-function result, the re-check must match it
 
+#define AWTO_FC_VS_DELAY_STEP       2   // regdb 0x310F vs_delay8_main_num: 00 = 2 lines .. 11 = 8 lines
+
 //--------------------------------------------------
-// Description  : Auto-function result equal to the saved first one (byte loop: library memcmp needs a DATA overlay, #436)
+// Description  : Auto-function result equal to the saved first one, V moved up by the F-to-P VS delay (regdb 0x310B
+//                reg_vs_delay8_main, 0x310F vs_delay8_main_num) that FmtCnvFinalSetting turns on after the first run (#436)
 // Input Value  : None
 // Output Value : _TRUE = same
 //--------------------------------------------------
 static bit ScalerMeasureAutoSame(void)
 {
-    BYTE ucI;
+    WORD usShift = 0;
 
-    for(ucI = 0; ucI < sizeof(StructAutoActiveData); ucI++)
+    if(ScalerGetBit(P31_0B_FC_FPRMAT_PRO_OUTPUT, _BIT1) == _BIT1)
     {
-        if(((BYTE *)&g_stActiveRegion)[ucI] != ((BYTE *)&s_stAwtoAuto)[ucI])
-        {
-            return _FALSE;
-        }
+        usShift = ((ScalerGetBit(P31_0F_VS_DELAY_CTRL, (_BIT5 | _BIT4)) >> 4) + 1) * AWTO_FC_VS_DELAY_STEP;
     }
-    return _TRUE;
+
+    return ((g_stActiveRegion.usHActiveStart == s_stAwtoAuto.usHActiveStart) &&
+            (g_stActiveRegion.usHActiveEnd == s_stAwtoAuto.usHActiveEnd) &&
+            ((g_stActiveRegion.usVActiveStart + usShift) == s_stAwtoAuto.usVActiveStart) &&
+            ((g_stActiveRegion.usVActiveEnd + usShift) == s_stAwtoAuto.usVActiveEnd));
 }
 
 //--------------------------------------------------

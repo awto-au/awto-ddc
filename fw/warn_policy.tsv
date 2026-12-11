@@ -32,7 +32,7 @@
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Mcu.c	1403	ok	OK-CONFIG: SDK main-engine DDCCI_MODE body dead because debug-mode is forced; AWTO spare engines provide DDC/CI
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Mcu.c	1411	ok	OK-CONFIG: SDK main-engine DDCCI_MODE body dead because debug-mode is forced; AWTO spare engines provide DDC/CI
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Mcu.c	1419	ok	OK-CONFIG: SDK main-engine DDCCI_MODE body dead because debug-mode is forced; AWTO spare engines provide DDC/CI
-^conditional flow changed by optimizer	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c	994	ok	OK-CONFIG: DP/default cases empty for this config; switch(ucSourceType) merges them into default
+^conditional flow changed by optimizer	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c	998	ok	OK-CONFIG: DP/default cases empty for this config; switch(ucSourceType) merges them into default
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_PLL.c	112	ok	OK-CONFIG: _PANEL_DPTX_LINK_RATE==HBR2 constant; RBR/HBR ulMacClk arms dead
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_PLL.c	116	ok	OK-CONFIG: _PANEL_DPTX_LINK_RATE==HBR2 constant; RBR/HBR ulMacClk arms dead
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_PLL.c	198	ok	OK-CONFIG: _PANEL_DPTX_LINK_RATE==HBR2 constant; RBR/HBR ulCMUFreq arms dead
