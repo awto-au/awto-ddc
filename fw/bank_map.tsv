@@ -1954,7 +1954,7 @@ fn	_ScalerMcuSetISPSlaveAddr	2	0x7512	27
 fn	_ScalerMeasureAutoFuncHBoundInitial	4	0x66fc	90
 fn	_ScalerMeasureAutoFuncVBoundInitial	4	0x2da2	119
 fn	_ScalerMeasureAutoFuncWaitFinish	4	0x9186	98
-fn	_ScalerMeasureAutoSame	4	0x0080	188
+fn	_ScalerMeasureAutoSame	4	0x3473	264
 fn	_ScalerMeasureCheckFirstLineShift	4	0x2e19	445
 fn	_ScalerMeasureCheckInterlaceVst	4	0x2fd6	474
 fn	_ScalerMeasureCheckVsBypass	0	0x0d5a	26
