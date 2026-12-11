@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """DP Rx1 scan state machine in fw_sim (awto-ddc#438): one step per main-loop pass, no blocking frame wait inside the scan.
 
-usage: AWTO_SIM_CORE=fast dpscan_sim.py BIN MAP [--hz 60] [--meas never|ok] [--instr 160000000]
+usage: AWTO_SIM_CORE=fast dpscan_sim.py BIN MAP [--hz 60] [--meas never|ok] [--instr 160000000] [--fn A,B]
 - Boot with a DP source on D1 (fw_sim_dp's board: DP cable in, no HDMI). The SDK scan runs for real from the 2nd scramble
-  setting on; stubbed: link checks in pre-detect (CDR / DFE / margin / align / decode), HDCP / video stream / MSA / video info
+  setting on; stubbed: link checks in pre-detect (CDR / DFE / margin / align / decode), video stream / MSA / video info
   (the DP PHY and MSA decoder are not modelled), link training status forced to pass.
 - Model (DpRx1Model): MN_MEAS (B858..B85C, regdb) done at the 2nd vertical BS (frame start) after meas_en rises, V / H BS-to-BS counts of --hz;
   VB-ID vblk (B901 bit 0) in the first 62 of 2222 lines of each frame (4K60 CVT-RB2: ~0.47 ms); PE flag (B8B7 b7) and FIFO flags (B821) write-1-to-clear, never raised.
 - --meas never: meas_done never sets: the measure state must expire once (sync F2 3A) and the scan start over.
-Report: per scan call (ScalerDpScanInputPort entry -> SysSourceJudge entry, wall ms), calls, first call -> source found,
+Report: per scan call (ScalerDpScanInputPort entry -> SysSourceJudge entry, wall ms + clk), calls, first call -> source found,
 blocking waits (DelayXms / PollingFlagProc) inside scan calls. FAIL: a scan call over the 44.6 ms WDT warning (AWTO_WDT_THR),
 no source found (ok), a missing expiry line (never). Log: tmp/logs/dpscan_sim.log
 """
@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import con_op_cost as COC
 import fw_sim as S
 from _log import Logger
 
@@ -32,7 +33,7 @@ MSA = {0xB908: 0x08, 0xB909: 0x98, 0xB910: 0x04, 0xB911: 0x65,     # 1080p60 CEA
        0xB90C: 0x07, 0xB90D: 0x80, 0xB916: 0x04, 0xB917: 0x38,     # Hwidth 1920, Vheight 1080
        0xB91D: 0x00, 0xB91E: 0x80, 0xB91F: 0x00, 0xB91A: 0x00, 0xB91B: 0x45, 0xB91C: 0xE8}
 STUB_TRUE = ("ScalerDpRx1CDRCheck", "ScalerDpRx1DFECheck", "ScalerDpRx1MarginLinkCheck", "ScalerDpRx1AlignCheck",
-             "ScalerDpRx1DecodeCheck", "ScalerDpRx1HdcpCheck", "ScalerDpRx1GetVideoStream", "ScalerDpRx1MSACheck",
+             "ScalerDpRx1DecodeCheck", "ScalerDpRx1GetVideoStream", "ScalerDpRx1MSACheck",
              "ScalerDpRx1GetVideoInfo")
 STUB_NOP = ("ScalerDpRx1SetColorInfo", "ScalerDpRx1ScrambleSetting")
 
@@ -94,6 +95,7 @@ def main() -> int:
     ap.add_argument("--hz", type=float, default=60.0)
     ap.add_argument("--meas", choices=["ok", "never"], default="ok")
     ap.add_argument("--instr", type=int, default=160_000_000)
+    ap.add_argument("--fn", default="", help="comma list: inclusive clk per call of these functions (con_op_cost hook)")
     a = ap.parse_args()
     log = Logger(LOG, stamp_echo=False)
     say = log.say
@@ -112,19 +114,22 @@ def main() -> int:
         m.stub(n, lambda m_, r: {"carry": 1})
     for n in STUB_NOP:
         m.stub(n, lambda m_, r: {})
+    fstats = COC.hook(m, [n for n in a.fn.split(",") if n]) if a.fn else {}
     lt = m.addr("isr_g_ucDpRx1LTStatus")
-    calls, waits, found, outcomes = [], [], [], []
+    calls, clks, waits, found, outcomes = [], [], [], [], []
     state = {"in": None}
 
     def scan_in(m_, r):
         if (r["a1"] & 255) == D1:
             m_.wr(lt, bytes([LT_PASS]))
             state["in"] = m_.wall_ms
+            state["clk"] = m_.p.clk
         return None
 
     def judge_in(m_, r):
         if state["in"] is not None:
             calls.append((state["in"], m_.wall_ms - state["in"]))
+            clks.append(m_.p.clk - state["clk"])
             state["in"] = None
         return None
 
@@ -156,6 +161,7 @@ def main() -> int:
     if calls:
         worst = max(calls, key=lambda c: c[1])
         say(f"  first scan call {calls[0][0]:.1f} ms, last {calls[-1][0]:.1f} ms; longest call {worst[1]:.1f} ms at {worst[0]:.1f}")
+        say(f"  scan call clk: total {sum(clks)}, mean {sum(clks) // len(clks)}, max {max(clks)} (DW8051 clocks, ISRs included)")
         say("  calls (wall ms, duration ms): " + " ".join(f"{t:.0f}:{d:.1f}" for t, d in calls[-40:]))
         if worst[1] > WARN_MS:
             say(f"  FAIL a scan call took {worst[1]:.1f} ms > {WARN_MS} ms (WDT warning)"); fails += 1
@@ -178,6 +184,8 @@ def main() -> int:
             say(f"  PASS measure expired and the scan started over ({dp.arms} arms)")
         else:
             say(f"  FAIL measure armed {dp.arms} time(s): no expiry / restart"); fails += 1
+    for n, (k, t, mx) in fstats.items():
+        say(f"  fn {n}: {k} calls, total {t} clk, mean {t // k if k else 0}, max {mx}")
     say(f"{'PASS' if fails == 0 else 'FAIL'} dpscan_sim: {fails} failed")
     return 1 if fails else 0
 

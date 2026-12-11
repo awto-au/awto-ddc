@@ -2034,8 +2034,10 @@ void ScalerDpRx1HDCPUnplugReset(void)
     ScalerDpRx1Hdcp2ResetProc();
 #endif
 
+#if(_AWTO_HDCP == _ON)    // awto: CP_IRQ is raised by HDCP code only (#440)
     // Clear CPIRQ flag while unplug
     ScalerDpRx1SetDpcdValue(0x00, 0x02, 0x01, (ScalerDpRx1GetDpcdInfo(0x00, 0x02, 0x01) & ~_BIT2));
+#endif
 }
 
 

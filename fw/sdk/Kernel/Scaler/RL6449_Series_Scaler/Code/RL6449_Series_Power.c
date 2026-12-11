@@ -635,6 +635,7 @@ void ScalerPowerRecoverDPRxGroupIsolationData(void)
 #endif
 
 #if(_D1_INPUT_PORT_TYPE == _D1_DP_PORT)
+#if(_AWTO_HDCP == _ON)    // awto: HDCP 1.4 block set-up only with HDCP (#440)
     // Set R0' Available HW Mode
     ScalerSetBit(PB0_1A_HDCP_IRQ, ~(_BIT5 | _BIT4), _BIT5);
 
@@ -643,16 +644,19 @@ void ScalerPowerRecoverDPRxGroupIsolationData(void)
 
     // Restore HDCP Mode
     SET_DP_RX1_HDCP_MODE(GET_DP_RX1_HDCP_MODE_BACKUP());
+#endif
 
     // DP Mac Clock Select to Xtal Clock
     ScalerSetBit(PB0_01_PHY_DIG_RESET_CTRL, ~_BIT6, _BIT6);
 
+#if(_AWTO_HDCP == _ON)
     if(ScalerGetBit(PB0_20_HDCP_DEBUG, _BIT7) == _BIT7)
     {
         // HDCP R0 Calculate
         ScalerSetBit(PB0_63_HDCP_OTHER, ~_BIT7, _BIT7);
         ScalerSetBit(PB0_63_HDCP_OTHER, ~_BIT7, 0x00);
     }
+#endif
 
 #if(_DP_HDCP_2_2_SUPPORT == _ON)
     // Set Type Value = 1 for AES 1

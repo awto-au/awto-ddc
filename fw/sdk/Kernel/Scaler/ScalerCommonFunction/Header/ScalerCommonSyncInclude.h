@@ -604,9 +604,13 @@
 #define GET_DP_RX1_HOTPLUG_ASSERT_TYPE_EXINT()              (g_stHpdType.enumD1HpdAssertType)
 #define SET_DP_RX1_HOTPLUG_ASSERT_TYPE_EXINT(x)             (g_stHpdType.enumD1HpdAssertType = (x))
 
+#if(_AWTO_HDCP == _ON)
 #define GET_DP_RX1_HDCP_CHECK_ENABLE()                      (g_bDpRx1HdcpCheckEnable)
 #define SET_DP_RX1_HDCP_CHECK_ENABLE()                      (g_bDpRx1HdcpCheckEnable = _TRUE)
 #define CLR_DP_RX1_HDCP_CHECK_ENABLE()                      (g_bDpRx1HdcpCheckEnable = _FALSE)
+#else
+#define GET_DP_RX1_HDCP_CHECK_ENABLE()                      (_FALSE)    // awto: never enabled without HDCP (#440)
+#endif
 #endif
 
 #if(_D2_DP_EXIST == _ON)
@@ -1993,7 +1997,7 @@ extern __xdata _Bool g_bDpIllegalIdlePatternCheck;
 extern bit g_bDpRx0HdcpCheckEnable;
 #endif
 
-#if(_D1_DP_EXIST == _ON)
+#if((_D1_DP_EXIST == _ON) && (_AWTO_HDCP == _ON))
 extern __xdata _Bool g_bDpRx1HdcpCheckEnable;
 #endif
 

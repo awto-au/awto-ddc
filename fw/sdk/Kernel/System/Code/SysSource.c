@@ -3954,7 +3954,9 @@ void SysSourceCableDetection(void)
                             // HDCP2 Reset Proc
                             ScalerHdcp2ResetTMDSProc(_D0_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D0_INPUT_PORT);
+#endif
                         }
 
 #elif(_D0_INPUT_PORT_TYPE == _D0_HDMI_PORT)
@@ -3977,12 +3979,16 @@ void SysSourceCableDetection(void)
                             // HDCP2 Reset Proc
                             ScalerHdcp2ResetTMDSProc(_D0_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D0_INPUT_PORT);
+#endif
                         }
 #elif(_D0_INPUT_PORT_TYPE == _D0_DVI_PORT)
                         if(GET_D0_CABLE_STATUS() != _TRUE)
                         {
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D0_INPUT_PORT);
+#endif
                         }
 #endif // End of #if(_D0_INPUT_PORT_TYPE == _D0_MHL_PORT)
 
@@ -4065,7 +4071,9 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D1_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D1_INPUT_PORT);
+#endif
                         }
 
 #elif(_D1_INPUT_PORT_TYPE == _D1_HDMI_PORT)
@@ -4087,13 +4095,17 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D1_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D1_INPUT_PORT);
+#endif
                         }
 
 #elif(_D1_INPUT_PORT_TYPE == _D1_DVI_PORT)
                         if(GET_D1_CABLE_STATUS() != _TRUE)
                         {
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D1_INPUT_PORT);
+#endif
                         }
 #endif // End of #if(_D1_INPUT_PORT_TYPE == _D1_MHL_PORT)
 
@@ -4176,7 +4188,9 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D2_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D2_INPUT_PORT);
+#endif
                         }
 
 #elif(_D2_INPUT_PORT_TYPE == _D2_HDMI_PORT)
@@ -4198,12 +4212,16 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D2_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D2_INPUT_PORT);
+#endif
                         }
 #elif(_D2_INPUT_PORT_TYPE == _D2_DVI_PORT)
                         if(GET_D2_CABLE_STATUS() != _TRUE)
                         {
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D2_INPUT_PORT);
+#endif
                         }
 #endif // End of #if(_D2_INPUT_PORT_TYPE == _D2_MHL_PORT)
 
@@ -4286,7 +4304,9 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D3_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D3_INPUT_PORT);
+#endif
                         }
 
 #elif(_D3_INPUT_PORT_TYPE == _D3_HDMI_PORT)
@@ -4308,12 +4328,16 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D3_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D3_INPUT_PORT);
+#endif
                         }
 #elif(_D3_INPUT_PORT_TYPE == _D3_DVI_PORT)
                         if(GET_D3_CABLE_STATUS() != _TRUE)
                         {
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D3_INPUT_PORT);
+#endif
                         }
 #endif // End of #if(_D3_INPUT_PORT_TYPE == _D3_MHL_PORT)
 
@@ -4392,7 +4416,9 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D4_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D4_INPUT_PORT);
+#endif
                         }
 
 #elif(_D4_INPUT_PORT_TYPE == _D4_HDMI_PORT)
@@ -4414,12 +4440,16 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D4_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D4_INPUT_PORT);
+#endif
                         }
 #elif(_D4_INPUT_PORT_TYPE == _D4_DVI_PORT)
                         if(GET_D4_CABLE_STATUS() != _TRUE)
                         {
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D4_INPUT_PORT);
+#endif
                         }
 #endif // End of #if(_D4_INPUT_PORT_TYPE == _D4_MHL_PORT)
 
@@ -4499,7 +4529,9 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D5_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D5_INPUT_PORT);
+#endif
                         }
 
 #elif(_D5_INPUT_PORT_TYPE == _D5_HDMI_PORT)
@@ -4521,12 +4553,16 @@ void SysSourceCableDetection(void)
 #if((_HDCP_2_2_SUPPORT == _ON) && (_TMDS_HDCP_2_2_SUPPORT == _ON))
                             ScalerHdcp2ResetTMDSProc(_D5_INPUT_PORT);
 #endif
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D5_INPUT_PORT);
+#endif
                         }
 #elif(_D5_INPUT_PORT_TYPE == _D5_DVI_PORT)
                         if(GET_D5_CABLE_STATUS() != _TRUE)
                         {
+#if(_AWTO_HDCP == _ON)    // awto: R0 ready is set by HDCP only (#440)
                             ScalerTMDSHdcp1p4AksvClear(_D5_INPUT_PORT);
+#endif
                         }
 #endif // End of #if(_D5_INPUT_PORT_TYPE == _D5_MHL_PORT)
 

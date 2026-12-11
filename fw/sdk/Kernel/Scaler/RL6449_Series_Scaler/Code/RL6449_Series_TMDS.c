@@ -814,6 +814,7 @@ void ScalerTMDSAfterHotPlugEventProc(BYTE ucPortSelect)
     }
 }
 
+#if(_AWTO_HDCP == _ON)    // awto: HDCP only (#440)
 //--------------------------------------------------
 // Description  : ScalerTMDSHdcp1p4AksvClear
 // Input Value  : None
@@ -843,5 +844,6 @@ void ScalerTMDSHdcp1p4AksvClear(BYTE ucInputPort)
             break;
     }
 }
+#endif
 #endif // End of #if((_DVI_SUPPORT == _ON) || (_HDMI_SUPPORT == _ON))
 

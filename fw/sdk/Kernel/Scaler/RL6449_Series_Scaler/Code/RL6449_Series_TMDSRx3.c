@@ -282,6 +282,7 @@ void ScalerTMDSRx3AfterHotPlugEventProc(void)
 #endif
 
 #if(_D3_TMDS_SUPPORT == _ON)
+#if(_AWTO_HDCP == _ON)    // awto: HDCP only (#440)
 void ScalerTMDSRx3Hdcp1p4AksvClear(void)
 {
     BYTE ucOld = RX_CUR;
@@ -290,6 +291,7 @@ void ScalerTMDSRx3Hdcp1p4AksvClear(void)
     ScalerTMDSRxHdcp1p4AksvClear();
     RX_CUR = ucOld;
 }
+#endif
 #endif
 
 #endif // End of #if(_D3_TMDS_SUPPORT == _ON)

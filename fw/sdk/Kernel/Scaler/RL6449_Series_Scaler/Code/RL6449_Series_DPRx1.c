@@ -213,9 +213,11 @@ void ScalerDpRx1AuxPowerOnInitial(void)
 //--------------------------------------------------
 void ScalerDpRx1AuxIntInitial(void)
 {
+#if(_AWTO_HDCP == _ON)    // awto: 68xxx write IRQ only with HDCP; DpcdInitial turns it off anyway (#440)
     // Enable 068xxx INT
     ScalerSetBit(PBA_DA_AUX_FIFO_RST, ~(_BIT4 | _BIT1 | _BIT0), _BIT1);
     ScalerSetBit(PBA_DA_AUX_FIFO_RST, ~(_BIT4 | _BIT2 | _BIT1 | _BIT0), _BIT2);
+#endif
 
     // Disable other DPCD, Aux Timeout, Receiving Aux INT.
     ScalerSetBit(PBA_DC_AUX_IRQ_STATUS, ~(_BIT5 | _BIT3 | _BIT2), 0x00);
@@ -2463,6 +2465,7 @@ void ScalerDpRx1StreamClkStart(void)
 }
 
 
+#if(_AWTO_HDCP == _ON)    // awto: HDCP only (#440)
 //--------------------------------------------------
 // Description  : Check DP Link Integrity
 // Input Value  : None
@@ -2513,6 +2516,7 @@ bit ScalerDpRx1HdcpCheck(void)
 
     return _FALSE;
 }
+#endif
 
 //--------------------------------------------------
 // Description  : DP Phy Setting in TP1 for PHY CTS

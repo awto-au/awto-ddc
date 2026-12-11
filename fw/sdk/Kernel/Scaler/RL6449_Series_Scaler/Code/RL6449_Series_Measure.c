@@ -390,23 +390,31 @@ bit ScalerMeasureGetAutoResult(StructAutoActiveData *pstActiveRegion, bit bWait)
 static __xdata BYTE s_ucAwtoSyncInv;             // #436: sync inversion the auto-function ran with
 static __xdata StructAutoActiveData s_stAwtoAuto; // #436: first auto-function result, the re-check must match it
 
+#define AWTO_FC_EO_LINES            2   // F-to-P (E/O line) mode: 2 input lines -> 1 line of twice the width
+
 //--------------------------------------------------
-// Description  : Auto-function result equal to the saved first one (byte loop: library memcmp needs a DATA overlay, #436)
+// Description  : Auto-function result consistent with the saved first one (#436). F-to-P on (regdb 0x3106 b7, turned on
+//                by FmtCnvFinalSetting after the first run): same H start, width x2, height / 2 (V start moves with the
+//                VS delay, not compared); off: all four equal
 // Input Value  : None
-// Output Value : _TRUE = same
+// Output Value : _TRUE = consistent
 //--------------------------------------------------
 static bit ScalerMeasureAutoSame(void)
 {
-    BYTE ucI;
+    WORD usW0 = s_stAwtoAuto.usHActiveEnd - s_stAwtoAuto.usHActiveStart + 1;
+    WORD usH0 = s_stAwtoAuto.usVActiveEnd - s_stAwtoAuto.usVActiveStart + 1;
+    WORD usW1 = g_stActiveRegion.usHActiveEnd - g_stActiveRegion.usHActiveStart + 1;
+    WORD usH1 = g_stActiveRegion.usVActiveEnd - g_stActiveRegion.usVActiveStart + 1;
 
-    for(ucI = 0; ucI < sizeof(StructAutoActiveData); ucI++)
+    if(g_stActiveRegion.usHActiveStart != s_stAwtoAuto.usHActiveStart)
     {
-        if(((BYTE *)&g_stActiveRegion)[ucI] != ((BYTE *)&s_stAwtoAuto)[ucI])
-        {
-            return _FALSE;
-        }
+        return _FALSE;
     }
-    return _TRUE;
+    if(ScalerGetBit(P31_06_FC_EO_LINE_CTRL, _BIT7) == _BIT7)
+    {
+        return ((usW1 == (usW0 * AWTO_FC_EO_LINES)) && ((usH1 * AWTO_FC_EO_LINES) == usH0));
+    }
+    return ((usW1 == usW0) && (g_stActiveRegion.usVActiveStart == s_stAwtoAuto.usVActiveStart) && (usH1 == usH0));
 }
 
 //--------------------------------------------------

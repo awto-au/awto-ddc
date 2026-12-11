@@ -24,7 +24,7 @@
 //****************************************************************************
 // DEFINITIONS / MACROS
 //****************************************************************************
-#if(_DIGITAL_PORT_SUPPORT == _ON)
+#if((_DIGITAL_PORT_SUPPORT == _ON) && (_AWTO_HDCP == _ON))
 BYTE idata g_pucHdcpBksvBackup[5];
 #endif
 

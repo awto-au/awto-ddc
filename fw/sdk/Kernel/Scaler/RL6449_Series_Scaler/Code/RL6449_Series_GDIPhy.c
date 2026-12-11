@@ -672,10 +672,12 @@ void ScalerGDIPhyRxZ0Switch(BYTE ucPort, bit bSelect)
 
         if(RxGetBit(P7B_18_IMPEDANCE_00, _BIT7) == 0x00)
         {
+#if(_AWTO_HDCP == _ON)    // awto: Z0 flag + HDCP flags feed only the HDCP abnormal check (#440)
             RXSTMT(SET_TMDS_RX2_Z0_ASSERTED(), SET_TMDS_RX3_Z0_ASSERTED());
 
             // Clear HDCP Flag
             RxSetBit(P71_A9_TMDS_ABC0, RXSEL(GDI_ABC0_HDCP_CLR_AND_D2, GDI_ABC0_HDCP_CLR_AND_D3), RXSEL(GDI_ABC0_HDCP_CLR_OR_D2, GDI_ABC0_HDCP_CLR_OR_D3));
+#endif
 
             // Initialize DDC Detection Process
             RXSTMT(CLR_TMDS_RX2_DDC_DETECTED(), CLR_TMDS_RX3_DDC_DETECTED());

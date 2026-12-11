@@ -68,7 +68,6 @@ OsdChange2BitColor	0xd700	2814	6
 RL6449_Series_OsdHardwareVLC	0xd700	2820	6
 ScalerCommonFlashWrite	0xd700	2826	6
 led	0xd700	2832	6
-RL6449_Series_Sync	0xd700	2838	5
 RTD2014OsdWindow	0xd700	2843	5
 RTDFactoryMode	0xd700	2848	5
 ScalerTimerFunction	0xd700	2853	5

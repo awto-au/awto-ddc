@@ -1653,6 +1653,7 @@ void ScalerDpRx1IntHandler_EXINT0(DPRX_PD1)
             }
         }
 
+#if(_AWTO_HDCP == _ON)    // awto: 68xxx write / Aksv IRQs stay disabled without HDCP (#440)
         if(ScalerGetBit_EXINT(PBA_DA_AUX_FIFO_RST, (_BIT2 | _BIT1)) == (_BIT2 | _BIT1)) // Write 68xxxh into INT0
         {
             // Clear Flag
@@ -1706,6 +1707,8 @@ void ScalerDpRx1IntHandler_EXINT0(DPRX_PD1)
             SET_DP_RX1_HDCP_AUTH_AKSV_WRITTEN();
 #endif
         }
+
+#endif
 
 #if((_DP_TX_SUPPORT == _ON) && (_D1_DP_MST_PORT_SUPPORT == _ON))
         // Read 6803A into INT0

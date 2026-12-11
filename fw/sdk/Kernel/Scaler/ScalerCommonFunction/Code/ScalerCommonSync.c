@@ -67,7 +67,9 @@ bit g_bDpRx0HdcpCheckEnable;
 #if(_D1_DP_EXIST == _ON)
 volatile bit d_isr_g_bDpMSTRx1BackupLinkStatusFlg_INT;
 BYTE g_pucDpRx1LinkStatusBackup_INT[3];
+#if(_AWTO_HDCP == _ON)
 __xdata _Bool g_bDpRx1HdcpCheckEnable;
+#endif
 #endif
 
 #if(_DP_SUPPORT == _ON)
@@ -292,7 +294,9 @@ bit ScalerSyncDpFreesyncCapabilitySwitchProc(BYTE ucInputPort);
 void ScalerSyncDpFakeLTProtect(void);
 bit ScalerSyncDpCableStatus(EnumSourceSearchPort enumInputPort);
 void ScalerSyncDpSetCableStatus(EnumSourceSearchPort enumInputPort, bit bStatus);
+#if(_AWTO_HDCP == _ON)
 void ScalerSyncDpCheckHdcpEnable(void);
+#endif
 
 #if(_DP_IRQ_HPD_MODE == _DP_IRQ_HPD_T2_MODE)
 void ScalerSyncDpHpdIrqAssertTimer2EventProc_EXINT(void);
@@ -1784,6 +1788,7 @@ void ScalerSyncDpSetCableStatus(EnumSourceSearchPort enumInputPort, bit bStatus)
     }
 }
 
+#if(_AWTO_HDCP == _ON)    // awto: HDCP only (#440)
 //--------------------------------------------------
 // Description  : DP Port Check Hdcp Enable Status
 // Input Value  : None
@@ -1817,6 +1822,7 @@ void ScalerSyncDpCheckHdcpEnable(void)
     }
 #endif
 }
+#endif
 
 #if(_DP_IRQ_HPD_MODE == _DP_IRQ_HPD_T2_MODE)
 //--------------------------------------------------
@@ -3644,7 +3650,9 @@ void ScalerSyncPowerProc(EnumPowerAction enumPowerAction)
 #endif
 
 #if(_DP_SUPPORT == _ON)
+#if(_AWTO_HDCP == _ON)    // awto: (#440)
             ScalerSyncDpCheckHdcpEnable();
+#endif
             ScalerDpPowerSwitch(enumPowerAction);
 #elif(_HDMI_CEC_SUPPORT == _OFF)
             ScalerGDIPhyBandgap(_OFF);
