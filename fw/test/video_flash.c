@@ -1103,7 +1103,8 @@ static void VfBoot(void)                                // first poll: which cop
     AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
     if((g_stAwtoVf.ucAOk == 0) || (g_stAwtoVf.ucBOk == 0))    // a writer bank from another build = an unfinished install (#437)
     {
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MIXED, (g_stAwtoVf.ucAOk == 0) ? VFW_A_BANK : VFW_B_BANK);
+        g_ucAwtoMixedBank = (g_stAwtoVf.ucAOk == 0) ? VFW_A_BANK : VFW_B_BANK;
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MIXED, g_ucAwtoMixedBank);
     }
     for(i = 0; i < VFW_RES_N; i++)
     {

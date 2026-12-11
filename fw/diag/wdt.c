@@ -368,6 +368,7 @@ void AwtoWdtShow(void)
 // Post-flash console hold (Dan 2026-12-09): a warm boot whose device manifest image id is not the one the last boot saw came after
 // a flash (I2C or flash-in-video: both writers put the manifest last). Cold boots only record the id. No manifest: nothing changes.
 __xdata BYTE g_ucAwtoPostFlash;
+__xdata BYTE g_ucAwtoMixedBank;                // unfinished video install (#437): set by VfBoot, cleared by the reset that ends it
 __xdata __at(AWTO_IMGSEEN_ADDR) BYTE g_pucAwtoImgSeen[AWTO_IMGSEEN_N];   // no-init: magic, image id 4 B, check
 static __xdata BYTE s_pucAwtoMan[4];
 

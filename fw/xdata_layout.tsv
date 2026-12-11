@@ -28,7 +28,6 @@ freq	0xd700	2054	34
 ScalerCommonMcu	0xd700	2088	33
 UserCommonInterface	0xd700	2121	30
 SysSource	0xd700	2180	29
-wdt	0xd700	2209	29
 RTD2014UserInterfaceCec	0xd700	2238	28
 ScalerMemory	0xd700	2266	28
 delaycal	0xd700	2294	27
@@ -145,6 +144,7 @@ video_flash_buf	0xe780	2443	256
 inputs	0xe780	2699	232
 hostnote	0xe780	2931	198
 ScalerDPRx1_SeptPhy	0xe780	3129	48
+wdt	0xe780	3177	30
 awto_osd_font	0xe780	3248	43
 RL6449_Series_DPRx1	0xe780	3299	92
 SysJudge	0xe780	3391	13

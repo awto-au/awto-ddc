@@ -40,6 +40,7 @@ selector rate	AWTO_SRC_RATE_COL	AWTO_SRC_COLS - 1	lit:4096x2160 240.000Hz 600.00
 wdt boot row	1	AWTO_WDT_POP_W	lit:THIS BOOT HW WDT MAX PASS 8160 POKE 1167MS AT 255	console panel (no frame): BYTE fields at their max
 console title	0	AWTO_TITLE_COL	sp:1 ++ lit:AWTO DIAGNOSTICS ++ sp:2 ++ lit:FW ++ sp:1 ++ lit:826fcb36+-audio-test ++ sp:2 ++ lit:Input D6 ++ sp:2 ++ lit:SN ++ sp:1 ++ lit:XXXXXXXXXXXXX	AwtoConTitleBar: FW tag up to 20 characters (commit + "+" + -audio-test), EDID serial 13
 console title fields	AWTO_TITLE_COL	AWTO_TITLE_COL + AWTO_TITLE_N	lit:CPU 350.8 PLL 350.8 SPI 116.9 ++ sp:1 ++ lit:2560x1440 144.000Hz ++ sp:1 ++ lit:STALE ++ sp:1 ++ lit:12:34:56	AwtoConTitle: clocks (3 integer digits), widest real input (4-digit width, 3-digit refresh), STALE host clock
+console mixed row	0	AWTO_T_MAXCOLS	sp:1 ++ lit:MIXED image: bank 255 from another build - finish the install	AwtoConTitleBar: red row under the title while a writer bank is from another build (#437), bank a BYTE
 console time columns	1	AWTO_LOG_TXT0	lit:u1193:02:47.2 ++ sp:1 ++ lit:-9999 h ++ lit::	AwtoPutReal (13: uptime hours >= 100) + space + AwtoPutDelta (7) + ':'
 console monitor row	AWTO_LOG_TXT0	AWTO_LOG_W_MAIN	lit:monitor: IOSC 4095 | 65535/s gap 6553.5ms | free 4095/s busy 255% worst 255.938ms | up 16777215s stk FF	heartbeat joined to one row (AWTO_LN_PAIR), every field at its max (trim 12 bit, loop WORD, head 12 / 8 / 12 bit, up 24 bit)
 console adc row	AWTO_LOG_TXT0	AWTO_LOG_W_MAIN	lit:monitor: ADC A3 DP HPD out (pin 97) F8 -> 00	an ADC move: own row, never joined
