@@ -39,7 +39,7 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
   memovl: mem_overlap.py MAP (#442: IRAM parts placed from the map + the .rel files it names, not sdcc_link's bookkeeping: no two
     of DSEG / DDOVL* / BSEG_BYTES / register banks / stack share a byte, direct-only areas below 0x80; XDATA areas disjoint, off DDC RAM).
   regmap: regmap_build.py --check (re/regmap register knowledge base current, hand columns valid; ~4 s; re/regmap/README.md).
-  IMAGE_STEM = tmp/fw/<tag> (.bin + .map beside it). link: 0 findings (#66, no baseline).
+  IMAGE_STEM = tmp/fw/<tag> or a bare <tag> (looked up in <tree>/tmp/fw/, then this repo; .bin + .map beside it). link: 0 findings (#66, no baseline).
   --speed LABEL: also append a speed_bench row (docs/speed-bench.tsv) for the image.
   Each gate's output -> tmp/logs/fw_gates/<stem>.<gate>.log; one PASS/FAIL/SKIP line per gate; exit 1 if any fails.
 SKIP (counted, printed): the image lacks the feature (SKIP_IF_MISSING: map symbols), or the gate needs a tree (--tree, default this repo) without the file.
@@ -436,6 +436,18 @@ def run_once(name, cmd, out: Path, log):
     return rc, time.monotonic() - t0, last[1], killed[0] and rc != 0     # a gate that finished cleanly as the guard fired is a pass
 
 
+def image_path(stem: str, tree: Path) -> Path:
+    """IMAGE_STEM -> .bin: as given (cwd-relative), else a bare stem in <tree>/tmp/fw/ then this repo's tmp/fw/."""
+    p = Path(stem)
+    b = p if p.suffix == ".bin" else p.with_name(p.name + ".bin")
+    if b.is_file() or p.parent != Path("."):
+        return b
+    for d in (tree / "tmp/fw", ROOT / "tmp/fw"):
+        if (d / b.name).is_file():
+            return d / b.name
+    return b
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("stem")
@@ -455,8 +467,9 @@ def main() -> int:
         line = f"{isostamp.now()} {s}"
         print(line, flush=True); lf.write(line + "\n")
 
-    stem = Path(a.stem)
-    b = stem.with_suffix(".bin") if stem.suffix != ".bin" else stem
+    b = image_path(a.stem, Path(a.tree))
+    if not b.is_file():
+        raise SystemExit(f"fw_gates: no image {b} (looked as given, in {a.tree}/tmp/fw and {ROOT}/tmp/fw); nothing done")
     m = b.with_suffix(".map")
     bjf = b.with_name(b.stem + ".build.json")
     xf = json.loads(bjf.read_text()).get("extra_fw", "") if bjf.is_file() else ""
