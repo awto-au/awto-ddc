@@ -36,6 +36,8 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
   magic: magic_lint.py TREE (#161: no raw register address / palette value in our code; allow-list scripts/magic_allow.tsv).
   bankguard: bank_guard_lint.py (#360, report only): banked callees with a state-byte early return reached cross-bank, calls per pass in fw_sim.
   regs: gen_regnames.py --check (AwtoRegs.h matches the names our code uses).
+  memovl: mem_overlap.py MAP (#442: IRAM parts placed from the map + the .rel files it names, not sdcc_link's bookkeeping: no two
+    of DSEG / DDOVL* / BSEG_BYTES / register banks / stack share a byte, direct-only areas below 0x80; XDATA areas disjoint, off DDC RAM).
   regmap: regmap_build.py --check (re/regmap register knowledge base current, hand columns valid; ~4 s; re/regmap/README.md).
   IMAGE_STEM = tmp/fw/<tag> (.bin + .map beside it). link: 0 findings (#66, no baseline).
   --speed LABEL: also append a speed_bench row (docs/speed-bench.tsv) for the image.
@@ -335,6 +337,7 @@ def gates(b: Path, m: Path, ref, tree):
         for nm, sc in (("gensync", "gen_awto_sync.py"), ("geninputs", "gen_awto_inputs.py"), ("gensavers", "gen_awto_savers.py")):      # #162: generated C tables current
             if (Path(tree) / "scripts" / sc).is_file():
                 g[nm] = [*PY, f"{tree}/scripts/{sc}", "--check"]
+    g["memovl"] = [*PY, f"{s}/mem_overlap.py", m]                                     # #442: IRAM / XDATA ranges from the map + its .rel files, no overlap
     g["edid"] = [*PY, f"{s}/edid_gate.py"]                                             # #321: edid-decode -c on the 3 tables, warnings only from scripts/edid_allow.txt
     g["dwmodel"] = [*PY, f"{s}/dw8051_model.py", "--check"]                            # #162: CPU timing tables current
     return {
