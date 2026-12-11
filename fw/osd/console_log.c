@@ -27,13 +27,13 @@ __xdata WORD s_usAwtoLnMs;
 #define AWTO_LN_MON(a, x)   (((a) == AWTO_SYNC_EV_MON) && ((x) != AWTO_MON_EV_ADC))   // heartbeat rows, cache rate included (#422); ADC move: own row
 #define AWTO_LN_PAIR(a, x, b, y)    ((AWTO_LN_MON(a, x) && AWTO_LN_MON(b, y)) || (((a) == AWTO_SYNC_EV_FBUF) && ((b) == AWTO_SYNC_EV_MCFG)) || \
                                      (((a) == AWTO_SYNC_EV_DVF) && ((b) == AWTO_SYNC_EV_SCALE)) || (((a) == AWTO_SYNC_EV_SCALE) && ((b) == AWTO_SYNC_EV_LIMIT)) || \
-                                     (((a) == AWTO_SYNC_EV_VFREQ) && ((b) == AWTO_SYNC_EV_PCLK)) || (AWTO_LN_PART(a, x) && ((b) == AWTO_SYNC_EV_MSTEP) && ((y) == (x) + 3)))
+                                     (((a) == AWTO_SYNC_EV_VFREQ) && ((b) == AWTO_SYNC_EV_PCLK)) || (((a) == AWTO_SYNC_EV_VMOVE) && ((b) == AWTO_SYNC_EV_VFREQ)) || (AWTO_LN_PART(a, x) && ((b) == AWTO_SYNC_EV_MSTEP) && ((y) == (x) + 3)))
 // #216 AwtoMparts rows: M-domain E2 40 -> 43 -> 46 -> 49, FRC control E2 4B -> 4E -> 51; fine tune E2 24 / 2C -> +3 -> +6
 #define AWTO_LN_PART(a, x)  (((a) == AWTO_SYNC_EV_MSTEP) && (((x) == AWTO_MSUB_SETTINGS) || ((x) == AWTO_MSUB_MEMINIT) || ((x) == AWTO_MSUB_FRC) || \
                              ((x) == AWTO_MSUB_FRC_IVS2DVS) || ((x) == AWTO_MSUB_FRC_DISPLAY) || ((x) == AWTO_TRIM_EV_MEAS) || \
                              ((x) == AWTO_TRIM_EV_MEAS + 3) || ((x) == AWTO_TRIM_EV_REUSE) || ((x) == AWTO_TRIM_EV_REUSE + 3)))
 #define AWTO_LN_LEADS(a, x) (AWTO_LN_MON(a, x) || ((a) == AWTO_SYNC_EV_FBUF) || ((a) == AWTO_SYNC_EV_DVF) || ((a) == AWTO_SYNC_EV_SCALE) || \
-                             ((a) == AWTO_SYNC_EV_VFREQ) || AWTO_LN_PART(a, x))
+                             ((a) == AWTO_SYNC_EV_VFREQ) || ((a) == AWTO_SYNC_EV_VMOVE) || AWTO_LN_PART(a, x))
 #define AWTO_LN_PER_S       1000UL              // ms per s
 #define AWTO_LN_PER_H       3600000UL           // ms per h
 #define AWTO_LN_MILLI_MAX   999UL               // "+999 ms", then "+xx.x s" up to AWTO_LN_TENTHS_MAX

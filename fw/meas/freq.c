@@ -3,15 +3,17 @@
 // Exact input frequencies (#34, #26). Layout: RL6449_Project.h StAwtoFreq.
 // Called after each M-domain count (line-buffer fine-tune / frame-buffer path); host twin: scripts/rtd_proto.py exact_timing.
 __xdata StAwtoFreq g_stAwtoFreq;
+__xdata BYTE g_ucAwtoFreqArm;                   // #460: 1 = our input region count runs in P30_40 (AwtoFreqPoll)
+__xdata WORD g_usAwtoFreqLast;                  // usT2Isr at the last AwtoFreqPoll
+__xdata DWORD g_ulAwtoFreqNow;                  // the last count AwtoFreqPoll read (debug link), 0 = none
 
-void AwtoFreqUpdate(void)
+static void AwtoFreqCalc(void)                  // g_stAwtoFreq.ulCount set: the rest from it
 {
     DWORD ulPix;
     DWORD ulMeas = AWTO_XTAL_HZ;
     BYTE ucDiv;
 
     g_stAwtoFreq.ucValid = 0;
-    g_stAwtoFreq.ulCount = g_ulInputActiveRegionBackUp;
     g_stAwtoFreq.usIHTotal = g_stMDomainInputData.usHTotal;
     g_stAwtoFreq.usIVTotal = g_stMDomainInputData.usVTotal;
     g_stAwtoFreq.usIHWidth = g_stMDomainInputData.usHWidth;
@@ -46,4 +48,61 @@ void AwtoFreqUpdate(void)
     g_stAwtoFreq.ulHFreqHz = (g_stAwtoFreq.ulPclkHz + (g_stAwtoFreq.usIHTotal >> 1)) / g_stAwtoFreq.usIHTotal;
     g_stAwtoFreq.ulVFreqmHz = GET_DWORD_MUL_DIV(g_stAwtoFreq.ulPclkHz, 1000, (DWORD)g_stAwtoFreq.usIHTotal * g_stAwtoFreq.usIVTotal);
     g_stAwtoFreq.ucValid = 1;
+}
+
+void AwtoFreqUpdate(void)
+{
+    g_stAwtoFreq.ulCount = g_ulInputActiveRegionBackUp;
+    AwtoFreqCalc();
+}
+
+// #460: a seamless rate change keeps the totals and stays ACTIVE (no set-up): count the input active region again,
+// non-blocking (start here, pop on the next poll), and on a move past one DCLK offset step: new values, log, DCLK re-trim.
+// P30_40 is shared: the SDK uses it only inside a set-up / measure call, so between passes it is idle (start bit 0) or ours.
+void AwtoFreqPoll(BYTE ucActive)                // ucActive = mode state ACTIVE
+{
+    BYTE ucCtrl;
+    DWORD ulOld;
+
+    g_usAwtoFreqLast = isr_g_stAwtoDiag.usT2Isr;
+    ucCtrl = ScalerGetByte(P30_40_I_ACT_MEAS_CTRL);
+    if((ucCtrl & AWTO_FREQ_CTRL_MASK) != AWTO_FREQ_CTRL_OURS)
+    {
+        g_ucAwtoFreqArm = 0;                    // idle, or not our count (a set-up also clears the flag: AwtoFreqInvalidate)
+    }
+    if((ucActive == 0) || (g_stAwtoFreq.ucValid == 0))
+    {
+        if(g_ucAwtoFreqArm != 0)
+        {
+            ScalerSetBit(P30_40_I_ACT_MEAS_CTRL, ~_BIT0, 0x00);     // left ACTIVE: stop ours
+            g_ucAwtoFreqArm = 0;
+        }
+        return;
+    }
+    if(g_ucAwtoFreqArm != 0)
+    {
+        g_ucAwtoFreqArm = 0;
+        g_ulAwtoFreqNow = ScalerMeasureGetInputRegionCountResult(_NOT_WAIT);
+        if(ScalerGetBit(P30_41_I_ACT_MEAS_ERROR_FLG, (_BIT7 | _BIT6)) != 0x00)
+        {
+            g_ulAwtoFreqNow = 0;                // time-out / overflow: no count this time
+        }
+        ulOld = g_stAwtoFreq.ulCount;
+        if((g_ulAwtoFreqNow != 0) && (ABSDWORD(g_ulAwtoFreqNow, ulOld) > (ulOld >> AWTO_FREQ_MOVE_SHIFT)))
+        {
+            ulOld = g_stAwtoFreq.ulVFreqmHz;
+            g_stAwtoFreq.ulCount = g_ulAwtoFreqNow;
+            AwtoFreqCalc();
+            AwtoSyncFreqMove(ulOld);
+#if(_FRC_SUPPORT == _ON)
+            AwtoTrimRearm();
+#endif
+        }
+    }
+    else if((ucCtrl & _BIT0) != 0x00)
+    {
+        return;                                 // a count that is not ours runs: leave it
+    }
+    ScalerMeasureSetInputRegionCount(_ACTIVE_REGION_TYPE);
+    g_ucAwtoFreqArm = 1;
 }

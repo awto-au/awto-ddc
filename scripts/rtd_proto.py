@@ -100,6 +100,7 @@ def parse_raw(line: str) -> Txn | None:
 # The SDK keeps HFreq in 0.1 kHz and VFreq in 0.1 Hz from the HS period (~650 measure clocks at 4K: 1 count = 0.15 %), so 60.000
 # and 59.940 both read "60.0" (60.000 even reads 60.1). Exact values come from the input active-region count the M-domain set-up
 # took (g_ulInputActiveRegionBackUp, measure clocks from the first to the last active pixel): resolution 1 in ~1.4 M at 4K.
+# The fw counts again in ACTIVE each second (#460): g_stAwtoFreq.ulCount is the newest count when valid.
 XTAL_HZ = 14_318_180                       # board crystal (4x NTSC colour burst); SDK _XTAL14318K = 14318 kHz
 MEAS_HZ = XTAL_HZ * 49 // 2 // 4           # _MEASURE_CLK: M2PLL (M 49, N 2, O 1) / P40_07 divider 4 = 87.699 MHz
 TIMING_SYMS = ("g_stMDomainInputData", "g_ulInputActiveRegionBackUp")   # + g_stAwtoFreq in images with fw/meas/freq.c
@@ -152,14 +153,14 @@ def read_timing(read, addr: dict) -> tuple[dict, dict | None, str]:
     note, extra = "", 0
     if addr.get(AWTO_FREQ_SYM) is not None:
         f = decode_awto_freq(read(addr[AWTO_FREQ_SYM], AWTO_FREQ_LEN))
-        if f["valid"] and f["count"] == count:
-            extra = f["extra"]
+        if f["valid"]:
+            count, extra = f["count"], f["extra"]     # #460: the fw re-counts in ACTIVE; the SDK copy is the set-up's
             x = exact_timing(t, count, extra, f["meas_hz"])
             dv = abs(x["vfreq_mhz"] - f["vfreq_mhz"]) if x else None
             note = (f"fw {f['vfreq_mhz'] / 1000:.3f} Hz " + ("agrees" if dv is not None and dv <= 1.5 else f"DISAGREES by {dv} mHz")
                     if x else "")
         else:
-            note = "fw exact values not valid for this count"
+            note = "fw exact values not valid (no count yet)"
     return t, exact_timing(t, count, extra), note
 
 

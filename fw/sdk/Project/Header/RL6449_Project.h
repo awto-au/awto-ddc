@@ -743,6 +743,7 @@ extern void AwtoMparts(void);
 // #216 frame-buffer DCLK fine tune after the picture is on (ScalerPLL.c AwtoTrimTask): states, log lines (E2 24 .. 3A)
 extern void AwtoTrimArm(void);
 extern void AwtoTrimStop(void);
+extern void AwtoTrimRearm(void);
 extern void AwtoTrimTask(unsigned char ucActive);
 extern void AwtoTrimLog(unsigned char ucHow, unsigned int usMs, unsigned int usOfs);
 extern void AwtoTrimCheckLog(unsigned char ucHow, unsigned int usMs, unsigned int usLast, unsigned int usStat);
@@ -848,7 +849,17 @@ typedef struct
 } StAwtoFreq;                                   // 30 B, big-endian in -be images
 extern __xdata StAwtoFreq g_stAwtoFreq;
 extern void AwtoFreqUpdate(void);
-#define AwtoFreqInvalidate()                                    (g_stAwtoFreq.ucValid = 0)
+extern __xdata unsigned char g_ucAwtoFreqArm;
+#define AwtoFreqInvalidate()                                    do { g_stAwtoFreq.ucValid = 0; g_ucAwtoFreqArm = 0; } while(0)
+// #460 input rate re-count in ACTIVE (seamless 60.000 <-> 59.940): fw/meas/freq.c AwtoFreqPoll
+extern __xdata unsigned int g_usAwtoFreqLast;
+extern __xdata unsigned long g_ulAwtoFreqNow;
+extern void AwtoFreqPoll(unsigned char ucActive);
+#define AWTO_FREQ_POLL_MS                                       1000    // start -> pop spacing: >= 2 input frames at any rate (SDK _WAIT = 2 IVS); info card refresh
+#define AWTO_FREQ_POLL(active)                                  { if((unsigned int)(isr_g_stAwtoDiag.usT2Isr - g_usAwtoFreqLast) >= AWTO_FREQ_POLL_MS) { AwtoFreqPoll(active); } }
+#define AWTO_FREQ_MOVE_SHIFT                                    15      // one DCLK fine tune offset step = 2^-15 of the clock (ScalerPLLGetNewCount): smaller = no re-trim
+#define AWTO_FREQ_CTRL_MASK                                     (_BIT7 | _BIT6 | _BIT5 | _BIT4 | _BIT3 | _BIT0)   // P30_40 source select, mode, start
+#define AWTO_FREQ_CTRL_OURS                                     (_ACTIVE_REGION_TYPE | _BIT0)    // M1, active region, started
 // Debug port: DDC on the active port speaks the Realtek debug protocol (slave 0x35) instead of DDC/CI (0x37),
 // so RTDCustomerTool / our CLI get live register access (#13). DDC/CI (ddcutil) is off while this is _ON.
 #define _AWTO_DEBUG_PORT                                        _ON
@@ -1403,6 +1414,7 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_SYNC_EV_TIMING                                     0xC5    // timing confirmed: value = H << 16 | V
 #define AWTO_SYNC_EV_VFREQ                                      0xC7    // display setting done: exact V freq, mHz (#34)
 #define AWTO_SYNC_EV_PCLK                                       0xC8    // exact pixel clock, kHz
+#define AWTO_SYNC_EV_VMOVE                                      0xC9    // #460 seamless rate change in ACTIVE: value = old V freq, mHz; C7 + C8 (new) join its row
 #define AWTO_SYNC_EV_CONSOLE                                    0xCA    // the console opened by itself
 #define AWTO_SYNC_EV_WAKE                                       0xCB    // + AWTO_WAKE_T_*: a trigger woke the monitor, arg = port
 #define AWTO_SYNC_EV_DEADPORT                                   0xDF    // #84: arg 1 = port with no cable refused, 2 = fixed port without cable -> auto search; value = port
@@ -1785,6 +1797,7 @@ extern void AwtoSyncSw(unsigned char ucId, unsigned char ucArg);
 extern void AwtoSyncDetect(unsigned char ucPort, unsigned char ucKind, unsigned char ucPre, unsigned char ucType);
 extern void AwtoSyncTiming(void);
 extern void AwtoSyncFreq(void);
+extern void AwtoSyncFreqMove(unsigned long ulOldmHz);
 // Input-sync timeline (docs/input-sync-timeline.md, sync.tsv rows F0..FC): one line per stage / decision, durations in the value
 #define AWTO_SYNC_EV_SELECT                                     0xF0    // input taken: arg AWTO_SEL_WHY_*, value port << 8 | source type (psrc)
 #define AWTO_SYNC_EV_STAGE_MS                                   0xF1    // stage took: arg AWTO_STG_*, value ms

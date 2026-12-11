@@ -147,6 +147,7 @@ static void SysMainPass(void)
     {
         SysMachineWork();                       // #162 step 3: the state's scaler work (was SysModeHandler)
         AwtoTrimTask((GET_MODE_STATE() == _MODE_STATUS_ACTIVE) ? 1 : 0);    // #216 DCLK fine tune after the picture is on
+        AWTO_FREQ_POLL((GET_MODE_STATE() == _MODE_STATUS_ACTIVE) ? 1 : 0);  // #460 input rate re-count in ACTIVE
     }
     AWTO_PSTG(AWTO_PSTG_WORK);
 

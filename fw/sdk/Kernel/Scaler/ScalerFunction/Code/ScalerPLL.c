@@ -2650,6 +2650,18 @@ void AwtoTrimArm(void)                          // the set-up's fine tune point 
 #endif
 }
 
+void AwtoTrimRearm(void)                        // #460 the input rate moved in ACTIVE: measure + trim again, as after the picture
+{
+#if((_DPLL_STRUCT_TYPE == _DPLL_STRUCT_M_N) || ((_DPLL_STRUCT_TYPE == _DPLL_STRUCT_M_N_CASCADE_N_F) && (_PANEL_STYLE != _PANEL_VBO)))
+    if((GET_MEMORY_SELECT() == _FRAME_SYNC_MEMORY) && (GET_INTERLACED_MODE() == _FALSE))
+    {
+        s_ulAwtoTrimKeyDclk = 0;                // the stored trim is for the old rate: the next set-up measures
+        s_ucAwtoTrimHow = 0;
+        s_ucAwtoTrimSt = AWTO_TRIM_ARMED;       // a trim under way starts again on the new rate
+    }
+#endif
+}
+
 void AwtoTrimTask(BYTE ucActive)                 // main loop: one step per pass, never waits; ucActive = mode state ACTIVE
 {
     WORD usLast;
