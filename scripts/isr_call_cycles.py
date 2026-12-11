@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Cycles of ONE call of the DpRx1 link-training ISR checks in the DW8051 sim (#299 / #300): Tp1Check / Tp2Check / DFECheck _EXINT0.
 
-usage: isr_call_cycles.py BIN MAP [--tree DIR] [--label L]
+usage: isr_call_cycles.py BIN MAP [--tree DIR] [--label L] [--led]
+  --led: the Timer2 ISR (SysTimerIntProc2, 1 ms) per LED mode off / on / breathe (#265): mean / max clk of LED_TICKS hot calls;
+    breathe minus on = the software breathing's cost per tick.
   Boots the image to ACTIVE (panel_sim Run, clock model at the running clock), then calls each function alone: return address
   = a stop pad, interrupts off, register / DPCD-port bytes preset, g_ucDpRx1LaneCount 1 / 2 / 4 x link rate HBR / HBR2.
   Cycle count = clk of the sim (first call = cold flash-fetch cache, third call = hot). us at the image's running CPU clock.
@@ -28,6 +30,8 @@ RET_PAD = 0x0006          # never executed otherwise: the stub there stops the r
 FUNCS = (("Tp1Check", "ScalerDpRx1Tp1Check_EXINT0", 1), ("Tp2Check", "ScalerDpRx1Tp2Check_EXINT0", 1), ("DFECheck", "ScalerDpRx1DFECheck_EXINT0", 0))
 REGS = {0xB014: 0xFF, 0x7AF1: 0x07, 0xBAC4: 0x00}      # EQ-CRC readback, Vth/Tap readback, DPCD data port
 PST = 0
+LED_MODES = (("off", 0), ("on", 1), ("breathe", 2))     # AWTO_LED_* (RL6449_Project.h); led_check.MODE_LED
+LED_TICKS = 64            # 4 breathe level steps (one per 16 ticks)
 RATES = (("HBR", 0x0A), ("HBR2", 0x14))
 
 
@@ -35,7 +39,7 @@ def say(s):
     _log_line(s, LOG, stamp_stdout=False)
 
 
-def call(run, bank, pc, arg, times=3):
+def call(run, bank, pc, arg, times=3, regs=None):
     m, c, p = run.m, run.m.core, run.m.p
     ie = c.sfr[0x28]
     c.sfr[0x28] = 0
@@ -54,7 +58,7 @@ def call(run, bank, pc, arg, times=3):
         if PST:                      # pointer-to-state parameter (R7 low, R6 high)
             c.iram[0x07], c.iram[0x06] = PST & 0xFF, PST >> 8
         p.pc = pc
-        for a, v in REGS.items():
+        for a, v in (REGS if regs is None else regs).items():
             c.xram[a] = v
         k0 = p.clk
         m.run(50_000_000)
@@ -79,12 +83,28 @@ def sym(run, new, old):
         return run.m.addr(old)
 
 
+def led_t2(run, mhz):
+    """Timer2 ISR clk per LED mode; level mid-ramp so the step path runs every 16th tick"""
+    pc = run.m.addr("SysTimerIntProc2")
+    mean = {}
+    for name, mode in LED_MODES:
+        for n, v in (("Level", 128), ("Tick", 0), ("Up", 1)):
+            run.m.wr(run.m.addr("isr_g_ucAwtoLed" + n), bytes([v]))
+        run.m.wr(run.m.addr("isr_g_ucAwtoLedMode"), bytes([mode]))
+        hot = call(run, None, pc, 0, times=LED_TICKS + 1, regs={})[1:]
+        mean[name] = sum(hot) / len(hot)
+        say(f"  T2 ISR, LED {name:7s}: mean {mean[name]:7.1f} clk, max {max(hot):4d} clk = {mean[name] / mhz:5.2f} us mean per 1 ms tick")
+    d = mean["breathe"] - mean["on"]
+    say(f"  breathing cost: {d:.1f} clk per 1 ms tick = {d / mhz:.2f} us = {d / mhz / 10:.3f} % CPU at {mhz:.2f} MHz")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("bin", type=Path)
     ap.add_argument("map", type=Path)
     ap.add_argument("--tree", default=str(ROOT))
     ap.add_argument("--label", default="")
+    ap.add_argument("--led", action="store_true")
     a = ap.parse_args()
     im = L.Image(a.bin, a.map, str(L.layout_of(a.bin, a.tree)), CM.COMMON_END)
     run = P.Run(argparse.Namespace(bin=a.bin, map=a.map, mode="1080p60", report=True, tree=a.tree))
@@ -93,6 +113,9 @@ def main() -> int:
         mhz = run.m.clock.f_cpu / 1e6
         chunks = {c["name"].lstrip("_"): c for c in im.chunks if c["kind"] == "fn"}
         say(f"{a.label or a.bin.name}: CPU clock {mhz:.2f} MHz")
+        if a.led:
+            led_t2(run, mhz)
+            return 0
         for label, fn, has_arg in FUNCS:
             c = chunks.get(fn[:31]) or chunks[fn]
             bank = None if c["addr"] < im.common else c["addr"] >> 16

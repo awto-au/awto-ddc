@@ -90,6 +90,7 @@ extern void SysMachineLedBoot(void);
 extern void SysMachineLedFlash(void);                         // AWTO_LED_FLASH until the next boot (AwtoNvFlashPrep only)
 // Timer2 ticks each millisecond.  The accumulator produces 1 kHz pulse-density PWM;
 // brightness moves one step every 16 ms for an approximately 8.2 s breathe cycle.
+// Software on purpose: pin 91 has no PWM pin-share option (regdb PIN_SHARE_CTRL35__ADION.p3d5; awto-ddc#265).
 #define AWTO_LED_T2ISR()                                        do { \
                                                                     if(isr_g_ucAwtoLedMode == AWTO_LED_BREATHE) { \
                                                                         isr_g_ucAwtoLedPhase += isr_g_ucAwtoLedLevel; \
