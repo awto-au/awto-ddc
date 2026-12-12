@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 40
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1455	11	0x404b	18
-const	_AwtoPutIniFlg_tName_10000_1552	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1456	11	0x404b	18
+const	_AwtoPutIniFlg_tName_10000_1553	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1433	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1434	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -325,7 +325,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1454	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1455	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -1722,6 +1722,7 @@ fn	_ScalerDpRx1AuxIntInitial	2	0x06f2	129
 fn	_ScalerDpRx1AuxPowerOnInitial	2	0x0773	265
 fn	_ScalerDpRx1AuxSet	2	0x5f0a	120
 fn	_ScalerDpRx1BeforeHpdToggleProc	0	0x42c2	227
+fn	_ScalerDpRx1BootHpd	0	0x7cf0	41
 fn	_ScalerDpRx1CDRCheck	4	0x6c88	166
 fn	_ScalerDpRx1ChangeDpcdVersion	2	0x087c	1152
 fn	_ScalerDpRx1ChangeHdcpDpcdCapability	2	0x5f82	31
@@ -2331,9 +2332,10 @@ fn	_SysAudioMuteProc	6	0x85bb	71
 fn	_SysAudioPowerProc	2	0x77e2	137
 fn	_SysCecHandler	8	0x9231	224
 fn	_SysColorHandler	0	0x521f	9
+fn	_SysDpBootHpd	0	0x3f2b	126
 fn	_SysDpCableDetection	0	0x5228	116
 fn	_SysDpCableStatus	0	0x529c	26
-fn	_SysDpDcOffHPDToggleProc	2	0x786b	22
+fn	_SysDpDcOffHPDToggleProc	2	0x606d	33
 fn	_SysDpJudgeHPDToggle	0	0x52b6	69
 fn	_SysDpRxHandler	0	0x52fb	66
 fn	_SysDpSourceKeepDetectingCheck	6	0x8602	10
@@ -2866,6 +2868,7 @@ fn	_vf_ladder_B	13	0x1759	158
 fn	_vf_record_A	14	0x17f7	377
 fn	_vf_record_B	13	0x17f7	377
 fn	_vo_at	11	0x8554	38
+stub	0__AwtoBootReason	0	0xa08a	8
 stub	0__AwtoConBusy	0	0xa212	8
 stub	0__AwtoConMode	0	0x3ed3	8
 stub	0__AwtoConStepRun	0	0xa21a	8
@@ -3498,6 +3501,7 @@ stub	2__ScalerTimerWDInitial	2	0xa397	8
 stub	2__SysAudioGetAudioState	2	0xa29f	8
 stub	2__SysAudioInitial	2	0xa2a7	8
 stub	2__SysAudioMuteProc	2	0xa2af	8
+stub	2__SysDpBootHpd	2	0x70d8	8
 stub	2__SysMachineRequest	2	0xa2b7	8
 stub	2__SysModeSetFreeRun	2	0xa2bf	8
 stub	2__SysPowerInitial	2	0xa2c7	8
