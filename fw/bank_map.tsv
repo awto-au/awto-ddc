@@ -781,6 +781,7 @@ fn	_AwtoMsgWait	13	0x372b	62
 fn	_AwtoMstep	1	0x9db3	161
 fn	_AwtoMsub	5	0x1f37	104
 fn	_AwtoNoCableHold	3	0x8e2b	59
+fn	_AwtoNoInLost	7	0x0802	55
 fn	_AwtoNoInPoll	7	0x0737	203
 fn	_AwtoNoInStart	7	0x3c04	72
 fn	_AwtoNvCommitSel	3	0x8f49	56
@@ -929,8 +930,6 @@ fn	_AwtoRbGetByte	2	0x9aa8	28
 fn	_AwtoRbPrime	2	0x9ac4	102
 fn	_AwtoResetCard	5	0x47e0	68
 fn	_AwtoRowHash	7	0x81b4	45
-fn	_AwtoRxPreDetect	0	0x7c76	38
-fn	_AwtoRxRescan	0	0xa43c	197
 fn	_AwtoRxStable	0	0x7d1f	40
 fn	_AwtoSaveCard	5	0x4824	63
 fn	_AwtoSaverKey	5	0x66f4	24
@@ -1069,10 +1068,6 @@ fn	_AwtoVfw_B	13	0x0010	63
 fn	_AwtoVgaDiagPower	7	0xa07c	66
 fn	_AwtoWaitLog	C	0x1fa5	376
 fn	_AwtoWaitPump	C	0x1ccf	178
-fn	_AwtoWakeHold	0	0x824a	251
-fn	_AwtoWakePoll	0	0x8345	442
-fn	_AwtoWakeRelease	0	0x84ff	74
-fn	_AwtoWakeRescan	0	0xa501	182
 fn	_AwtoWdtBite	7	0xa4a5	373
 fn	_AwtoWdtFresh	7	0xa61a	51
 fn	_AwtoWdtHang	5	0x9f68	28
@@ -3481,7 +3476,6 @@ stub	2__AwtoSyncPushL	2	0x0000	8
 stub	2__AwtoSyncPushW	2	0x0008	8
 stub	2__AwtoSyncSw	2	0xa38f	8
 stub	2__AwtoTmdsStuck	2	0xa36f	8
-stub	2__AwtoWakeHold	2	0xa357	8
 stub	2__ScalerAudioDACNormalToDepop	2	0xa207	8
 stub	2__ScalerAudioDPDigitalOutputProc	2	0xa167	8
 stub	2__ScalerAudioDpAudioEnable	2	0xa33f	8
@@ -3665,6 +3659,7 @@ stub	5__AwtoInfoRelease	5	0x033b	8
 stub	5__AwtoInputSelect	5	0xa2b1	8
 stub	5__AwtoKeyShow	5	0xa2d1	8
 stub	5__AwtoMenuForget	5	0xa341	8
+stub	5__AwtoNoInLost	5	0x66e2	8
 stub	5__AwtoNoInPoll	5	0x51f8	8
 stub	5__AwtoNoInStart	5	0xa3b1	8
 stub	5__AwtoNvFlashPrep	5	0x0333	8
@@ -3697,10 +3692,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x66e2	8
-stub	5__AwtoVfPoll	5	0x66ea	8
-stub	5__AwtoVfStart	5	0x50e5	8
-stub	5__AwtoVfWriteStart	5	0x50ed	8
+stub	5__AwtoVfArm	5	0x66ea	8
+stub	5__AwtoVfPoll	5	0x50e5	8
+stub	5__AwtoVfStart	5	0x50ed	8
+stub	5__AwtoVfWriteStart	5	0x8778	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8
