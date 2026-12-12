@@ -52,6 +52,8 @@ typedef uint32_t u32;
 #define VF_E_CRC                3
 #define VF_CRC_INIT             0xFF
 #define VF_CRC_BYTES            4
+#define VF_COPY_ID              0x01                    // VfCopyCheck argument: VFW_COPY_A / B
+#define VF_COPY_DESC            0x80                    // VfCopyCheck argument flag: descriptor only (no CRC32 pass over the copy)
 #define VF_PAGE_BLANK_FILL      VF_BLANK
 
 enum { VF_S_IDLE, VF_S_ORIENT, VF_S_HDR, VF_S_ENTRY, VF_S_PAGE, VF_S_DONE, VF_S_ERASE, VF_S_PROG, VF_S_VERIFY, VF_S_ENGINE, VF_S_ARM };
@@ -198,8 +200,8 @@ static void VfCrcRead(u32 ulA, u16 usN)                 // CRC32 state s_aucVfCr
 
 #pragma place group(vf_main)
 static u8 VfCopyCheck(u8 ucCopy)                        // 1 = the copy's descriptor + bytes + its bank's common copy are this build's (CRC32 = tcAwtoVfCrc)
-{
-    u8 XD ucBank = (ucCopy == VFW_COPY_A) ? VFW_A_BANK : VFW_B_BANK;
+{                                                       // ucCopy | VF_COPY_DESC: descriptor only, its CRC field vs this build's (boot, #466)
+    u8 XD ucBank = ((ucCopy & VF_COPY_ID) == VFW_COPY_A) ? VFW_A_BANK : VFW_B_BANK;
     u32 XD ulB = (u32)ucBank << VF_BANK_SHIFT;
     u8 XD d[VFW_DESC_B];
     u16 XD n;
@@ -213,24 +215,27 @@ static u8 VfCopyCheck(u8 ucCopy)                        // 1 = the copy's descri
     VfFlashOff();
     n = ((u16)d[VFW_D_LEN] << 8) | d[VFW_D_LEN + 1];
     if((d[VFW_D_MAGIC] != VFW_MAGIC0) || (d[VFW_D_MAGIC + 1] != VFW_MAGIC1) || (d[VFW_D_MAGIC + 2] != VFW_MAGIC2) || (d[VFW_D_MAGIC + 3] != VFW_MAGIC3) ||
-       (d[VFW_D_COPY] != ucCopy) || (d[VFW_D_BANK] != ucBank) || (n <= VFW_DESC_B) || (n > VFW_ZONE))
+       (d[VFW_D_COPY] != (ucCopy & VF_COPY_ID)) || (d[VFW_D_BANK] != ucBank) || (n <= VFW_DESC_B) || (n > VFW_ZONE))
     {
         return 0;
     }
+    if((ucCopy & VF_COPY_DESC) == 0)
+    {
+        for(i = 0; i < VF_CRC_BYTES; i++)
+        {
+            s_aucVfCrc[i] = VF_CRC_INIT;
+        }
+        AWTO_WDT_FEED(AWTO_WDT_S_POLL);
+        VfCrcRead(ulB, VFW_BASE);
+        for(i = 0; i < VFW_D_CRC; i++)
+        {
+            VF_CRC_STEP(s_aucVfCrc, d[i]);
+        }
+        VfCrcRead(ulB + VFW_BASE + VFW_DESC_B, n - VFW_DESC_B);
+    }
     for(i = 0; i < VF_CRC_BYTES; i++)
     {
-        s_aucVfCrc[i] = VF_CRC_INIT;
-    }
-    AWTO_WDT_FEED(AWTO_WDT_S_POLL);
-    VfCrcRead(ulB, VFW_BASE);
-    for(i = 0; i < VFW_D_CRC; i++)
-    {
-        VF_CRC_STEP(s_aucVfCrc, d[i]);
-    }
-    VfCrcRead(ulB + VFW_BASE + VFW_DESC_B, n - VFW_DESC_B);
-    for(i = 0; i < VF_CRC_BYTES; i++)
-    {
-        if(((u8)~s_aucVfCrc[i] != d[VFW_D_CRC + i]) || (d[VFW_D_CRC + i] != tcAwtoVfCrc[ucCopy][i]))
+        if((((ucCopy & VF_COPY_DESC) == 0) && ((u8)~s_aucVfCrc[i] != d[VFW_D_CRC + i])) || (d[VFW_D_CRC + i] != tcAwtoVfCrc[ucCopy & VF_COPY_ID][i]))
         {
             return 0;
         }
@@ -1099,18 +1104,22 @@ static void VfBoot(void)                                // first poll: which cop
     u8 XD i;
     u8 XD c = VFW_RES_SEED;
 
-    VfCopies();
-    AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
-    if((g_stAwtoVf.ucAOk == 0) || (g_stAwtoVf.ucBOk == 0))    // a writer bank from another build = an unfinished install (#437)
-    {
-        g_ucAwtoMixedBank = (g_stAwtoVf.ucAOk == 0) ? VFW_A_BANK : VFW_B_BANK;
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MIXED, g_ucAwtoMixedBank);
-    }
     for(i = 0; i < VFW_RES_N; i++)
     {
         c ^= p[i];
     }
     i = g_stAwtoVfRes.ucMagic;
+    if((i == VFW_RES_MAGIC) || (i == VFW_RES_MAGIC_V1) || (AwtoFlashedBoot() != 0))    // MIXED (#437) only after a flash / install (Dan 2026-12-12)
+    {
+        g_stAwtoVf.ucAOk = VfCopyCheck(VFW_COPY_A | VF_COPY_DESC);     // descriptors only (#466): every run checks the full CRC32 first (VfCopies)
+        g_stAwtoVf.ucBOk = VfCopyCheck(VFW_COPY_B | VF_COPY_DESC);
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
+        if((g_stAwtoVf.ucAOk == 0) || (g_stAwtoVf.ucBOk == 0))    // a writer bank from another build = an unfinished install (#437)
+        {
+            g_ucAwtoMixedBank = (g_stAwtoVf.ucAOk == 0) ? VFW_A_BANK : VFW_B_BANK;
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MIXED, g_ucAwtoMixedBank);
+        }
+    }
     if((i != VFW_RES_MAGIC) && (i != VFW_RES_MAGIC_V1))
     {
         return;                                         // cold RAM or no run before this reset

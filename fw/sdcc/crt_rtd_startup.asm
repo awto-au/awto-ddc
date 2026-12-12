@@ -31,6 +31,16 @@ ___sdcc_external_startup:
 	movx	@dptr,a
 	inc	dptr			; MCU_FFFF_PBANK_SWITCH = bank 0 (= _FLASH_PARTITION_INIT_BANK)
 	movx	@dptr,a
+	mov	dptr,#0xFDA1		; #466: code cache on before RAM init (SDK _STARTUP_SPEED_UP_SUPPORT = ScalerMcuCacheInitial here)
+	movx	a,@dptr			; MCU_FDA1_CACHE_OPTION: bit0 cache reset pulse, bit1 common bank function off
+	orl	a,#0x01
+	movx	@dptr,a
+	anl	a,#0xFC
+	movx	@dptr,a
+	mov	dptr,#0xFDA0		; MCU_FDA0_CACHE_FUNCTION bit0 cache enable
+	movx	a,@dptr
+	orl	a,#0x01
+	movx	@dptr,a
 	mov	dptr,#0xF69E		; snapshot: SFRs EICON PCON EXIF CKCON IE EIE IP EIP
 	SFRCP	0xD8
 	SFRCP	0x87
@@ -40,16 +50,22 @@ ___sdcc_external_startup:
 	SFRCP	0xE8
 	SFRCP	0xB8
 	SFRCP	0xF8
-	XFRCP	0xFFEA, 0xF6A6		; XFRs FFEA FFEB FFAA..FFAD FFE0 FFED FFEE, P0_01 HOST_CTRL
-	XFRCP	0xFFEB, 0xF6A7
-	XFRCP	0xFFAA, 0xF6A8
-	XFRCP	0xFFAB, 0xF6A9
-	XFRCP	0xFFAC, 0xF6AA
-	XFRCP	0xFFAD, 0xF6AB
-	XFRCP	0xFFE0, 0xF6AC
-	XFRCP	0xFFED, 0xF6AD
-	XFRCP	0xFFEE, 0xF6AE
-	XFRCP	0x0001, 0xF6AF
+	mov	r6,#0xA6		; XFRs FFEA FFEB FFAA..FFAD FFE0 FFED FFEE -> F6A6..F6AE (table loop: the residual area is full)
+	mov	r5,#0
+00001$:
+	mov	a,r5
+	mov	dptr,#00002$
+	movc	a,@a+dptr
+	mov	dpl,a
+	mov	dph,#0xFF
+	movx	a,@dptr
+	mov	dpl,r6
+	mov	dph,#0xF6
+	movx	@dptr,a
+	inc	r6
+	inc	r5
+	cjne	r5,#9,00001$
+	XFRCP	0x0001, 0xF6AF		; P0_01 HOST_CTRL
 	mov	dptr,#0xF69C
 	mov	a,#0x52			; 'R' 'S': snapshot valid
 	movx	@dptr,a
@@ -63,3 +79,5 @@ ___sdcc_external_startup:
 	mov	dpl,#0			; 0 = let SDCC initialise RAM (crtstart before awto-sdcc#18 reads dpl)
 	mov	r7,#0			; same, Keil convention (sc3 crtstart reads r7, awto-sdcc#18; #92)
 	ret
+00002$:
+	.db	0xEA, 0xEB, 0xAA, 0xAB, 0xAC, 0xAD, 0xE0, 0xED, 0xEE

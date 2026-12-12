@@ -372,20 +372,17 @@ __xdata BYTE g_ucAwtoMixedBank;                // unfinished video install (#437
 __xdata __at(AWTO_IMGSEEN_ADDR) BYTE g_pucAwtoImgSeen[AWTO_IMGSEEN_N];   // no-init: magic, image id 4 B, check
 static __xdata BYTE s_pucAwtoMan[4];
 
-void AwtoPostFlashCheck(void)
+static BYTE AwtoImgNew(void)                     // manifest id read into s_pucAwtoMan: 0 same as the seen record, 1 differs, 2 no committed manifest
 {
     BYTE ucI;
     BYTE ucS = AWTO_IMGSEEN_SEED ^ AWTO_IMGSEEN_MAGIC;
     BYTE ucSame;
 
     if((UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_COMMIT, 4, s_pucAwtoMan) == _FALSE) || (s_pucAwtoMan[0] != 'A') ||
-       (s_pucAwtoMan[1] != 'W') || (s_pucAwtoMan[2] != 'O') || (s_pucAwtoMan[3] != 'K'))
+       (s_pucAwtoMan[1] != 'W') || (s_pucAwtoMan[2] != 'O') || (s_pucAwtoMan[3] != 'K') ||
+       (UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_ADDR + AWTO_MAN_ID_OFS, 4, s_pucAwtoMan) == _FALSE))
     {
-        return;                                 // no committed manifest (blank, or an install between its runs)
-    }
-    if(UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_ADDR + AWTO_MAN_ID_OFS, 4, s_pucAwtoMan) == _FALSE)
-    {
-        return;
+        return 2;                               // blank, or an install between its runs
     }
     for(ucI = 1; ucI < AWTO_IMGSEEN_N - 1; ucI++)
     {
@@ -396,13 +393,37 @@ void AwtoPostFlashCheck(void)
     {
         ucSame = ucSame && (g_pucAwtoImgSeen[1 + ucI] == s_pucAwtoMan[ucI]);
     }
-    if((ucSame == 0) && ((isr_g_stAwtoWdt.ucBoot & AWTO_WDT_B_COLD) == 0))
+    return (ucSame != 0) ? 0 : 1;
+}
+
+BYTE AwtoFlashedBoot(void)                      // #466: 1 = this boot may follow a flash (new id over a warm reset, or no committed manifest)
+{
+    BYTE ucNew;
+
+    if((g_ucAwtoPostFlash & AWTO_PF_IMAGE) != 0)
+    {
+        return 1;                               // AwtoPostFlashCheck ran first and moved the seen record
+    }
+    ucNew = AwtoImgNew();
+    return (ucNew == 2) || ((ucNew == 1) && ((isr_g_stAwtoWdt.ucBoot & AWTO_WDT_B_COLD) == 0));
+}
+
+void AwtoPostFlashCheck(void)
+{
+    BYTE ucI;
+    BYTE ucS = AWTO_IMGSEEN_SEED ^ AWTO_IMGSEEN_MAGIC;
+    BYTE ucNew = AwtoImgNew();
+
+    if(ucNew == 2)
+    {
+        return;                                 // no committed manifest: nothing changes
+    }
+    if((ucNew != 0) && ((isr_g_stAwtoWdt.ucBoot & AWTO_WDT_B_COLD) == 0))
     {
         g_ucAwtoPostFlash |= AWTO_PF_IMAGE;
         AwtoSyncPushL(AWTO_SYNC_EV_CONSOLE, AWTO_PF_IMAGE + 1, ((DWORD)s_pucAwtoMan[3] << 24) | ((DWORD)s_pucAwtoMan[2] << 16) |
                       ((WORD)s_pucAwtoMan[1] << 8) | s_pucAwtoMan[0]);
     }
-    ucS = AWTO_IMGSEEN_SEED ^ AWTO_IMGSEEN_MAGIC;
     for(ucI = 0; ucI < 4; ucI++)
     {
         g_pucAwtoImgSeen[1 + ucI] = s_pucAwtoMan[ucI];

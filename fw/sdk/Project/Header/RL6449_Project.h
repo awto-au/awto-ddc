@@ -1364,6 +1364,7 @@ typedef char tAwtoVfResPin[(AWTO_VFRES_ADDR == 0xF531) ? 1 : -1];     // pinned:
 extern __xdata unsigned char g_ucAwtoPostFlash;    // != 0: this boot came after a flash; the console holds AWTO_CON_FLASH_HOLD_MS
 extern __xdata unsigned char g_ucAwtoMixedBank;    // != 0: that writer bank is from another build (VfBoot, #437): console held, red row
 extern void AwtoPostFlashCheck(void);
+extern unsigned char AwtoFlashedBoot(void);          // #466: 1 = boot after a flash / an unfinished install (writer copy check due)
 extern unsigned char AwtoConMode(void);             // console_mode as the console acts on it (Off -> Until signal after a flash)
 extern void AwtoConVfRow(void);                     // fw/osd/console_log.c: latch the writer progress row (#416)
 extern __xdata __at(AWTO_SYNC_ADDR) StAwtoSync g_stAwtoSync;
@@ -2043,6 +2044,8 @@ extern __xdata unsigned char g_ucAwtoConStep;   // stepped boot console open (fw
 #ifndef AWTO_PS_CABLE_SDK
 #define AWTO_PS_CABLE_SDK()                                     _TRUE   // no #144 wake poll (sync log off)
 #endif
+// #466: code cache on in fw/sdcc/crt_rtd_startup.asm (before RAM init), not in ScalerMcuInitial (SDK speed-up option)
+#define _STARTUP_SPEED_UP_SUPPORT                               _ON
 #ifndef _AWTO_BOOT_PANEL_EARLY
 #define _AWTO_BOOT_PANEL_EARLY                                  _ON
 #endif
