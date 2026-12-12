@@ -172,6 +172,7 @@ for _k in ("keys", "wdt", "wake", "crash", "monitor", "conwrap", "edgesweep"):  
     LIMIT_OF[_k + "_full"] = LIMIT_OF.get(_k, LIMIT_S)
 LIMIT_OF["crash"] = LIMIT_OF["crash_full"] = 60
 LIMIT_OF["vflash"] = 170                  # 3x the cold run (56 s wall, 36 cases incl. the #403 arm + manifest cases, 2026-12-02)
+LIMIT_OF["vflash_full"] = 195             # 3x the ~65 s cold run (#485: fell back to LIMIT_S before)
 LIMIT_OF["edgesweep_full"] = 260          # 3x the cold run (86 s wall at load 22, 2026-11-27)
 SKIP_IF_MISSING["monitor_real"] = SKIP_IF_MISSING["monitor"]
 LIMIT_OF["monitor_real"] = 90
@@ -245,6 +246,7 @@ def gates(b: Path, m: Path, ref, tree):
     mt = Path(m).read_text(errors="replace")
     if " _set_sdk_prepare" in mt:
         g["rgb"] = [*PY, f"{s}/rgb_controls_sim.py", b, m]
+        g["persist"] = [*PY, f"{s}/settings_persist_sim.py", b, m]     # #486: set -> save -> gate / test reset / prepare -> reboot keeps the values
     if " _menu_diag" in mt:                    # #67 images: menu walk + MCCS over the spare DDC engine
         # with video (osd_render session, 1080p60 ACTIVE): without it the main loop sits in the SDK's DP RX PHY CTS routine (sim: the
         # PHY registers read 0) and the mailbox goes silent after a few seconds (#88); earlier images only passed because the

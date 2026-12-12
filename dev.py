@@ -457,14 +457,32 @@ def _say(msg: str) -> None:
         print(ln if _ISO_START.match(ln) or not ln.strip() else f"{_stamp()}  {ln}", flush=True)
 
 
+def _devices_json() -> Path:
+    return _devices_json_of(REPO)
+
+
+@functools.lru_cache(maxsize=None)
+def _devices_json_of(repo: Path) -> Path:
+    """One unit table for every worktree: the main checkout's (#486: a stale worktree copy re-applied old unit settings
+    after its flashes; as flash_state.manifest_path, #434). Not a git checkout (tests) / no main copy: this checkout's."""
+    own = repo / "scripts/devices.json"
+    try:
+        c = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=repo, capture_output=True,
+                           text=True, timeout=5, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return own
+    p = Path(c).parent / "scripts/devices.json"
+    return p if p.is_file() else own
+
+
 def _units() -> dict:
-    return json.loads((REPO / "scripts/devices.json").read_text())["units"]
+    return json.loads(_devices_json().read_text())["units"]
 
 
 def _references() -> dict:
     """devices.json `reference`: monitors that are not awto units (#390); a table without the file (tests) has none"""
     try:
-        return json.loads((REPO / "scripts/devices.json").read_text()).get("reference", {})
+        return json.loads(_devices_json().read_text()).get("reference", {})
     except OSError:
         return {}
 
@@ -1352,12 +1370,15 @@ def _isp_halted(bus: int) -> bool:
         return False
 
 
-@command("reboot the scaler MCU over ISP (0xEE <- 0x02), <1 s; falls back to nothing: use power-cycle if 0x4A is silent",
+@command("reboot the scaler MCU over ISP (0xEE <- 0x02), <1 s, after the flash prepare (pending settings saved, #486); falls back to nothing: use power-cycle if 0x4A is silent",
          args="[--unit N]", kind="action")
 def cmd_reset(extra: list[str]) -> int:
     _layout_watch()
     _n, u = _unit(extra)
     _done(extra, "reset")
+    m = _flashed(u).get("map")      # #486: the 0xEE reset is unseen by the firmware: pending settings saved first (= flash prepare)
+    if not m or _py("settings_keep.py", "prepare", "--bus", str(_bus(u)), "--serial", u["serial"], "--map", str(m)):
+        log("reset: settings prepare not done (no map / failed, tmp/logs/settings_keep.log): a pending settings save may be lost", "WARN")
     rc = _py("rtd_reset.py", _bus(u), "--serial", u["serial"])
     if rc == 0:
         _host_time_now(_n)

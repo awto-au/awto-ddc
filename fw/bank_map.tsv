@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1459	11	0x404b	18
-const	_AwtoPutIniFlg_tName_10000_1556	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1460	11	0x404b	18
+const	_AwtoPutIniFlg_tName_10000_1557	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1437	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1438	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -325,7 +325,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1471	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1472	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -785,6 +785,7 @@ fn	_AwtoNvLoad	3	0x9123	298
 fn	_AwtoNvLog	3	0x924d	440
 fn	_AwtoNvMark	C	0x1e19	52
 fn	_AwtoNvPendingColor	3	0x33f4	69
+fn	_AwtoNvResetFlush	3	0x348c	23
 fn	_AwtoNvService	3	0x9405	842
 fn	_AwtoNvSnap	6	0xa184	144
 fn	_AwtoNvTestWrite	5	0x5936	44
@@ -1902,7 +1903,7 @@ fn	_ScalerGlobalIDDomainDBSetTriggerEvent	1	0x11a4	316
 fn	_ScalerGlobalIDomainDBApply	C	0x0a16	19
 fn	_ScalerGlobalIRQControl	2	0x719f	33
 fn	_ScalerGlobalOsdInitial	9	0x4d7a	57
-fn	_ScalerGlobalOsdSetup	2	0x606d	57
+fn	_ScalerGlobalOsdSetup	2	0x7894	57
 fn	_ScalerGlobalResetProc	0	0x47b4	162
 fn	_ScalerGlobalSetIRQControl	2	0x71c0	14
 fn	_ScalerGlobalSystemClkSel	2	0x71ce	135
@@ -2343,7 +2344,7 @@ fn	_SysColorHandler	0	0x521f	9
 fn	_SysDpBootHpd	0	0x3f2b	126
 fn	_SysDpCableDetection	0	0x5228	116
 fn	_SysDpCableStatus	0	0x529c	26
-fn	_SysDpDcOffHPDToggleProc	2	0x60ae	33
+fn	_SysDpDcOffHPDToggleProc	2	0x606d	33
 fn	_SysDpJudgeHPDToggle	0	0x52b6	69
 fn	_SysDpRxHandler	0	0x52fb	66
 fn	_SysDpSourceKeepDetectingCheck	6	0x8602	10
@@ -2767,7 +2768,7 @@ fn	_set_ap_backlight	6	0xc2e8	60
 fn	_set_ap_black_level	6	0xc324	60
 fn	_set_ap_colour_reset	6	0x9be6	19
 fn	_set_ap_colour_temp	6	0xa80f	85
-fn	_set_ap_contrast	3	0x348c	60
+fn	_set_ap_contrast	3	0x34a3	60
 fn	_set_ap_debug_msgs	13	0x6c0c	38
 fn	_set_ap_debug_popup	9	0x85e8	13
 fn	_set_ap_defaults	6	0x9bf9	11
@@ -3499,12 +3500,12 @@ stub	2__ScalerMeasureTimingChange	2	0xa28f	8
 stub	2__ScalerMemoryKeepEnter	2	0xa19f	8
 stub	2__ScalerMemoryKeepWake	2	0x0054	8
 stub	2__ScalerMemoryUpTail	2	0x005c	8
-stub	2__ScalerOsdFontWindowVericalAlignemnt	2	0x7255	8
-stub	2__ScalerOsdGlobalDoubleBuffer	2	0x725d	8
-stub	2__ScalerOsdPositionOffset	2	0x60a6	8
-stub	2__ScalerOsdPositionOffsetCorrection	2	0x7275	8
-stub	2__ScalerOsdVerticalStartSelect	2	0x7265	8
-stub	2__ScalerOsdWriteAllByte	2	0x726d	8
+stub	2__ScalerOsdFontWindowVericalAlignemnt	2	0x786b	8
+stub	2__ScalerOsdGlobalDoubleBuffer	2	0x7873	8
+stub	2__ScalerOsdPositionOffset	2	0x7255	8
+stub	2__ScalerOsdPositionOffsetCorrection	2	0x78dd	8
+stub	2__ScalerOsdVerticalStartSelect	2	0x78cd	8
+stub	2__ScalerOsdWriteAllByte	2	0x78d5	8
 stub	2__ScalerPinshareConfig	2	0xa297	8
 stub	2__ScalerPinshareInitial	2	0xa1c7	8
 stub	2__ScalerSyncPowerProc	2	0xa237	8
@@ -3539,7 +3540,7 @@ stub	2__UserInterfaceGetForcePSStatus	2	0xa1ef	8
 stub	2__UserInterfaceGetLogoStatus	2	0xa1f7	8
 stub	2__UserInterfacePowerSwitch	2	0xa1ff	8
 stub	2__set_get	2	0xa337	8
-stub	3__AwtoColourStoreOnly	3	0x34c8	8
+stub	3__AwtoColourStoreOnly	3	0x34df	8
 stub	3__AwtoMsg0	3	0xa36e	8
 stub	3__AwtoPortSelect	3	0xa40e	8
 stub	3__AwtoSaveCard	3	0xa3e6	8
@@ -3642,9 +3643,10 @@ stub	5__AwtoKeyShow	5	0xa2d1	8
 stub	5__AwtoMenuForget	5	0xa341	8
 stub	5__AwtoNvFlashPrep	5	0x0333	8
 stub	5__AwtoNvLoad	5	0xa2d9	8
+stub	5__AwtoNvResetFlush	5	0x94af	8
 stub	5__AwtoNvService	5	0xa2e1	8
 stub	5__AwtoNvWrite	5	0xa2e9	8
-stub	5__AwtoOsdEnsure	5	0x3aab	8
+stub	5__AwtoOsdEnsure	5	0x47d4	8
 stub	5__AwtoOsdRoll	5	0xa389	8
 stub	5__AwtoOsdShow	5	0xa039	8
 stub	5__AwtoOsdTestReset	5	0xa309	8
@@ -3669,10 +3671,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x47d4	8
-stub	5__AwtoVfPoll	5	0x51f8	8
-stub	5__AwtoVfStart	5	0xa3b1	8
-stub	5__AwtoVfWriteStart	5	0x66e2	8
+stub	5__AwtoVfArm	5	0x51f8	8
+stub	5__AwtoVfPoll	5	0xa3b1	8
+stub	5__AwtoVfStart	5	0x66e2	8
+stub	5__AwtoVfWriteStart	5	0x66ea	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8
@@ -3686,7 +3688,7 @@ stub	5__ScalerDpGetLinkRate	5	0xa0b1	8
 stub	5__ScalerDpInitial	5	0xa0b9	8
 stub	5__ScalerGlobalIRQControl	5	0xa0c1	8
 stub	5__ScalerLDOPowerControl	5	0xa051	8
-stub	5__ScalerMcuDdcRamEnable	5	0x94af	8
+stub	5__ScalerMcuDdcRamEnable	5	0x3aab	8
 stub	5__ScalerMemoryPowerControl	5	0xa0c9	8
 stub	5__ScalerOsdDrawWindow	5	0xa031	8
 stub	5__ScalerOsdWriteAllByte	5	0xa041	8

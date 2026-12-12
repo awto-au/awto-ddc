@@ -3460,6 +3460,7 @@ void AwtoDiagTestCmd(void)
 #if(_AWTO_WDT == _ON)
     else if((ucCmd >= 0x4C) && (ucCmd <= 0x4E))         // #131 watchdog test hangs: 4C spin, 4E spin with EA off (4D gone, #138)
     {
+        AwtoNvResetFlush();                             // #486: a pending settings save is written before the test reset
         AwtoWdtHang(ucCmd - 0x4C);
     }
     else if((ucCmd == 0x49) || (ucCmd == 0x4F))         // #138 WDT probe for unit 2: 49 normal mode, 4F timer mode
