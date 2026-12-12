@@ -94,6 +94,7 @@ enum { VF_S_IDLE, VF_S_ORIENT, VF_S_HDR, VF_S_ENTRY, VF_S_PAGE, VF_S_DONE, VF_S_
 #define VF_EV_RES_BAD           0x25                    // a run record (known version) whose check byte fails: cleared, logged
 #define VF_EV_ARM_BAD           0x26                    // armed run at VF_ARM_LIMIT_MS: what the last ladder probe saw (VF_W_ORIENT / VF_W_RANGE)
 #define VF_EV_MIXED             0x27                    // boot: a writer bank is not this build's (value = the bank)
+#define VF_EV_RES_DONE          0x29                    // clean boot after a video flash, one line (#497): + 0 copy A, + 1 copy B; value = sectors << 16 | ms
 #define VF_EV_RES_FLAGS         0x28                    // the run's ucWrFlags when it failed or retried a sector (#485)
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
@@ -1106,6 +1107,7 @@ static void VfBoot(void)                                // first poll: which cop
     u8 XD *p = (u8 XD *)&g_stAwtoVfRes;
     u8 XD i;
     u8 XD c = VFW_RES_SEED;
+    u8 XD ucQuiet = 0;
 
     for(i = 0; i < VFW_RES_N; i++)
     {
@@ -1116,7 +1118,11 @@ static void VfBoot(void)                                // first poll: which cop
     {
         g_stAwtoVf.ucAOk = VfCopyCheck(VFW_COPY_A | VF_COPY_DESC);     // descriptors only (#466): every run checks the full CRC32 first (VfCopies)
         g_stAwtoVf.ucBOk = VfCopyCheck(VFW_COPY_B | VF_COPY_DESC);
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
+        ucQuiet = (u8)(((i == VFW_RES_MAGIC) || (i == VFW_RES_MAGIC_V1)) && (g_stAwtoVf.ucAOk != 0) && (g_stAwtoVf.ucBOk != 0));   // one line below (#497)
+        if(ucQuiet == 0)
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
+        }
         if((g_stAwtoVf.ucAOk == 0) || (g_stAwtoVf.ucBOk == 0))    // a writer bank from another build = an unfinished install (#437)
         {
             g_ucAwtoMixedBank = (g_stAwtoVf.ucAOk == 0) ? VFW_A_BANK : VFW_B_BANK;
@@ -1131,6 +1137,10 @@ static void VfBoot(void)                                // first poll: which cop
     g_ucAwtoPostFlash |= AWTO_PF_VFLASH;                // the console holds AWTO_CON_FLASH_HOLD_MS (Dan 2026-12-09)
     if(g_stAwtoVfRes.ucCheck != c)
     {
+        if(ucQuiet != 0)
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
+        }
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_BAD, i);
         return;
     }
@@ -1143,6 +1153,15 @@ static void VfBoot(void)                                // first poll: which cop
     g_stAwtoVf.ucWrCopy = g_stAwtoVfRes.ucCopy;
     g_stAwtoVf.usWrMs = g_stAwtoVfRes.usMs;
     g_stAwtoVf.ucSeq = g_stAwtoVfRes.ucSeq + 1;         // the host waits for a new seq, as without the reset
+    if((ucQuiet != 0) && (g_stAwtoVf.ucState == VF_ST_OK) && ((g_stAwtoVfRes.ucFlags & VF_WR_F_RETRY) == 0))
+    {
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_DONE + (g_stAwtoVfRes.ucCopy & 1), ((DWORD)g_stAwtoVfRes.usSecDone << 16) | g_stAwtoVfRes.usMs);
+        return;
+    }
+    if(ucQuiet != 0)
+    {
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
+    }
     if(g_stAwtoVf.ucState == VF_ST_OK)
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_OK, g_stAwtoVfRes.ucCopy);

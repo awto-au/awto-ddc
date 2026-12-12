@@ -161,7 +161,7 @@ def main() -> int:
     check(all(r2.fl.mem[s * F.SECTOR:(s + 1) * F.SECTOR] == new[s * F.SECTOR:(s + 1) * F.SECTOR] for s in secs),
           "flash == NEW in every changed sector")
     check(m2 is not None and m2.image_id == FM.image_id(shared), "device manifest = NEW's (shared image), valid", why)
-    check(any("writer copies:3" in ln for ln in ln2) and not any("MIXED" in ln or "another build" in ln for ln in ln2),
+    check(any("boot after a flash (video)" in ln and "copies A bank 14 + B bank 13 ok" in ln for ln in ln2) and not any("MIXED" in ln or "another build" in ln for ln in ln2),
           "boot after run 2 (good install): descriptor check, both copies ok, no MIXED (#466)", str([ln for ln in ln2 if "copies" in ln]))
 
     # ---- #466: an ordinary warm reset after the install: no writer copy check at all

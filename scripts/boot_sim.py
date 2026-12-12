@@ -118,7 +118,7 @@ class Run:
                 inn = (v2 & 0xFFFF) if eid == 0x11 else (v2 & 0xFFFFFF)
                 if abs(((t2 - t1) & 0xFFFF) - inn) > TIME_SLACK_MS:
                     bad.append(f"{a1:02X}@{t1} -> {a2:02X}@{t2}: {inn} ms in, lines {(t2 - t1) & 0xFFFF} ms apart")
-            self.check(len(tr) > 1 and not bad, f"{name} lines carry their transition time (+-{TIME_SLACK_MS} ms)", "; ".join(bad[:4]))
+            self.check((len(tr) > 1 or name == "backlight") and not bad, f"{name} lines carry their transition time (+-{TIME_SLACK_MS} ms)", "; ".join(bad[:4]))
 
     def episode(self):
         return S.decode(S.read_ring(self.m.rd, self.ring), self.rows)
@@ -183,7 +183,7 @@ def main():
         r.check(txt.count("console opened") == 1, "one 'console opened' line (survived display setting, no reopen)",
                 f"{txt.count('console opened')}")
         r.check("0.0 MHz" not in txt and "TMDS predetect on (clock not measured yet)" in txt, "HDMI scan: predetect line without a clock value, no 0.0 MHz line")
-        for want in ("power on", "backlight on delay", "timing ", "->DISPLAY SETTING:", "->ACTIVE:"):
+        for want in ("power on", "backlight on at", "timing ", "->DISPLAY SETTING:", "->ACTIVE:"):
             r.check(want in txt, f"power-on log has '{want}'")
         r.machine_times(h["events"])
         r.bus.dbg_link_on()                         # #79 images: 0x35 parked off the host port until this

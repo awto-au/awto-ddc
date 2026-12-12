@@ -45,7 +45,7 @@ PANEL = {"T4": 250, "T5": 20, "T6": 900}
 # sim 27-30 ms x1.25 = 38.
 BL_DELAY_MS, BL_PASS_MS = 120, 38
 STREAM_LINE = (0x11, 0x34)                                   # sync.tsv 'panel:in LINK for ...->VIDEO: ..., stream on'
-M2PLL_LINE = (0xD1, 0x03)                                    # sync.tsv 'boot:MCU set up (M2PLL clock, ...)'
+M2PLL_LINE = (0xD2, 0x01)                                    # sync.tsv MCU init row (Timer2 start, #497)
 # Phase bounds (firmware ms; expiry = FAIL): cold boot to ACTIVE sim ~0.9 s (s2-1) x ~2; power off = T4 + T5 + T6 + flash
 # flush, sim worst x1.25 (#54); signal-loss hold: L1 needs one judge run (10 ms slow path) + a pass; settle 1 s.
 BOOT_INSTR = 160_000_000
@@ -53,7 +53,7 @@ BOOT_INSTR = 160_000_000
 OFF_MS, ON_MS, SETTLE_MS, HOLD_MS, PS_MS, WAKE_MS = 1810, 3000, 1000, 1500, 3000, 5500
 STEP = 20_000
 LINE_SLACK_MS = 3      # pin edge -> its transition line: the line is pushed right after the action (pin, DPTx call), ~1 ms x3
-EDGE_LINES = {("VDD pin", 1): (0x01,), ("VDD pin", 0): (0x1B, 0x2B, 0xAB), ("BL pin", 1): (0xC1, 0xC2, 0xD1), ("BL pin", 0): (0xCC,)}
+EDGE_LINES = {("VDD pin", 1): (0x01,), ("VDD pin", 0): (0x1B, 0x2B, 0xAB), ("BL pin", 1): (0xC1, 0xC2, 0xD1, 0xE1, 0xE6, 0xE7), ("BL pin", 0): (0xCC,)}
 
 
 def say(s):

@@ -748,7 +748,7 @@ def dual_cases(r: Run, cases: list[str]) -> None:
                     f"{case}: flash == the image in every listed sector")
             r.check(v["a_ok"] == 1 and v["b_ok"] == 1 and VW.copy_ok(bytes(fl.mem), "a", want["a"]) and VW.copy_ok(bytes(fl.mem), "b", want["b"]),
                     f"{case}: both copies check out after the boot (firmware + host)")
-            r.check(any("before this reset:copy" in ln for ln in r.sys_lines()), f"{case}: boot line 'write before this reset' logged")
+            r.check(any("boot after a flash (video)" in ln and "written + verified" in ln for ln in r.sys_lines()), f"{case}: one boot line 'boot after a flash (video)' logged (#497)")
         elif case in ("d-a-own", "d-b-own"):
             r.check(v["state"] == ST_FAIL and v["why"] == W_GUARD and not fl.erases and not fl.programs and r.reset_seen == 0,
                     f"{case}: sector of bank {own} refused by {key.upper()}'s guard before any erase", str(v))

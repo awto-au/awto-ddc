@@ -17,7 +17,6 @@
 #   pins  value = changed mask << 8 | levels (bit n = D(n+1)) -> "D1 low, D2 high, D3 high" (#359: one line per poll)
 #   msn   two % marks: value = number << 16 | ms -> "0ms" ... "6" (#359 EDID load)
 #   ms3   value = three parts' ms from bit 23 -> "3/0/12" (255 = "255+"); #216 AwtoMparts: a step's lines share one console row
-#   iniflg INITIAL flags (93): arg = flags seen (bit 0 source, 1 mode, 2 OSD, 3 other), value = their last ms / 4, one byte each from bit 31 -> " source 36ms, mode 36ms"
 #   visit search visit (F3): arg bit 7 = reached (bit 0 predetect on, bit 1 cable), else left (bit 2 predetect seen, bit 1 port disabled, bit 3 dwell re-armed), value = predetect edges << 24 | port << 16 | ms on the port
 #   pass  main-loop stage timing (#311), the fmt prints the whole line (words + stage names: RL6449_Project.h AWTO_PSTG_NAMES): 96 slow: arg = stage id, value = state << 24 | count << 16 | ms -> "slow pass stage OSD handler took 268ms in INITIAL (#1)"; 97 boot passes: arg = stage, value = state << 24 | ms -> "boot passes:INITIAL longest 268ms in stage OSD handler"
 #   pms   value = port << 16 | ms -> "D2, 188ms"   psrc  value = port << 8 | source type -> "D2 HDMI"   rms  value = register << 16 | ms -> "71A4 40ms"
@@ -85,18 +84,16 @@ BA	25	n	flash frame write before this reset:run record unreadable (magic %, chec
 BA	26	n	flash frame armed:no frame ladder at DDR line 0 in time, last probe why % (6 none, 17 ladder in the wrong range: limited-range / YCbCr host output)	warning
 BA	27	n	MIXED image:bank % is from another build (unfinished video install: run its resume command)	error
 BA	28	n	flash frame write before this reset:flags % (1 erased, 4 verified, 8 status register open, 16 byte path, 32 WRSR, 64 a sector retried)	warning
+BA	29	msn	boot after a flash (video):flash frame writer copies A bank 14 + B bank 13 ok, copy A written, phase took %, % sector(s) written + verified	flash
+BA	2A	msn	boot after a flash (video):flash frame writer copies A bank 14 + B bank 13 ok, copy B written, phase took %, % sector(s) written + verified	flash
 D0	01	-	boot:cold power-up (RAM canary gone)	boot
 D0	02	pc	boot:watchdog bite, %	error
 D0	03	-	boot:warm reset (RAM canary kept), no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning
 D0	04	-	boot:watchdog probe reset (test cmd 0x49 / 0x4F)	warning
 D0	05	-	boot:hardware watchdog reset, no capture (an early warning IRQ came)	error
 D1	01	-	boot:main() entered	boot
-D1	02	-	boot:GPIO set up	boot
-D1	03	-	boot:MCU set up (M2PLL clock, flash clock, code banks, Timer2 tick)	boot
-D1	04	-	boot:pin functions set	boot
 D1	06	-	boot:first main-loop pass	boot
-D2	01	n	MCU init:crystal clock, watchdog N = %	boot
-D2	02	ms	Timer2 1ms tick running, % after the reset	boot
+D2	01	msn	MCU init:crystal clock, Timer2 1ms tick running % after the reset, watchdog N = %	boot
 D2	03	wdt	watchdog run-time:%	timing
 D4	01	ms	NVRAM save start (since the last poke %)	flash
 D4	02	ms	NVRAM save end (since the last poke %)	flash
@@ -192,7 +189,6 @@ B1	*	port	HPD high again after {AWTO_TMDS_HPD_LOW_MS}ms (TMDS recover)
 C1	*	port	TMDS predetect on (clock not measured yet)
 C6	*	portmhz1	TMDS clock % measured	timing
 C2	*	portdp	DP link % detected
-C3	*	portsrc	scan done:%
 C4	*	port	signal lost	error
 C5	*	portres	timing %	timing
 C7	*	porthz3	refresh %	timing
@@ -205,13 +201,11 @@ CB	*	port	cable plugged in:wake
 CC	*	port	EDID read while asleep:wake
 E7	*	port	EDID read
 FA	05	pins	HPD: %	timing
-FA	02	n	EDID channels on:HPD pin mask % (bit0 = D1)	timing
-FA	03	msn	EDID load: took % (HPD mask %)	timing
+FA	03	msn	EDID load: took % (HPD mask %, bit0 = D1), channels on	timing
 FA	10	pins	cable pin: %	timing
 FA	12	vport	% TMDS clock lost	timing
 FA	13	vport	% TMDS clock stable	timing
 FA	14	vport	% DP link down	timing
-FA	15	vport	% DP link trained	timing
 FA	19	vport	% DP AUX seen	timing
 E8	01	n	OSD SRAM probe done:% addresses written and read back from M1 / M2 on the MCU, results in g_stAwtoOsdProbe
 E8	03	-	OSD SRAM probe refused:the OSD is on	warning
@@ -483,9 +477,6 @@ FB	11	rms	EXPIRED poll of register (hex) + took:%	error
 FB	02	rms	slow wait for event (hex) + took:%	warning
 FB	12	rms	EXPIRED wait for event (hex) + took:%	error
 FC	01	pms	DP link trained:% after the loop first saw it training	timing
-93	00	ms2	INITIAL:first exit check at %, longest gap between checks %	timing
-93	*	iniflg	INITIAL:SDK flags set until:%	timing
-94	01	ms2	ACTIVE wait:timing confirmed by {AWTO_ACT_CONFIRM_IVS} IVS at %, panel ready %	timing
 94	10	ms2	ACTIVE frame confirm EXPIRED:no IVS in % (limit %), back to search	warning
 94	11	ms2	ACTIVE frame confirm EXPIRED:IVS seen, no fresh measure in % (limit %), back to search	warning
 95	*	portms	search dwell re-armed, % after reaching	warning
@@ -495,7 +486,6 @@ FC	01	pms	DP link trained:% after the loop first saw it training	timing
 9B	01	x	key down at boot, ignored until released:mask %	warning
 96	45	msn	flash mode:test cmd stage longest pass %, % pass(es) over {AWTO_PSTG_SLOW_MS} ms (one line per run, #416)	timing
 96	*	pass	%	warning
-97	*	pass	%	timing
 98	01	x	MCU_DC port A: reserved command cleared (CMD << 8 | LEN = %), port free again	error
 98	02	msn	note text not stored: MCU_DC port A busy for % (limit % ms)	error
 98	*	n	log overflow: % lines lost (DDR busy; 255 = 255 or more)	error

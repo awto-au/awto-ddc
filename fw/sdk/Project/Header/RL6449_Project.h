@@ -1432,7 +1432,6 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_SYNC_EV_TMDS                                       0xC1    // predetect on, HDMI (clock not measured yet)
 #define AWTO_SYNC_EV_TMDS_CLK                                   0xC6    // HDMI freq detector stable: value = measured TMDS clock, 0.1 MHz
 #define AWTO_SYNC_EV_DP                                         0xC2    // predetect on, DP: value = link rate << 8 | lanes (DPCD 100h / 101h)
-#define AWTO_SYNC_EV_SCAN                                       0xC3    // scan found a source: value = SDK source type
 #define AWTO_SYNC_EV_LOST                                       0xC4    // predetect off
 #define AWTO_SYNC_EV_TIMING                                     0xC5    // timing confirmed: value = H << 16 | V
 #define AWTO_SYNC_EV_VFREQ                                      0xC7    // display setting done: exact V freq, mHz (#34)
@@ -1847,9 +1846,7 @@ extern void AwtoSyncFreqMove(unsigned long ulOldmHz);
 #define AWTO_SYNC_EV_SDONE                                      0xEF    // sync DONE at ACTIVE: arg = port idx | kind << 2 | scan retries << 4 | PHY set-ups / DP trainings << 6 (each 0..3), value = scan ok ms << 20 | timing ms << 8 | PHY / link ms (docs/sync-log-design.md)
 #define AWTO_SYNC_EV_SFAIL                                      0xFE    // sync FAILED: arg = reason (AWTO_SD_WHY_* or the last scan code), value port << 16 | ms
 #define AWTO_SYNC_EV_SLINK                                      0xFF    // link health once after ACTIVE: arg = port idx | kind << 2 | flags << 4, value = ms << 24 | HDMI errors ch0 / 1 / 2 or DP rate / DPCD 202 / 203
-#define AWTO_SYNC_EV_INITX                                      0x93    // INITIAL exit: arg 0 = gap << 16 | first check ms (ms2); arg = flags seen (bit 0 source, 1 mode, 2 OSD, 3 others): value = last ms / 4 per flag from bit 31
-#define AWTO_SYNC_EV_ATAIL                                      0x94    // display setting done -> ACTIVE: arg AWTO_ATAIL_*, value = panel video ready ms << 16 | ACTIVE ready ms, both since the display setting ended
-#define AWTO_ATAIL_CONFIRMED                                    0x01    // ATAIL arg: ACTIVE ready by the frame confirm (#467, the only way to ACTIVE)
+#define AWTO_SYNC_EV_ATAIL                                      0x94    // ACTIVE frame confirm EXPIRED: arg AWTO_ATAIL_EXPIRED | IVS edges seen
 #define AWTO_ATAIL_EXPIRED                                      0x10    // ATAIL arg | IVS edges seen: the frame confirm expired, back to search; value = limit << 16 | ms
 #define AWTO_ACT_CONFIRM_IVS                                    1       // #467 IVS edges after display setting ready, then a measure popped after the last one (Dan 2026-12-12: one frame)
 extern __xdata unsigned char g_ucAwtoMeasPops;                  // #467 off-line measure pops in ScalerMeasureTimingChange (8-bit count)
@@ -1857,7 +1854,6 @@ extern __xdata unsigned char g_ucAwtoMeasPops;                  // #467 off-line
 #define AWTO_SYNC_EV_DWELL                                      0x95    // arg = port: predetect re-armed the search dwell (SDK reactive time); value = ms since the search reached the port
 #define AWTO_SYNC_EV_HPDLONG                                    0x9A    // arg = port: HPD held low, raised again after value ms (SDK long-HPD event; #193)
 #define AWTO_SYNC_EV_PASSSLOW                                   0x96    // arg = stage AWTO_PS_*; value = state << 24 | per-boot count << 16 | ms: one main-loop segment >= AWTO_PS_SLOW_MS (#311)
-#define AWTO_SYNC_EV_PASSBOOT                                   0x97    // arg = stage that owned the longest pass of a state; value = state << 24 | ms (count byte 0), once per boot after ACTIVE (#311)
 #define AWTO_SYNC_EV_FASTWAKE                                   0x99    // #313 fast wake: arg 4 = judge memory check failed (value = AwtoFastScalerStatus << 8 | memory check failed), arg 1 = try failed (value = status << 16 | reason << 8 | try; reason bits as AWTO_SW_EV_FAST_WHY, 6 = FIFO), 2 = hold started (value = try counter found)
 #define AWTO_SYNC_EV_LOGLOST                                    0x98    // DRAM log: value = lines dropped before this one (tail full of pending lines in a path that cannot write the DDR)
 // #311 main-loop stage timing: AWTO_PSTG(id) after each stage; Timer2 ms (usT2Isr). Names: sync.tsv table 19 args 0x20 + id.
@@ -1914,7 +1910,6 @@ extern __xdata unsigned int g_usAwtoPsT0;       // usT2Isr at the pass start
 extern void AwtoPassStamp(unsigned char ucId);
 extern void AwtoPassSlow(unsigned char ucId);
 extern void AwtoPassEnd(void);
-extern void AwtoPassReport(void);
 extern unsigned char AwtoSysStateNow(void);
 #define AWTO_PSTG_NOW(v)                                          { do { (v) = isr_g_stAwtoDiag.usT2Isr; } while((v) != isr_g_stAwtoDiag.usT2Isr); }   // 16-bit read torn by the ISR: read again
 #define AWTO_PSTG_BEGIN()                                         { unsigned int usPs_; AWTO_PSTG_NOW(usPs_); g_usAwtoPsLast = g_usAwtoPsT0 = usPs_; }
@@ -1924,7 +1919,6 @@ extern unsigned char AwtoSysStateNow(void);
 #define AWTO_VISIT_DWELL                                        0x08    // F3 left: the dwell was re-armed by predetect (AWTO_SYNC_EV_DWELL)
 #define AWTO_VISIT_SEEN                                         0x04    // F3 left: predetect was on at some point
 #define AWTO_VISIT_SKIP                                         0x02    // F3 left: the port is disabled by setting, skipped
-#define AWTO_SD_F_TAIL                                          0x10    // g_ucAwtoSdFlags bit: display setting done, the ACTIVE tail is being timed
 #define AWTO_SD_WHY_NONE                                        0x00    // nothing detected on the input
 #define AWTO_SD_WHY_NOSUPPORT                                   0x40    // SDK mode NO SUPPORT
 #define AWTO_SD_WHY_LOST                                        0x41    // signal lost after ACTIVE (value ms = since ACTIVE)
@@ -1974,8 +1968,6 @@ extern __xdata unsigned int g_usAwtoHsdSp;
 #define AWTO_FB_RULE(r)                                         (g_ucAwtoFbRule = (r))
 extern void AwtoSyncScan(unsigned char ucPort, unsigned char ucType);
 extern void AwtoSyncVisit(unsigned char ucOldPort);
-extern void AwtoSyncInitial(unsigned char ucHeld, unsigned int usSinceEntry);
-extern void AwtoSyncTail(unsigned char ucWhat);
 extern void AwtoSyncDwell(void);
 extern void AwtoStageMs(unsigned char ucStg);
 extern void AwtoSyncDisplay(void);
@@ -2025,8 +2017,6 @@ extern void AwtoEdidPoll(void);
 extern __xdata unsigned char g_pucAwtoPortSt[3];
 extern volatile __xdata unsigned char isr_g_pucAwtoClkEv[2] [[awto::isr_shared("EXINT0 counts clock-stable events, main reads the count")]];
 extern void AwtoPortMonDdc(unsigned char ucI);
-extern void AwtoSyncEdidOn(void);
-#define AWTO_SYNC_EDID_ON()                                     AwtoSyncEdidOn()
 extern void AwtoSyncEdidLoad(unsigned char ucEnd);
 #define AWTO_SYNC_EDID_LOAD(e)                                  AwtoSyncEdidLoad(e)
 #define AWTO_EDID_POLL()                                        AwtoEdidPoll()
@@ -2037,7 +2027,6 @@ extern void AwtoPsPollSite(void);
 #else
 #define AWTO_SYNC_POLL()
 #define AWTO_EDID_POLL()
-#define AWTO_SYNC_EDID_ON()
 #define AWTO_SYNC_EDID_LOAD(e)
 #define AWTO_PS_POLL_SITE()
 #endif

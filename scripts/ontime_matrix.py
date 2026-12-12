@@ -78,6 +78,7 @@ def synclog(unit: int) -> str:
 def parse(text: str) -> dict:
     r: dict = dict.fromkeys(COLS)
     slow: list[str] = []
+    last_stage = None
     eps = sync_log.episodes(sync_log.text_rows(text))         # the newest episode; ms from its start (a boot's: the MCU reset)
     ep = eps[-1] if eps else []
     for row, ms in zip(ep, sync_log.ep_ms(ep)):
@@ -96,9 +97,10 @@ def parse(text: str) -> dict:
             r["disp"] = int(mm.group(1))
         if "power on by DDC/CI VCP D6" in t:
             r["cmd"] = ms
-        mm = re.match(r"ACTIVE wait:(?:timer|timing confirmed by \S+ IVS at) (\d+)ms", t)     # SDK timer / frame confirm (#467)
-        if mm:
-            r["tail"] = int(mm.group(1))
+        if t.startswith("stage:"):
+            last_stage = ms
+        if re.match(r"system:in .* for \d+ms->ACTIVE:", t) and last_stage is not None and ms is not None:
+            r["tail"] = ms - last_stage                       # display setting done -> ACTIVE (the ACTIVE wait line is gone, #497)
         mm = re.search(r"ACTIVE (\d+)ms$", t)
         if t.startswith("sync DONE") and mm:
             r["active"] = int(mm.group(1))

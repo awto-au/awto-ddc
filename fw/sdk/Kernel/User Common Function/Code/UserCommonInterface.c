@@ -463,7 +463,14 @@ static void UserCommonInterfacePanelBlGo(BYTE ucNew, BYTE ucFlag, WORD usAt)
 {
     DWORD ulAt = UserCommonInterfacePnlMs(usAt);
 
-    AWTO_PNL_LOG(AWTO_SW_EV_PANEL, (BYTE)(AWTO_PNL_BL_ARG(s_ucPnlBl, ucNew) | ucFlag), ulAt - s_ulPnlBlAt);
+    if(((ucNew == AWTO_PNL_BL_PIN) || (ucNew == AWTO_PNL_BL_LIT)) && (ulAt == s_ulPnlBlAt))
+    {
+        AwtoSwRec(AWTO_SW_EV_PANEL, (BYTE)(AWTO_PNL_BL_ARG(s_ucPnlBl, ucNew) | ucFlag));     // 0 ms on the way up: the E6 / E7 line states it (#497)
+    }
+    else
+    {
+        AWTO_PNL_LOG(AWTO_SW_EV_PANEL, (BYTE)(AWTO_PNL_BL_ARG(s_ucPnlBl, ucNew) | ucFlag), ulAt - s_ulPnlBlAt);
+    }
     s_ucPnlBl = ucNew;
     s_ulPnlBlAt = ulAt;
 }

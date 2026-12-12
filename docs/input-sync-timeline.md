@@ -19,7 +19,7 @@ Issues: #78 (wake time), #139 (sync log), #239 (350.8 MHz boot), #256 / #147 / #
 | F9 | 0 none, 1 DDR bandwidth, 2 DDR space | FIFO width, limit | `FRC width:3840 of 4096 px (not limited)` |
 | FB | wait kind (+0x10 expired) | register or event, ms | `EXPIRED poll (register) + took:71A4 45ms` |
 | FC | 1 | port, ms | `DP link trained:D1, 120ms after the loop first saw it training` |
-| FA | 0 / 1 HPD pin low / high, 2 EDID channels enabled | port / pin mask (bit0 = D1) | `D2 HPD high`, `EDID channels on:HPD pin mask 6 (bit0 = D1)` |
+| FA | 0 / 1 HPD pin low / high | port / pin mask (bit0 = D1) | `D2 HPD high` |
 
 Per-port status word (#323, `g_pucAwtoPortSt[3]`, index = port - D1; `AwtoPortMonPoll` in `fw/log/sync.c`, called from `AwtoEdidPoll`, awake only):
 - bits: 0 cable pin (`PCB_Dn_PIN`, undebounced), 1 TMDS clock stable (D2 / D3), 2 DP link trained (D1), 3 EDID read since the cable came, 4 DP link training traffic since the cable came (D1, `AwtoDpRx1LtBusy`; no DP register read from main, #323), 7 first poll done

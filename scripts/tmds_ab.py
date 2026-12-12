@@ -73,7 +73,7 @@ def one_run(bus: int, base: int, mapp: Path, serial: str) -> dict:
     out = subprocess.run([sys.executable, str(ROOT / "scripts/sync_log.py"), str(bus), "--map", str(mapp), "--serial", serial],
                          capture_output=True, text=True, check=False).stdout
     ev = {}
-    for key, pat in (("pre", r"TMDS predetect on"), ("meas", r"TMDS clock .* measured"), ("scan", r"scan done"),
+    for key, pat in (("pre", r"TMDS predetect on"), ("meas", r"TMDS clock .* measured"), ("scan", r"scan ok:D"),
                      ("active", r"->ACTIVE")):
         m = re.search(rf"\s(\d+):[^\n]*{pat}", out)
         ev[key] = int(m.group(1)) if m else None

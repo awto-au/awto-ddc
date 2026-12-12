@@ -1,4 +1,5 @@
 #include "SysInclude.h"
+#include "video_flash.h"                 // g_stAwtoVfRes magic (#497)
 #include "UserCommonInclude.h"                  // UserCommonFlashRead (AwtoPostFlashCheck)
 
 // Watchdog + crash canary (#131, #138, docs/watchdog.md). Record: RL6449_Project.h StAwtoWdt.
@@ -425,8 +426,11 @@ void AwtoPostFlashCheck(void)
     if((ucNew != 0) && ((isr_g_stAwtoWdt.ucBoot & AWTO_WDT_B_COLD) == 0))
     {
         g_ucAwtoPostFlash |= AWTO_PF_IMAGE;
-        AwtoSyncPushL(AWTO_SYNC_EV_CONSOLE, AWTO_PF_IMAGE + 1, ((DWORD)s_pucAwtoMan[3] << 24) | ((DWORD)s_pucAwtoMan[2] << 16) |
-                      ((WORD)s_pucAwtoMan[1] << 8) | s_pucAwtoMan[0]);
+        if((g_stAwtoVfRes.ucMagic != VFW_RES_MAGIC) && (g_stAwtoVfRes.ucMagic != VFW_RES_MAGIC_V1))    // a video flash result says it itself (#497)
+        {
+            AwtoSyncPushL(AWTO_SYNC_EV_CONSOLE, AWTO_PF_IMAGE + 1, ((DWORD)s_pucAwtoMan[3] << 24) | ((DWORD)s_pucAwtoMan[2] << 16) |
+                          ((WORD)s_pucAwtoMan[1] << 8) | s_pucAwtoMan[0]);
+        }
     }
     for(ucI = 0; ucI < 4; ucI++)
     {
