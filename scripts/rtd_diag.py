@@ -126,8 +126,8 @@ def masked_us(d: dict) -> list:
         return []
     us = lambda counts: counts * 1000.0 / per
     o, k = d["ovh"], "fw/diag/delaycal.c|AwtoDiagDelayCal|EA|clr|"
-    return [("fw/diag/delaycal.c|AwtoDiagT2Snap|EA|clr|1", us(o)), (k + "1", us(2 * o))] + \
-        [(k + str(n), us(d[f] + 2 * o)) for n, f in enumerate(("d5us10", "xus100", "xusisr100", "d5isr10"), 2)]
+    return [("fw/diag/delaycal.c|AwtoDiagT2Snap|EA|clr|1", us(o)), ("fw/diag/delaycal.c|AwtoDiagCalLive|EA|clr|1", us(2 * o))] + \
+        [(k + str(n), us(d[f] + 2 * o)) for n, f in enumerate(("d5us10", "xus100", "xusisr100", "d5isr10"), 1)]   # #243: empty pair in CalLive
 
 
 def cal_eval(d: dict, sim: bool = False) -> list:
