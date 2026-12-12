@@ -198,7 +198,7 @@ static __xdata BYTE s_ucDlBadHdr;                   // such reads this boot (XDA
 __xdata DWORD g_ulAwtoDlMs;                         // ms the entry writes took, summed from 1 ms tick deltas (unbiased over many entries; host: delta / delta of ulWr = ms per entry)
 __xdata BYTE g_ucAwtoDlBusy;                        // DDR port busy beyond the spin: ops left pending / unread since boot (255 max; host reads it at the map symbol)
 __xdata WORD g_usAwtoDlOnMs;                        // fw ms + 1 of the first drain that got the DDR header back (0 = not yet); host reads it at the map symbol (#428)
-__xdata BYTE g_aucAwtoDlFirst[9];                   // #428 [0..2] first failed port op: cause (1 command busy, 2 no read flag, 3 header check), CMD_A, READ_FLAG_A; [3..5] and [6..8] at the first failure / the first answer: TMCTRL3 A, B, TMCTRL0 A (0 = DC PHY not set up)
+__xdata BYTE g_aucAwtoDlFirst[14];                   // #428 [0..2] first failed port op: cause (1 command busy, 2 no read flag, 3 header check), CMD_A, READ_FLAG_A; [3..5] first failure, [6..8] first answer, [9..11] newest failure: TMCTRL3 A (0 = DC PHY not set up), SM_STATUS A byte 0, SM_STATUS B byte 3; [12..13] fw ms of the newest failure
 static __xdata WORD s_usDlT;
 static __xdata BYTE s_aucDl[16];                    // burst image (entry / header), memory order
 static __xdata BYTE s_aucAtC[2][AWTO_DLOG_AT_B];    // AwtoSyncAt cache: DDR lines as tail entries (8 B ring entry + ms bits 31..16)
@@ -227,6 +227,12 @@ static void AwtoDlBusy(BYTE ucWhy)
         g_aucAwtoDlFirst[1] = AWTO_XB(AWTO_R_MCU_DC_CMD_A);
         g_aucAwtoDlFirst[2] = AWTO_XB(AWTO_R_MCU_DC_READ_FLAG_A);
         AwtoDdrSnap(&g_aucAwtoDlFirst[3]);
+    }
+    if(g_usAwtoDlOnMs == 0)
+    {
+        AwtoDdrSnap(&g_aucAwtoDlFirst[9]);
+        g_aucAwtoDlFirst[12] = (BYTE)(AwtoMs() >> 8);
+        g_aucAwtoDlFirst[13] = (BYTE)AwtoMs();
     }
     if(g_ucAwtoDlBusy != 0xFF)
     {
