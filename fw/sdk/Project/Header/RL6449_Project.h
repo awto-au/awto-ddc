@@ -2039,6 +2039,8 @@ extern __xdata unsigned char g_ucAwtoConStep;   // stepped boot console open (fw
 #ifndef AWTO_PS_CABLE_SDK
 #define AWTO_PS_CABLE_SDK()                                     _TRUE   // no #144 wake poll (sync log off)
 #endif
+// #466: code cache on in fw/sdcc/crt_rtd_startup.asm (before RAM init), not in ScalerMcuInitial (SDK speed-up option)
+#define _STARTUP_SPEED_UP_SUPPORT                               _ON
 #ifndef _AWTO_BOOT_PANEL_EARLY
 #define _AWTO_BOOT_PANEL_EARLY                                  _ON
 #endif

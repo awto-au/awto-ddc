@@ -145,6 +145,10 @@ typedef struct                                          // no-init run result (A
 extern __xdata StAwtoVf g_stAwtoVf;
 extern __xdata StAwtoVfw g_stAwtoVfw;
 extern __xdata BYTE g_aucAwtoVfPage[256];
+extern __xdata BYTE g_ucAwtoVfBc;                       // fw/test/video_flash_bc.c: writer copy check state (#466)
+extern __xdata DWORD g_ulAwtoVfBcA;
+extern __xdata WORD g_usAwtoVfBcN;
+extern __xdata BYTE g_aucAwtoVfBcD[VFW_DESC_B];
 extern __xdata __at(AWTO_VFRES_ADDR) StAwtoVfRes g_stAwtoVfRes;
 extern BYTE AwtoVfw_A(BYTE ucOp);
 extern BYTE AwtoVfw_B(BYTE ucOp);

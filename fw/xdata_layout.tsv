@@ -1,6 +1,7 @@
 # module	hole	offset	slot   (scripts/xdata_layout.py; one fixed XDATA slot per module, fw/xdata_layout.tsv)
 keytest	0xd700	0	154
 ScalerPLL	0xd700	154	110
+video_flash_bc	0xd700	264	23
 awto_settings_menu	0xd700	289	134
 awto_osd_ui	0xd700	423	125
 text_layer	0xd700	548	72

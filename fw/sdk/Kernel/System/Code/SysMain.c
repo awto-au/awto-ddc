@@ -263,7 +263,6 @@ void main(void)
     AwtoStackPaint();
     AwtoWdtInit();
     AwtoFlashWindowCheck();
-    AwtoFlashOpenBoot();                    // block protect off (Dan 2026-12-02): one WRSR only on a protected flash
     do
     {
         AwtoDiagInit();
@@ -296,6 +295,7 @@ void SysMainSystemInitial(void)
 
     ScalerMcuInitial();
     SysPowerMcuClock(_M2PLL_CLK);           // #162 / #144: init on M2PLL, not the 14.318 MHz crystal (crystal again around the chip reset)
+    AwtoFlashOpenBoot();                    // block protect off (Dan 2026-12-02), before the first NVRAM write; on M2PLL + cache (#466)
 
     AwtoDiagStage(3);
     ScalerPinshareInitial();

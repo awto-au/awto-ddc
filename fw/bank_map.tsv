@@ -3,7 +3,7 @@
 #local 1
 #mode dev
 #resid_end 0x890
-#stubs 40
+#stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
 const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1453	11	0x404b	18
 const	_AwtoPutIniFlg_tName_10000_1550	7	0x0306	17
@@ -1940,7 +1940,6 @@ fn	_ScalerMDomainSetScaling	4	0x9156	48
 fn	_ScalerMDomainUpdateLineBufferModeDVtotal	1	0x6bf3	172
 fn	_ScalerMcu5usDelayCalc	2	0x5950	67
 fn	_ScalerMcuCacheControl	2	0x5993	31
-fn	_ScalerMcuCacheInitial	2	0x7255	45
 fn	_ScalerMcuDdcDebounceSel	2	0x3372	130
 fn	_ScalerMcuDdcISPChannelCtrl	12	0x42ed	189
 fn	_ScalerMcuDdcInitial	2	0x33f4	302
@@ -2558,30 +2557,35 @@ fn	_UserInterfacePowerSwitch	3	0x36f7	111
 fn	_UserInterfaceTimerEventProc	5	0x17a0	114
 fn	_UserInterfaceUncallFunction	6	0x47ec	9
 fn	_UserOsdHandler	5	0x15b2	82
-fn	_VfBoot	6	0xb307	431
+fn	_VfBcRun	6	0x0407	254
+fn	_VfBcStep	6	0xb307	382
+fn	_VfBoot	6	0xb87c	345
 fn	_VfCall	6	0xad04	27
 fn	_VfClockAdd	6	0x8544	92
 fn	_VfCopies	6	0xa79c	31
-fn	_VfCopyCheck	6	0xb87c	617
+fn	_VfCopyCheck	6	0x802f	183
+fn	_VfCopyCrcOk	6	0x0505	112
+fn	_VfCopyDesc	6	0xb9d5	229
+fn	_VfCopyDescCrc	6	0xb485	105
 fn	_VfCopyRecord_A	14	0x0457	440
 fn	_VfCopyRecord_B	13	0x0457	440
 fn	_VfCrcPage	6	0x228f	119
 fn	_VfCrcRead	6	0x26c3	123
-fn	_VfFail	6	0x40be	17
+fn	_VfFail	6	0x80e6	17
 fn	_VfFeedEnd_A	14	0x060f	70
 fn	_VfFeedEnd_B	13	0x060f	70
 fn	_VfFeed_A	14	0x0655	36
 fn	_VfFeed_B	13	0x0655	36
-fn	_VfFinish	6	0x0407	251
-fn	_VfFlashAt	6	0xb4b6	33
+fn	_VfFinish	6	0x058e	251
+fn	_VfFlashAt	6	0xbaba	33
 fn	_VfFlashAt_A	14	0x0679	6
 fn	_VfFlashAt_B	13	0x0679	6
-fn	_VfFlashOff	6	0x3f2b	17
+fn	_VfFlashOff	6	0x40be	17
 fn	_VfFlashOff_A	14	0x067f	8
 fn	_VfFlashOff_B	13	0x067f	8
 fn	_VfGap_A	14	0x0687	58
 fn	_VfGap_B	13	0x0687	58
-fn	_VfGuard	6	0x058e	314
+fn	_VfGuard	6	0x0689	314
 fn	_VfIssue_A	14	0x06c1	252
 fn	_VfIssue_B	13	0x06c1	252
 fn	_VfLedHold	6	0xa6a4	126
@@ -2594,8 +2598,8 @@ fn	_VfOrient_A	14	0x08ba	95
 fn	_VfOrient_B	13	0x08ba	95
 fn	_VfPass	6	0x8695	410
 fn	_VfPreReport	6	0x1667	415
-fn	_VfReadSr	6	0xb4d7	26
-fn	_VfRec	6	0x9632	41
+fn	_VfReadSr	6	0x9632	26
+fn	_VfRec	6	0x964c	41
 fn	_VfReg_A	14	0x0919	18
 fn	_VfReg_B	13	0x0919	18
 fn	_VfRun_A	14	0x092b	419
@@ -2608,13 +2612,13 @@ fn	_VfStepEngine	6	0x996f	166
 fn	_VfStepEntry	6	0xbe38	510
 fn	_VfStepErase	6	0x882f	369
 fn	_VfStepHdr	6	0xc036	690
-fn	_VfStepOrient	6	0x965b	28
-fn	_VfStepPage	6	0x06c8	355
-fn	_VfStepProg	6	0xcee4	492
-fn	_VfStepVerify	6	0x802f	172
+fn	_VfStepOrient	6	0x9675	28
+fn	_VfStepPage	6	0xcee4	355
+fn	_VfStepProg	6	0xd047	492
+fn	_VfStepVerify	6	0x19b1	172
 fn	_VfTake_A	14	0x0b57	132
 fn	_VfTake_B	13	0x0b57	132
-fn	_VfWrReport	6	0x19b1	281
+fn	_VfWrReport	6	0xd233	281
 fn	_VfuAddr_A	14	0x0bdb	16
 fn	_VfuAddr_B	13	0x0bdb	16
 fn	_VfuEntry_A	14	0x0beb	168
@@ -2625,7 +2629,7 @@ fn	_VfuGo_A	14	0x0ca6	25
 fn	_VfuGo_B	13	0x0ca6	25
 fn	_VfuHalt_A	14	0x0cbf	41
 fn	_VfuHalt_B	13	0x0cbf	41
-fn	_VfuLed	6	0x80db	28
+fn	_VfuLed	6	0x07c3	28
 fn	_VfuNum_A	14	0x0ce8	132
 fn	_VfuNum_B	13	0x0ce8	132
 fn	_VfuPage_A	14	0x0d6c	234
@@ -3440,6 +3444,7 @@ stub	2__AwtoDiagStage	2	0xa347	8
 stub	2__AwtoDpOneFrameMs	2	0xa34f	8
 stub	2__AwtoDpTwoFramesMs	2	0xaea0	8
 stub	2__AwtoFastScalerStatus	2	0xa35f	8
+stub	2__AwtoFlashOpenBoot	2	0x70d8	8
 stub	2__AwtoSyncBegin	2	0xa377	8
 stub	2__AwtoSyncInitial	2	0xa37f	8
 stub	2__AwtoSyncPushL	2	0x0000	8
@@ -3969,7 +3974,6 @@ stub	_AwtoDdcPumpGet	C	0x233d	8
 stub	_AwtoDdcRxDone	C	0x2345	8
 stub	_AwtoDdcRxFrame	C	0x234d	8
 stub	_AwtoDiagInit	C	0x2355	8
-stub	_AwtoFlashOpenBoot	C	0x08d7	8
 stub	_AwtoFlashWindowCheck	C	0x235d	8
 stub	_AwtoMsgVW	C	0x22cd	8
 stub	_AwtoPassSlow	C	0x236d	8
