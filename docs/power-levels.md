@@ -26,7 +26,8 @@ Code: `fw/sdk/Kernel/System/Code/SysJudge.c` (system machine), `fw/input/fastsw.
 - End after N min: line `no input for N min:power saving` (E0 11), then the SDK chain's last step (`_OSDEVENT_GO_TO_POWER_SAVING_EVENT_MSG`: OSD off, `SysMachineRequest(SAVING, BY_OSD_PS)`). `pwr_l3_en` off: the request is logged as ignored, the screen stays.
 - 0 = power saving at the settle: start + end lines, no card.
 - Removed for NO SIGNAL: the SDK no-signal / no-cable card's 3 s power-saving card chain (`RTD2014Osd.c`), the selector's `AWTO_SRC_SLEEP_SEC` (60 s), the selector close's immediate power saving. No support keeps the SDK 3 s chain; a selector open in no support / power saving keeps 60 s.
-- `pwr_l1_en` / L2: the signal-lost hold (`_AWTO_WAKE_HOLD`), off in this tree: no part in this path.
+- Signal lost from a picture with `pwr_l1_en` on (`_AWTO_WAKE_HOLD` on): first the L1 hold (backlight off, fast wake) for `pwr_l2_s` (60 s), then SEARCH -> NO SIGNAL -> this hold.
+  Unit 3, image 546def4c, 2026-12-12: host DPMS off -> `HOLD L1`; reset with the host off -> `no input:... stay up 10 min` at NO SIGNAL.
 - Sim: `scripts/noinput_hold_sim.py` (gate `noinput`, extensive): N = 0, N = 1, a source in the hold, a key restart.
 
 ## Sleep requests: one gate
