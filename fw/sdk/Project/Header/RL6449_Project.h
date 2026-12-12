@@ -1840,10 +1840,13 @@ extern void AwtoSyncFreq(void);
 #define AWTO_PH_OSD                                             2       // after ACTIVE: first OSD work / info card draw / console open
 #define AWTO_PH_CEC                                             3       // ScalerCecInitial / function on / block on
 #define AWTO_PH_DSTART                                          4       // before the M-domain set-up: variables / I-domain capture / D-domain capture
-#define AWTO_PH_N                                               5       // ids 1..4
+#define AWTO_PH_SCAN_A                                          5       // DP scan (#499, AwtoDpScanLog, every found source, not lapped): ms settle / MN meas / meas 2 / display format
+#define AWTO_PH_SCAN_B                                          6       // ms stream clock 1 / stream clock 2 / vblank / FIFO
+#define AWTO_PH_N                                               5       // lap arrays: ids 1..4
 extern void AwtoLapStart(unsigned char ucPh);
 extern void AwtoLap(unsigned char ucPh, unsigned char ucPart);
 extern void AwtoPhasePush(unsigned char ucPh);
+extern void AwtoDpScanLog(unsigned char __xdata *pucSub);
 extern void AwtoSyncPushOnce(unsigned char ucSlot, unsigned char ucId, unsigned char ucArg, unsigned long ulVal);
 extern void AwtoSyncFreqMove(unsigned long ulOldmHz);
 // Input-sync timeline (docs/input-sync-timeline.md, sync.tsv rows F0..FC): one line per stage / decision, durations in the value

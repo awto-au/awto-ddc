@@ -5,9 +5,9 @@
 #resid_end 0x890
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1468	11	0x404b	19
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1470	11	0x404b	19
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1446	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1448	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -319,7 +319,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1480	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1482	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -651,22 +651,25 @@ fn	_AwtoDlRead	5	0x0c3e	236
 fn	_AwtoDlScan	5	0x0d2a	140
 fn	_AwtoDlSum	5	0x0db6	50
 fn	_AwtoDpFrameClear	0	0x7c65	17
+fn	_AwtoDpFrameKnown	4	0x0080	47
 fn	_AwtoDpFrameSet	4	0x99d2	165
 fn	_AwtoDpMeasured	4	0x9a77	50
 fn	_AwtoDpOneFrameMs	4	0x9aa9	11
 fn	_AwtoDpRx1LtBusy	5	0x1aa3	21
 fn	_AwtoDpRx1Trained	5	0x1ab8	21
 fn	_AwtoDpScanBusy	2	0x6ff0	112
-fn	_AwtoDpScanSettle	2	0x88d6	65
+fn	_AwtoDpScanLog	5	0xb836	342
+fn	_AwtoDpScanSettle	2	0x8dc9	98
 fn	_AwtoDpTwoFramesMs	4	0x9ab4	49
 fn	_AwtoDpgTest	5	0x4d2b	114
 fn	_AwtoDpsAge	2	0x8917	29
 fn	_AwtoDpsDone	2	0x8934	49
 fn	_AwtoDpsFail	2	0x8965	17
-fn	_AwtoDpsGo	2	0x8976	51
+fn	_AwtoDpsGo	2	0x7b21	68
 fn	_AwtoDpsLog	2	0x89a9	91
 fn	_AwtoDpsPeClear	2	0x8a04	23
 fn	_AwtoDpsStart	2	0xa8ed	192
+fn	_AwtoDpsSubAdd	2	0xb049	81
 fn	_AwtoDpsVblkArm	2	0x8a1b	62
 fn	_AwtoEdidPoll	0	0x8c95	389
 fn	_AwtoFastNear	0	0x8549	44
@@ -1788,7 +1791,7 @@ fn	_ScalerDpRx1PhyInitial	7	0x26e4	143
 fn	_ScalerDpRx1QuantizationSetting	4	0x5ff9	157
 fn	_ScalerDpRx1RebuildPhy	4	0x014f	4865
 fn	_ScalerDpRx1RebuildPhy_WDINT	12	0x387c	2448
-fn	_ScalerDpRx1ScanInputPort	4	0xa2ca	1018
+fn	_ScalerDpRx1ScanInputPort	4	0xab16	1166
 fn	_ScalerDpRx1ScrambleSetting	2	0x6b78	327
 fn	_ScalerDpRx1SecDataBlockReset	6	0x7520	53
 fn	_ScalerDpRx1SetColorInfo	4	0x6096	580
@@ -3488,6 +3491,7 @@ stub	2__AwtoAudioGain	2	0xa367	8
 stub	2__AwtoBootReason	2	0xa39f	8
 stub	2__AwtoDiagStage	2	0xa347	8
 stub	2__AwtoDpOneFrameMs	2	0xa34f	8
+stub	2__AwtoDpScanLog	2	0x7729	8
 stub	2__AwtoDpTwoFramesMs	2	0xaea0	8
 stub	2__AwtoFastScalerStatus	2	0xa35f	8
 stub	2__AwtoFlashOpenBoot	2	0x70d8	8
