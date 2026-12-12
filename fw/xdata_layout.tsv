@@ -135,6 +135,7 @@ __ovl	0xe380	145	1
 flash_screen	0xe380	146	1
 info_card	0xe380	147	1
 osd_rot	0xe380	148	1
+hostnote	0xe580	0	203
 sync	0xe780	37	772
 ScalerCommonDebug	0xe780	809	363
 awto_settings_settings	0xe780	1172	345
@@ -142,7 +143,6 @@ video_flash	0xe780	1517	291
 swlog	0xe780	1808	278
 video_flash_buf	0xe780	2086	256
 inputs	0xe780	2342	232
-hostnote	0xe780	2574	198
 fastsw	0xe780	2772	171
 con_text	0xe780	2943	158
 keytest	0xe780	3101	154
