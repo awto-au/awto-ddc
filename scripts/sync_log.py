@@ -311,8 +311,9 @@ def host_time(ht: dict, fw32: int) -> str:
 
 
 def step(a: int, b: int) -> int:
-    """ms from 16-bit time a to b, forward"""
-    return (b - a) & 0xFFFF
+    """ms from 16-bit time a to b: forward, except a step back of < 256 ms (a line stamped just before the time it carries)"""
+    d = (b - a) & 0xFFFF
+    return d - 0x10000 if d >= 0xFF00 else d
 
 
 def signed32(x: int) -> int:
