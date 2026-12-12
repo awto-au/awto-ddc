@@ -32,7 +32,7 @@
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Mcu.c	1403	ok	OK-CONFIG: SDK main-engine DDCCI_MODE body dead because debug-mode is forced; AWTO spare engines provide DDC/CI
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Mcu.c	1411	ok	OK-CONFIG: SDK main-engine DDCCI_MODE body dead because debug-mode is forced; AWTO spare engines provide DDC/CI
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Mcu.c	1419	ok	OK-CONFIG: SDK main-engine DDCCI_MODE body dead because debug-mode is forced; AWTO spare engines provide DDC/CI
-^conditional flow changed by optimizer	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c	1095	ok	OK-CONFIG: DP/default cases empty for this config; switch(ucSourceType) merges them into default
+^conditional flow changed by optimizer	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c	1002	ok	OK-CONFIG: DP/default cases empty for this config; switch(ucSourceType) merges them into default
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_PLL.c	112	ok	OK-CONFIG: _PANEL_DPTX_LINK_RATE==HBR2 constant; RBR/HBR ulMacClk arms dead
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_PLL.c	116	ok	OK-CONFIG: _PANEL_DPTX_LINK_RATE==HBR2 constant; RBR/HBR ulMacClk arms dead
 ^unreachable code$	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_PLL.c	198	ok	OK-CONFIG: _PANEL_DPTX_LINK_RATE==HBR2 constant; RBR/HBR ulCMUFreq arms dead
@@ -118,9 +118,9 @@
 ^unreachable code$	Kernel/Scaler/ScalerFunction/Code/ScalerMemory.c	546	ok	OK-CONFIG: DebugMessageFS("Dt max") enabled by cat:FS (#37) sits in the dead _7_LINES_BEFORE_DEN block (GET_D_DOMAIN_REQUEST() is _1_LINE_AFTER_DVS, see 565-569); message 0xD60F never fires
 ^conditional flow changed by optimizer	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Power.c	367	ok	OK-CONFIG: _AWTO_FAST_BOOT: Group A power-cut OFF branch empty (PCB_DDR_POWER / PCB_VCCK_OFF_POWER are no-ops on our board, the 2 x 10 ms rail waits removed); the condition only reads two status bits
 ^unreachable code$	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonNVRam.c	*	ok	dead flash-type cases: g_ucFlashType is the constant _FLASH_MX25L8006E while _AWTO_FLASH_ALL is _OFF (#65)
+^unreachable code$	Kernel/System/Code/SysSource.c	3348	ok	OK-CONFIG: _AWTO_HDMI_HPD_TOGGLE _OFF (#60 step 3): the HDMI hot-plug toggle set-up is dead by design
 ^unreachable code$	Kernel/System/Code/SysSource.c	3350	ok	OK-CONFIG: _AWTO_HDMI_HPD_TOGGLE _OFF (#60 step 3): the HDMI hot-plug toggle set-up is dead by design
-^unreachable code$	Kernel/System/Code/SysSource.c	3352	ok	OK-CONFIG: _AWTO_HDMI_HPD_TOGGLE _OFF (#60 step 3): the HDMI hot-plug toggle set-up is dead by design
-^unreachable code$	Kernel/System/Code/SysSource.c	3353	ok	OK-CONFIG: _AWTO_HDMI_HPD_TOGGLE _OFF (#60 step 3): the HDMI hot-plug toggle set-up is dead by design
+^unreachable code$	Kernel/System/Code/SysSource.c	3351	ok	OK-CONFIG: _AWTO_HDMI_HPD_TOGGLE _OFF (#60 step 3): the HDMI hot-plug toggle set-up is dead by design
 ^unreachable code$	Kernel/User Common Function/Code/UserCommonNVRamSystem.c	512	ok	OK-CONFIG: _AWTO_HDMI_HPD_TOGGLE _OFF (#60 step 3): the HDMI hot-plug toggle set-up is dead by design
 ^unreachable code$	Kernel/User Common Function/Code/UserCommonNVRamSystem.c	514	ok	OK-CONFIG: _AWTO_HDMI_HPD_TOGGLE _OFF (#60 step 3): the HDMI hot-plug toggle set-up is dead by design
 ^conditional flow changed by optimizer	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c	777	ok	OK-CONFIG: FRC off -> switch(ucMemorySel) has only the line-buffer case, merges with default	_AWTO_FRC=_OFF
@@ -140,5 +140,5 @@
 ^conditional flow changed by optimizer	*/fw/osd/text_layer.c	59	ok	OK-CONFIG: freeze build has rotation off -> ucWant is always upright, the 180 / upright ternary is constant (#255)	_AWTO_FREEZE=_ON
 ^unreachable code$	*/fw/osd/text_layer.c	59	ok	OK-CONFIG: same line, the 180 branch of the constant ternary (#255)	_AWTO_FREEZE=_ON
 ^#warning "_FRAME_SYNC_LINE_BUFFER_SUPPORT Should Be _OFF!!!"$	Kernel/Common/Project_Config_Check.h	152	ok	freeze test build keeps the SDK line buffer choice (4K60 line buffer, frame buffer by test cmd 0x0C); the SDK note asks for the frame buffer always (#255)	_AWTO_FREEZE=_ON
-^conditional flow changed by optimizer	Kernel/System/Code/SysSource.c	4236	ok	OK-CONFIG: HDCP out (#440) + no HDMI 2.0 SCDC CTS: both D2 cable arms are empty, the cable test folds away
-^conditional flow changed by optimizer	Kernel/System/Code/SysSource.c	4352	ok	OK-CONFIG: HDCP out (#440) + no HDMI 2.0 SCDC CTS: both D3 cable arms are empty, the cable test folds away
+^conditional flow changed by optimizer	Kernel/System/Code/SysSource.c	4234	ok	OK-CONFIG: HDCP out (#440) + no HDMI 2.0 SCDC CTS: both D2 cable arms are empty, the cable test folds away
+^conditional flow changed by optimizer	Kernel/System/Code/SysSource.c	4350	ok	OK-CONFIG: HDCP out (#440) + no HDMI 2.0 SCDC CTS: both D3 cable arms are empty, the cable test folds away

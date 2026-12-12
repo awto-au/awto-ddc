@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1460	11	0x404b	19
-const	_AwtoPutIniFlg_tName_10000_1557	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1456	11	0x404b	18
+const	_AwtoPutIniFlg_tName_10000_1553	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1438	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1434	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -325,7 +325,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1459	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1455	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -652,7 +652,6 @@ fn	_AwtoDpOneFrameMs	4	0x9aa9	11
 fn	_AwtoDpRx1LtBusy	5	0x1aa3	21
 fn	_AwtoDpRx1Trained	5	0x1ab8	21
 fn	_AwtoDpScanBusy	2	0x6ff0	112
-fn	_AwtoDpScanMeasPre	2	0x7255	14
 fn	_AwtoDpScanSettle	2	0x88d6	65
 fn	_AwtoDpTwoFramesMs	4	0x9ab4	49
 fn	_AwtoDpgTest	5	0x4d2b	114
@@ -1963,10 +1962,6 @@ fn	_ScalerMeasureAutoFuncHBoundInitial	4	0x66fc	90
 fn	_ScalerMeasureAutoFuncVBoundInitial	4	0x2da2	119
 fn	_ScalerMeasureAutoFuncWaitFinish	4	0x9186	98
 fn	_ScalerMeasureAutoSame	4	0x3473	264
-fn	_ScalerMeasureAwtoPreArm	4	0x0080	109
-fn	_ScalerMeasureAwtoPreDrop	4	0x341b	14
-fn	_ScalerMeasureAwtoPreReady	4	0x00ed	50
-fn	_ScalerMeasureAwtoPreTake	4	0x7977	183
 fn	_ScalerMeasureCheckFirstLineShift	4	0x2e19	445
 fn	_ScalerMeasureCheckInterlaceVst	4	0x2fd6	474
 fn	_ScalerMeasureCheckVsBypass	0	0x0d5a	26
@@ -2884,7 +2879,6 @@ stub	0__AwtoDiagT3Mark	0	0xa434	8
 stub	0__AwtoDiagTestCmd	0	0xa2e2	8
 stub	0__AwtoDlFlush	0	0xa242	8
 stub	0__AwtoDpScanBusy	0	0x7ce0	8
-stub	0__AwtoDpScanMeasPre	0	0xa08a	8
 stub	0__AwtoFastScalerMeasureOk	0	0xa23a	8
 stub	0__AwtoFreqPoll	0	0xa072	8
 stub	0__AwtoGpioPoll	0	0xa24a	8
@@ -3496,8 +3490,6 @@ stub	2__ScalerMDomainDisplayTimingGenCheck	2	0xa287	8
 stub	2__ScalerMDomainMemoryCheck	2	0xa1a7	8
 stub	2__ScalerMcuDdcRamEnable	2	0xa1af	8
 stub	2__ScalerMcuSetISPChannel	2	0xa1b7	8
-stub	2__ScalerMeasureAwtoPreDrop	2	0x7263	8
-stub	2__ScalerMeasureAwtoPreReady	2	0x726b	8
 stub	2__ScalerMeasureInterlaceCheck	2	0xa1bf	8
 stub	2__ScalerMeasureTimingChange	2	0xa28f	8
 stub	2__ScalerMemoryKeepEnter	2	0xa19f	8

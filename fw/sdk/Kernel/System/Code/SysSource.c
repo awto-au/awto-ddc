@@ -617,9 +617,7 @@ void SysSourceDetectPort(BYTE ucSearchIndex)
                     {
                         AWTO_SCAN_BEGIN(AWTO_SCAN_DP_LT);
                     }
-                    AwtoDpScanMeasPre(1);       // #436: SysMachineWork measures a found source: armed in the scan
                     SET_SOURCE_TYPE(ucSearchIndex, ScalerDpScanInputPort(enumSearchPort));
-                    AwtoDpScanMeasPre(0);
                     if(AwtoDpScanBusy() == 0)
                     {
                         AwtoSyncScan(enumSearchPort, GET_SOURCE_TYPE(ucSearchIndex));

@@ -3797,12 +3797,6 @@ static __xdata WORD s_usAwtoDpsMs;              // wait (delay states) or limit 
 static __xdata WORD s_usAwtoDpsSeen;            // last step
 
 static __xdata BYTE s_ucAwtoDpsLogged;         // bit (code - AWTO_DPS_LOG_MEAS): expiry logged since the last found source / link change
-static __xdata BYTE s_ucAwtoDpsMeasPre;         // #436: the caller measures after a found source (search): arm it in the FIFO wait
-
-void AwtoDpScanMeasPre(BYTE ucOn)
-{
-    s_ucAwtoDpsMeasPre = ucOn;
-}
 
 static void AwtoDpsLog(BYTE ucCode, WORD usMs)  // once per kind until a scan finds the source or the link drops (the retries repeat it)
 {
@@ -3837,14 +3831,12 @@ unsigned char AwtoDpScanBusy(void)              // a scan in flight on a trained
     {
         s_ucAwtoDps = AWTO_DPS_IDLE;            // link lost / trained again: the next scan starts over
         s_ucAwtoDpsLogged = 0;
-        ScalerMeasureAwtoPreDrop();
         return _FALSE;
     }
     if((WORD)((WORD)AwtoMs() - s_usAwtoDpsSeen) > AWTO_DPS_STALE_MS)
     {
         AwtoDpsLog(AWTO_DPS_LOG_STALE, (WORD)((WORD)AwtoMs() - s_usAwtoDpsSeen));
         s_ucAwtoDps = AWTO_DPS_IDLE;
-        ScalerMeasureAwtoPreDrop();
         return _FALSE;
     }
     return _TRUE;
@@ -3879,14 +3871,11 @@ static void AwtoDpsVblkArm(void)
 static BYTE AwtoDpsFail(void)
 {
     s_ucAwtoDps = AWTO_DPS_IDLE;
-    ScalerMeasureAwtoPreDrop();
     return _SOURCE_NONE;
 }
 
 static BYTE AwtoDpsStart(void)                  // SDK steps 1..4, then the measure window is armed
 {
-    ScalerMeasureAwtoPreDrop();
-
     // 2nd Scramble Setting Sync
     ScalerDpRx1ScrambleSetting();
 
@@ -3968,7 +3957,6 @@ static BYTE AwtoDpsDone(void)                   // FIFO ok: the SDK's tail
 {
     s_ucAwtoDps = AWTO_DPS_IDLE;
     s_ucAwtoDpsLogged = 0;
-    ScalerMeasureAwtoPreReady(AWTO_DP_TWO_FRAMES());    // older than the SDK's own 2-frame window: measured afresh
 
     AWTO_SW_MARK(37);
     ScalerTimerCancelTimerEvent(_SCALER_TIMER_EVENT_DP_RX1_HDCP_LONG_HOTPLUG_EVENT);
@@ -4192,12 +4180,6 @@ BYTE ScalerDpRx1ScanInputPort(void)
 
             ScalerDpRx1FifoCheck(_DP_FIFO_DELAY_CHECK);
             AwtoDpsGo(AWTO_DPS_FIFO, AWTO_DP_TWO_FRAMES());
-#if(_DIGITAL_PORT_SUPPORT == _ON)
-            if((s_ucAwtoDpsN == 0) && (s_ucAwtoDpsMeasPre != 0))
-            {                                   // #436: the search's measure (set-up + 2-IVS window) runs in these 2 frames
-                ScalerMeasureAwtoPreArm(_SOURCE_DP, _D1_INPUT_PORT);
-            }
-#endif
 
             return _SOURCE_NONE;
 
@@ -4234,7 +4216,6 @@ BYTE ScalerDpRx1ScanInputPort(void)
                 return AwtoDpsFail();
             }
             s_ucAwtoDpsN++;
-            ScalerMeasureAwtoPreDrop();         // vsync delay changes: the retry's source is measured afresh
 
             if(ScalerDpRx1AdjustVsyncDelay() == _TRUE)
             {
