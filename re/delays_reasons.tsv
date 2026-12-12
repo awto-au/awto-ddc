@@ -72,10 +72,6 @@ _SOURCE_DEFAULT_SEARCH_TIME_DVI	shortenable	SDK default, no spec	#40
 _SOURCE_DEFAULT_SEARCH_TIME_DP	shortenable	SDK default 3 s, no spec	#40
 _SOURCE_DEFAULT_SEARCH_TIME_VGA	shortenable	SDK default, no spec; VGA not used on this board	#40
 _SOURCE_DEFAULT_SEARCH_TIME_ALL_PORT	shortenable	SDK default 2 s, no spec	#40
-_WAIT_TIME_TO_ACTIVE_HDMI	shortenable	unused since #467: the frame confirm (1 IVS + a fresh measure) replaces the SDK ACTIVE timer; SDK default 100 ms, no spec	#467
-_WAIT_TIME_TO_ACTIVE_DVI	shortenable	unused since #467: the frame confirm (1 IVS + a fresh measure) replaces the SDK ACTIVE timer; SDK default 100 ms, no spec	#467
-_WAIT_TIME_TO_ACTIVE_DP	shortenable	unused since #467: the frame confirm (1 IVS + a fresh measure) replaces the SDK ACTIVE timer; SDK default 100 ms, no spec	#467
-_WAIT_TIME_TO_ACTIVE_VGA	shortenable	SDK default, no spec	#40
 _AWTO_INFO_POPUP_SEC	shortenable	our info popup time; #53 item 13	#53
 _TMDS_ACER_HPD_TIME	unknown	Acer-specific HPD time, SDK	-
 _TMDS_HDCP_2_2_HPD_TIME	unknown	HDCP 2.2 HPD time, SDK	-

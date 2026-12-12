@@ -563,7 +563,7 @@ def compiled_out(fns, build: Path, ev: Eval, ctx) -> list[dict]:
 
 
 # ---------------------------------------------------------------- named timing constants
-PARAM_RE = re.compile(r"^(_PANEL_POWER_(ON|OFF)_T\d|_PANEL_POW_SEQ_\w+|_SOURCE_\w*(SEARCH|TIME|DELAY)\w*|_WAIT_TIME_TO_ACTIVE_\w+|_WAITING_FOR_\w+|"
+PARAM_RE = re.compile(r"^(_PANEL_POWER_(ON|OFF)_T\d|_PANEL_POW_SEQ_\w+|_SOURCE_\w*(SEARCH|TIME|DELAY)\w*|_WAITING_FOR_\w+|"
                       r"_POWER_\w*TIME\w*|_\w*HPD\w*(TIME|DELAY)\w*|_\w*(TIMEOUT|TIME_OUT)\w*|_VCCK\w*TIME\w*|_DDR_POWER_\w+|_DAC_DEPOP\w*|_DP_\w*MUTE_TIMER|"
                       r"_DVC_VOLUME_MUTE_TIMER|_USER_AC_ON\w*(DELAY|SEC)\w*|_OSD_\w*(TIME|TIMEOUT)\w*|_\w*SEC)$")
 
