@@ -42,6 +42,11 @@ volatile __xdata BYTE g_ucAwtoSysOwn;           // volatile: the set and the cle
 static __xdata _Bool s_bSysLogged;                        // SYS_AT pushed the line: the next SysMachineGo applies it without a line
 static __xdata BYTE s_ucSysDsTries;             // #353 M-domain set-ups in this display setting episode
 static __xdata BYTE s_ucSysMemReinit;           // #353 1 = the memory power cycle ran in this episode
+static __xdata BYTE s_ucSysConf;                // #467 frame confirm: 0 = not armed, 1 + IVS edges seen, AWTO_SYS_CONF_OFF = done / expired
+static __xdata WORD s_usSysConfT0;              // #467 AwtoMs() when it was armed
+static __xdata WORD s_usSysConfLimit;           // #467 ms: 1.25 x the derived worst case, then the SDK ACTIVE timer decides
+
+#define AWTO_SYS_CONF_OFF                       0xFF
 
 // line now, before the action (why | AWTO_SYS_WHY_AT); the SysMachineGo after the action applies the transition
 #define SYS_AT(n, w)                            SysMachineGo((n), (w) | AWTO_SYS_WHY_AT, _FALSE)
@@ -186,8 +191,9 @@ static void SysMachineGo(BYTE ucNew, BYTE ucWhy, bit bModeEvent)
         return;
     }
     s_ucSysState = ucNew;
+    s_ucSysConf = 0;                            // #467: a frame confirm belongs to one DISPLAY SETTING visit
     g_ucAwtoSysOwn = 1;
-    ucWhy = ((ucNew == AWTO_SYS_SAVING) && (GET_POWER_SWITCH_TO_FAKE_SAVING() == _TRUE)) ? _POWER_STATUS_NORMAL : tSysPower[ucNew];
+    ucWhy =((ucNew == AWTO_SYS_SAVING) && (GET_POWER_SWITCH_TO_FAKE_SAVING() == _TRUE)) ? _POWER_STATUS_NORMAL : tSysPower[ucNew];
     if((ucWhy != _POWER_STATUS_NONE) && (ucWhy != GET_POWER_STATUS()))      // ucWhy reused: the power status of the new state
     {
         SET_POWER_STATUS(ucWhy);                // its log lines: SysMachinePower (AwtoSyncPoll opens the console: no call cycle here)
@@ -596,6 +602,75 @@ bit SysJudgeCheckStatus(void)
 }
 
 //--------------------------------------------------
+// Description  : #467 frame confirm, armed beside the SDK ACTIVE timer at display setting ready (no SDK wait: not armed)
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+static void SysMachineConfirmArm(void)
+{
+    WORD usFrame;
+
+    if(s_ucSysConf != 0)
+    {
+        return;
+    }
+    s_ucSysConf = AWTO_SYS_CONF_OFF;
+    if((SysJudgeGetActiveWaitTime() == 0) || (GET_INPUT_TIMING_VFREQ() == 0))
+    {
+        return;
+    }
+    // worst case: IVS + 1 frames (an edge may fall in the pass that saw the one before) + one pass up to the slow-pass line
+    usFrame = (WORD)((AWTO_VFREQ_FRAME_MS + GET_INPUT_TIMING_VFREQ() - 1) / GET_INPUT_TIMING_VFREQ());
+    s_usSysConfLimit = (usFrame * (AWTO_ACT_CONFIRM_IVS + 1)) + AWTO_PSTG_SLOW_MS;
+    s_usSysConfLimit += s_usSysConfLimit / 4;
+    s_usSysConfT0 = (WORD)AwtoMs();
+    ScalerTimerClrEventStatus(_EVENT_IVS);
+    s_ucSysConf = 1;
+}
+
+//--------------------------------------------------
+// Description  : #467 after a pass whose judge checks passed (offline measure = the confirmed timing, source stable, memory):
+//                count an IVS edge; AWTO_ACT_CONFIRM_IVS edges and a clean pass after the last -> ACTIVE ready, SDK timer
+//                cancelled. Past the limit: line, the SDK timer decides (the behaviour before #467).
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+static void SysMachineConfirm(void)
+{
+    WORD usMs;
+
+    if((s_ucSysState != AWTO_SYS_DISPLAY) || (s_ucSysConf == 0) || (s_ucSysConf == AWTO_SYS_CONF_OFF))
+    {
+        return;
+    }
+    if(GET_MODE_ACTIVE_READY() == _TRUE)        // the SDK timer came first (a slow frame rate)
+    {
+        s_ucSysConf = AWTO_SYS_CONF_OFF;
+        return;
+    }
+    if(s_ucSysConf > AWTO_ACT_CONFIRM_IVS)
+    {
+        s_ucSysConf = AWTO_SYS_CONF_OFF;
+        ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_ACTIVE_STATE);
+        SET_MODE_ACTIVE_READY();
+        AwtoSyncTail(3);
+        return;
+    }
+    if(ScalerTimerGetEventStatus(_EVENT_IVS) == _EVENT_IVS)
+    {
+        ScalerTimerClrEventStatus(_EVENT_IVS);
+        s_ucSysConf++;
+        return;
+    }
+    usMs = (WORD)AwtoMs() - s_usSysConfT0;
+    if(usMs > s_usSysConfLimit)
+    {
+        AwtoSyncPush(AWTO_SYNC_EV_ATAIL, AWTO_ATAIL_EXPIRED | (s_ucSysConf - 1), ((DWORD)s_usSysConfLimit << 16) | usMs);
+        s_ucSysConf = AWTO_SYS_CONF_OFF;
+    }
+}
+
+//--------------------------------------------------
 // Description  : Mode transitions of the SDK judge (signal found / lost, display ready); then the pending mode reset; then
 //                the state check (signal lost: L1 hold or a reset to search)
 // Input Value  : None
@@ -670,6 +745,7 @@ static void SysMachineJudge(void)
                 else
                 {
                     ScalerTimerActiveTimerEvent(SysJudgeGetActiveWaitTime(), _SYSTEM_TIMER_EVENT_JUDGE_ACTIVE_STATE);
+                    SysMachineConfirmArm();     // #467: frames confirm the timing before the SDK's stability wait ends
                 }
             }
             else
@@ -721,6 +797,7 @@ static void SysMachineJudge(void)
     ucWhy = SysMachineCheck();
     if(ucWhy == 0)
     {
+        SysMachineConfirm();
         return;
     }
     if((s_ucSysState == AWTO_SYS_ACTIVE) || ((s_ucSysState == AWTO_SYS_DISPLAY) && (ucWhy == AWTO_SYS_WHY_UNSTABLE)))

@@ -1824,7 +1824,11 @@ extern void AwtoSyncFreqMove(unsigned long ulOldmHz);
 #define AWTO_SYNC_EV_SFAIL                                      0xFE    // sync FAILED: arg = reason (AWTO_SD_WHY_* or the last scan code), value port << 16 | ms
 #define AWTO_SYNC_EV_SLINK                                      0xFF    // link health once after ACTIVE: arg = port idx | kind << 2 | flags << 4, value = ms << 24 | HDMI errors ch0 / 1 / 2 or DP rate / DPCD 202 / 203
 #define AWTO_SYNC_EV_INITX                                      0x93    // INITIAL exit: arg 0 = gap << 16 | first check ms (ms2); arg = flags seen (bit 0 source, 1 mode, 2 OSD, 3 others): value = last ms / 4 per flag from bit 31
-#define AWTO_SYNC_EV_ATAIL                                      0x94    // display setting done -> ACTIVE: value = panel video ready ms << 16 | ACTIVE timer ms, both since the display setting ended
+#define AWTO_SYNC_EV_ATAIL                                      0x94    // display setting done -> ACTIVE: arg AWTO_ATAIL_*, value = panel video ready ms << 16 | ACTIVE ready ms, both since the display setting ended
+#define AWTO_ATAIL_CONFIRMED                                    0x01    // ATAIL arg: ACTIVE ready by the frame confirm (#467); 0 = by the SDK ACTIVE timer
+#define AWTO_ATAIL_EXPIRED                                      0x10    // ATAIL arg | IVS edges seen: the frame confirm expired, the SDK timer decides; value = limit << 16 | ms
+#define AWTO_ACT_CONFIRM_IVS                                    2       // #467 IVS edges after the display setting (one whole frame measured and checked), then ACTIVE
+#define AWTO_VFREQ_FRAME_MS                                     10000UL // frame ms = this / VFreq (0.1 Hz units, g_stInputTimingData.usVFreq)
 #define AWTO_SYNC_EV_DWELL                                      0x95    // arg = port: predetect re-armed the search dwell (SDK reactive time); value = ms since the search reached the port
 #define AWTO_SYNC_EV_HPDLONG                                    0x9A    // arg = port: HPD held low, raised again after value ms (SDK long-HPD event; #193)
 #define AWTO_SYNC_EV_PASSSLOW                                   0x96    // arg = stage AWTO_PS_*; value = state << 24 | per-boot count << 16 | ms: one main-loop segment >= AWTO_PS_SLOW_MS (#311)
