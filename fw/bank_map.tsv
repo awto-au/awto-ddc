@@ -645,7 +645,7 @@ fn	_AwtoDiagT3Mark	13	0x6866	145
 fn	_AwtoDiagTestCmd	5	0x97f4	978
 fn	_AwtoDlBurstR	5	0x0572	146
 fn	_AwtoDlBurstW	5	0x0604	121
-fn	_AwtoDlBusy	5	0x067d	26
+fn	_AwtoDlBusy	5	0x798c	56
 fn	_AwtoDlEntryOk	5	0x0697	101
 fn	_AwtoDlFlush	5	0x8b9b	108
 fn	_AwtoDlFlushN	5	0x0726	689
@@ -3693,9 +3693,9 @@ stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
 stub	5__AwtoVfArm	5	0x66ea	8
-stub	5__AwtoVfPoll	5	0x50e5	8
-stub	5__AwtoVfStart	5	0x50ed	8
-stub	5__AwtoVfWriteStart	5	0x8778	8
+stub	5__AwtoVfPoll	5	0x79c4	8
+stub	5__AwtoVfStart	5	0x79cc	8
+stub	5__AwtoVfWriteStart	5	0x50e5	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8

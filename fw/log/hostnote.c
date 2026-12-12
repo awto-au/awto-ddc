@@ -189,11 +189,16 @@ void AwtoHostNote(void)
 #define AWTO_DLOG_HDR_VER       1
 #define AWTO_DLOG_FORCE         0x80                // AwtoDlFlush: also before Timer2 runs (the lines are not re-based then)
 #define AWTO_DLOG_SCAN_MAX      (2 * AWTO_DLOG_HINT_EVERY + 2)   // a dropped hint write leaves the hint up to 2 x EVERY behind
+#define AWTO_DLOG_WHY_CMD       1                   // g_aucAwtoDlFirst[0]: port A command not idle within the spin
+#define AWTO_DLOG_WHY_FLAG      2                   // read flag not up within the spin
+#define AWTO_DLOG_WHY_HDR       3                   // header answered but failed its check
 #define AWTO_DLOG_HDR_TRIES     3                   // header reads (one per drain) that answer but fail the check before a new generation (#391)
 static __xdata BYTE s_ucDlBadHdr;                   // such reads this boot (XDATA zeroed at boot)
 
 __xdata DWORD g_ulAwtoDlMs;                         // ms the entry writes took, summed from 1 ms tick deltas (unbiased over many entries; host: delta / delta of ulWr = ms per entry)
 __xdata BYTE g_ucAwtoDlBusy;                        // DDR port busy beyond the spin: ops left pending / unread since boot (255 max; host reads it at the map symbol)
+__xdata WORD g_usAwtoDlOnMs;                        // fw ms + 1 of the first drain that got the DDR header back (0 = not yet); host reads it at the map symbol (#428)
+__xdata BYTE g_aucAwtoDlFirst[3];                   // first failed port op this boot: cause (1 command busy, 2 no read flag, 3 header check), CMD_A, READ_FLAG_A (#428)
 static __xdata WORD s_usDlT;
 static __xdata BYTE s_aucDl[16];                    // burst image (entry / header), memory order
 static __xdata BYTE s_aucAtC[2][AWTO_DLOG_AT_B];    // AwtoSyncAt cache: DDR lines as tail entries (8 B ring entry + ms bits 31..16)
@@ -214,8 +219,14 @@ static BYTE AwtoDlSum(void)
 }
 
 #pragma place bank(5)
-static void AwtoDlBusy(void)
+static void AwtoDlBusy(BYTE ucWhy)
 {
+    if(g_aucAwtoDlFirst[0] == 0)
+    {
+        g_aucAwtoDlFirst[0] = ucWhy;
+        g_aucAwtoDlFirst[1] = AWTO_XB(AWTO_R_MCU_DC_CMD_A);
+        g_aucAwtoDlFirst[2] = AWTO_XB(AWTO_R_MCU_DC_READ_FLAG_A);
+    }
     if(g_ucAwtoDlBusy != 0xFF)
     {
         g_ucAwtoDlBusy++;
@@ -233,7 +244,7 @@ static BYTE AwtoDlBurstW(DWORD ulUnits)             // s_aucDl -> DDR; 0 = port 
     }
     if(AwtoDdrIdleSpin() == 0)
     {
-        AwtoDlBusy();
+        AwtoDlBusy(AWTO_DLOG_WHY_CMD);
         return 0;
     }
     AwtoDdrAddrU(ulUnits);
@@ -256,14 +267,14 @@ static BYTE AwtoDlBurstR(DWORD ulUnits)             // DDR -> s_aucDl; 0 = stall
     }
     if(AwtoDdrIdleSpin() == 0)
     {
-        AwtoDlBusy();
+        AwtoDlBusy(AWTO_DLOG_WHY_CMD);
         return 0;
     }
     AwtoDdrAddrU(ulUnits);
     AWTO_XB(AWTO_R_MCU_DC_CMD_A) = AWTO_DDRN_CMD_READ;
     if(AwtoDdrReadSpin() == 0)
     {
-        AwtoDlBusy();
+        AwtoDlBusy(AWTO_DLOG_WHY_FLAG);
         return 0;
     }
     for(ucJ = 0; ucJ < AWTO_DDRN_BURST_BYTES; ucJ++)
@@ -339,6 +350,7 @@ static BYTE AwtoDlInit(void)                        // first drain whose header 
     ucOk = (s_aucDl[0] == AWTO_DLOG_HDR_ID) && (s_aucDl[1] == 'L') && (s_aucDl[2] == AWTO_DLOG_HDR_VER) && (AwtoDlSum() == s_aucDl[15]);
     if((ucOk == 0) && (AwtoBootReason() != AWTO_BOOT_COLD) && (++s_ucDlBadHdr < AWTO_DLOG_HDR_TRIES))
     {
+        AwtoDlBusy(AWTO_DLOG_WHY_HDR);
         return 0;                                   // #391 a host read between our address and command writes gives another burst: read again next drain (warm: history at stake)
     }
     g_ulAwtoBootAbs -= g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;        // its distance from the ring end stays: re-added below
@@ -370,6 +382,7 @@ static BYTE AwtoDlInit(void)                        // first drain whose header 
     g_ulAwtoBootAbs += g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;
     g_ulAwtoEpAbs += g_stAwtoSync.ulWr + g_stAwtoSync.ucPend;
     AwtoDlHdr(g_stAwtoSync.ulWr);
+    g_usAwtoDlOnMs = (WORD)AwtoMs() + 1;
     return 1;
 }
 
