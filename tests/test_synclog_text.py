@@ -93,6 +93,13 @@ def test_stage_patterns_match_decoder_lines():
         assert re.search(pat, text), (pat, text)
 
 
+def test_active_tail_frame_confirm_line():
+    """#467: the tail stage also ends at the frame-confirm line (image tsv: {AWTO_ACT_CONFIRM_IVS} resolved)"""
+    import re
+    t = "ACTIVE wait:timing confirmed by 2 IVS at 36ms, panel ready 37ms"
+    assert re.search(dict(S.STAGE_ROWS)["ACTIVE wait tail"], t).group(1) == "36"
+
+
 def test_stages_cli_offline():
     r = subprocess.run([sys.executable, str(ROOT / "scripts/sync_log.py"), "--stages", str(FIX)], capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr

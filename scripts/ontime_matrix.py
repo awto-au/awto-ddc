@@ -96,7 +96,7 @@ def parse(text: str) -> dict:
             r["disp"] = int(mm.group(1))
         if "power on by DDC/CI VCP D6" in t:
             r["cmd"] = ms
-        mm = re.match(r"ACTIVE wait:timer (\d+)ms", t)
+        mm = re.match(r"ACTIVE wait:(?:timer|timing confirmed by \d+ IVS at) (\d+)ms", t)     # SDK timer / frame confirm (#467)
         if mm:
             r["tail"] = int(mm.group(1))
         mm = re.search(r"ACTIVE (\d+)ms$", t)
