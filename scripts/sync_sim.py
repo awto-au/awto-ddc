@@ -87,7 +87,7 @@ def confirm_expiry(r):
     r.cmd(0x33, 0.2)                                # D3 (no source), the auto search lands on D2
     r.s.bus.wait(2.0)                               # SDK no-signal + D2 search + display setting + the 71 ms limit, a few rounds
     mode_held = r.s.bus.mode_state()
-    h, lines = S.decode(S.read_ring(m.rd, r.ring), r.rows, whole=True)
+    _h, lines = S.decode(S.read_ring(m.rd, r.ring), r.rows, whole=True)
     txt = "\n".join(lines)
     say(f"  frame confirm expiry (fault on): {len(lines)} ring lines; mode state {mode_held}")
     for ln in lines[-40:]:
