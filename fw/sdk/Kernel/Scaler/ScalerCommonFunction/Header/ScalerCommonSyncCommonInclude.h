@@ -189,10 +189,10 @@
 //****************************************************************************
 // STRUCT / TYPE / ENUM DEFINITTIONS
 //****************************************************************************
-// Power-on long HPD pulse (was 700): the SDK's own source floor ("~250ms", ScalerDP_SeptPhy.c); spec min 2 ms.
-// Source and decision: awto-ddc#193, docs/delays.md.
+// Power-on long HPD pulse (was 700). 250 = SDK comment (ScalerDP_SeptPhy.c): one HP EliteBook 840 failed Blu-ray below
+// ~250 ms, unmeasured by us; DP unplug min 2 ms [secondary source]. Source and decision: awto-ddc#193, docs/delays.md.
 #define AWTO_DP_LONG_HPD_MS                                     250
-// Boot D1 HPD low floor, warm reset (#446, docs/delays.md): DP spec unplug = HPD low > 2 ms; the pin is low from the
+// Boot D1 HPD low floor, warm reset (#446, docs/delays.md): DP unplug = HPD low > 2 ms [secondary source]; pin low from the
 // reset, so the floor is met by the boot code (reset -> power switch end > 80 ms). Not the 250 ms power-on pulse above.
 #define AWTO_DP_BOOT_HPD_MS                                     2
 

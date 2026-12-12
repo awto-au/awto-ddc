@@ -52,7 +52,7 @@ Implementation snapshot: main cac1c66f (28 November 2026). The [full compatibili
 
 ## Host time (#157)
 - Purpose: monitor logs (sync ring, console) in host time. Sender `scripts/host_time.py`; refuses non-test units.
-  - Service `systemd/host-time.service`: `--unit 3 --loop 300` (every 300 s, Dan 2026-11-27; unit 3 only for now). Not enabled by
+  - Service `systemd/host-time.service`: `--unit 3 --loop 300` (every 300 s, df5eb0c3; unit 3 only for now). Not enabled by
     default; same install steps as ddc-idle in [ddc-control.md](ddc-control.md).
   - Several units: `--units 1,2,3` or `--units test` (every devices.json test unit), one send per unit per period; explicit only.
     An unreachable unit: one decoded line, skipped until the next period (no retry).

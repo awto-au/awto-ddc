@@ -51,7 +51,7 @@ Sim numbers (350.8 MHz, ACTIVE 1080p60, idle, 5 s after ACTIVE, `scripts/loop_pa
 - Idle exists only for power saving / off: `_SYSTEM_LOW_POWER_IDLE_SUPPORT` -> `SysMachineHandler` calls `SysPowerIdleProc()` when status is SAVING or OFF and no DDC/CI command runs: Timer2 count set to 100 ms (reload stays 1 ms), `PCON |= 1`, then `ScalerTimerAddTimerCounter()` adds the elapsed ticks [measured: `SysPower.c:697`, `SysJudge.c:733`].
 - RL6449 `_FW_SYSTEM_LOW_POWER_IDLE_SUPPORT = _OFF` (RL6463 / RL6369: `_ON`). Stock RL6449 never idles; NORMAL state free-runs on every chip [measured: `RL6449_Gen_Option.h:658`].
 - Dahua firmware (banks 0-6): no `orl PCON,#1` / `mov PCON,#1/#3/#2` byte pattern [measured: byte scan `/vendors/realtek/analysis/banks`, other encodings not excluded]. Loop rate of the Dahua image: not measured.
-- Our free-running rate: 87.7 MHz builds 120-586 passes/s by state; 350.8 MHz unit ~1057/s (Dan); sim idle ACTIVE 2323/s [measured, `docs/speed-bench.tsv`, below].
+- Our free-running rate: 87.7 MHz builds 120-586 passes/s by state; 350.8 MHz unit ~1057/s (#256, agent measurement); sim idle ACTIVE 2323/s [measured, `docs/speed-bench.tsv`, below].
 - DW8051 idle [databook v3.2a 3-54..3-56]: `PCON.0` set -> CPU stops after that instruction; `clk` is NOT gated internally (unlike 8051); exit on any enabled interrupt, por_n or rst_in_n; RETI returns to the instruction after the IDL write. STOP exits only on por_n (unusable).
 - Timer2 1 ms tick (`SysTimerIntProc2`, ~173 machine cycles, 2.0 us at 350.8 MHz) keeps running in idle, so idle is bounded to 1 ms [measured: `clock-scaling-review.md`].
 - `SysTimerHandler` compares every valid event against the ms counter once per pass: event resolution = max(1 ms tick, pass period) [measured: source].

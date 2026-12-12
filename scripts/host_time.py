@@ -2,7 +2,7 @@
 """Send the host time to a monitor over DDC/CI (awto-ddc#157) so its logs can be matched to host logs.
 
 usage: host_time.py --unit N --once [--wait SEC]   one send; --wait: retry until the unit answers (after a flash / reset)
-       host_time.py --unit N --loop 300           one send per 300 s (Dan 2026-11-27), aligned to the host clock (systemd/host-time.service)
+       host_time.py --unit N --loop 300           one send per 300 s (df5eb0c3, #157), aligned to the host clock (systemd/host-time.service)
        host_time.py --units 1,2,3|test --loop 300 every listed test unit, one send per unit per period (explicit only: not the service)
 - Period 300 s; the firmware marks HOST stale after AWTO_HT_STALE_MS = 1.25 x the period (RL6449_Project.h, docs/delays.md).
 - After every dev.py reset path (flash ok or failed, reset, deploy / edid, power-cycle, recover): one `--once --wait 5` send to that unit.
@@ -229,7 +229,7 @@ def main() -> int:
     w.add_argument("--units", help="comma list of test units, or 'test' = every devices.json test unit")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--once", action="store_true")
-    g.add_argument("--loop", type=float, metavar="SEC", help="send every SEC seconds (Dan 2026-11-27: 300)")
+    g.add_argument("--loop", type=float, metavar="SEC", help="send every SEC seconds (service uses 300)")
     ap.add_argument("--wait", type=float, default=0.0, metavar="SEC",
                     help="--once: retry until sent or SEC elapsed (after a flash / reset; repo monitor-wait limit 5 s)")
     a = ap.parse_args()
