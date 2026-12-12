@@ -138,9 +138,9 @@
 3b9b	Mst	Kernel/System/Code/SysPower.c:1249	SysPower Check Fake Saving	0
 3bef	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:988	Error4-input faster/slower mis-match: DHF'	1
 3bef	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:999	Error4-input faster/slower mis-match: DHF'	1
-3c14	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:674	Digital check V height fail	1
-3c15	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:581	Digital off-line measure fail	1
-3c15	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:588	Digital off-line measure fail	1
+3c14	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:679	Digital check V height fail	1
+3c15	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:586	Digital off-line measure fail	1
+3c15	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:593	Digital off-line measure fail	1
 3c5c	System	Kernel/System/Code/SysSource.c:2082	7. wuanne test : Search Initial : 3	1
 3cdc	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerIDomain.c:180	9. Set Capture usHStart	0
 3ce1	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4435	Rx2 HPD Toggle!!	0
@@ -168,7 +168,7 @@
 488d	System	Kernel/System/Code/SysJudge.c:944	Input Timing HTotal	1
 488f	System	Kernel/System/Code/SysMode.c:305	SysModeResetState!!	1
 48c6	FRC	Kernel/Scaler/ScalerFunction/Code/ScalerFRC.c:582	-D addr3 FRC	1
-4944	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:653	Interlace: detect by flag	0
+4944	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:658	Interlace: detect by flag	0
 4944	Measure	Kernel/Scaler/ScalerFunction/Code/ScalerMeasure.c:235	Interlace: detect by flag	0
 4961	System	Kernel/System/Code/SysJudge.c:940	Input Timing H Polarity is Positive	1
 498e	HDCP2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:2693	HDCP2 Urgent	0
@@ -227,8 +227,8 @@
 68b5	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:719	CEC TX has been Nack	0
 6932	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:3898	7. DP HDCP Check Fail	0
 6a68	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1972	Accuracy IHF	0
-6ab4	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:617	Digital auto-function fail	1
-6ab4	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:631	Digital auto-function fail	1
+6ab4	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:622	Digital auto-function fail	1
+6ab4	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:636	Digital auto-function fail	1
 6b0d	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:3494	7. DP Rebuild PHY Fail	0
 6ba6	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:934	####Calculated usVTotal####	0
 6bcb	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1498	_COLORIMETRY_EXT_YCC_ITUR_BT2020_NCL	0
@@ -426,7 +426,7 @@ b98f	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1268	DP Rx0 MST re
 b9a4	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:713	CEC TX FAKE Line Error Happened Orz.........	0
 ba10	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1349	_COLOR_DEPTH	0
 ba6b	Measure	Kernel/Scaler/ScalerFunction/Code/ScalerMeasure.c:208	VGA active count difference fail	1
-baad	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:688	Digital check H width fail	1
+baad	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:693	Digital check H width fail	1
 bb1d	Measure	Kernel/Scaler/ScalerFunction/Code/ScalerMeasure.c:194	VGA auto-function fail	1
 bbff	Audio	Kernel/System/Code/SysAudio.c:371	Audio Dac Charge	0
 bd53	System	Kernel/System/Code/SysSource.c:4386	0. Cable Status Changed D3	1
@@ -448,7 +448,7 @@ c277	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:4504	7. DP Powe
 c310	FS	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:1979	Original offset	1
 c310	FS	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:2339	Original offset	1
 c36d	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3982	7. TMDS Lane1 LE Min	0
-c478	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:768	Final setting in measure fail	1
+c478	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:773	Final setting in measure fail	1
 c47e	Analog	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:2990	APLL Clock	0
 c4e0	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Rotation.c:65	R_Size	1
 c4eb	MemoryPhaseCal	Kernel/Scaler/ScalerFunction/Code/ScalerSync.c:603	CRC PASS	0
@@ -535,7 +535,7 @@ e449	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:930	Fal
 e48f	Check	Kernel/Scaler/ScalerFunction/Code/ScalerDisplayDPTx.c:690	eDP Tx1 LTend Fail	1
 e4bb	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1378	_COLORIMETRY_YCC_XVYCC709	0
 e52f	FS	Kernel/Scaler/ScalerFunction/Code/ScalerIDomain.c:253	IVDelay step step	1
-e549	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:753	Digital format conversion fail	1
+e549	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:758	Digital format conversion fail	1
 e58c	Check	Kernel/Scaler/ScalerFunction/Code/ScalerDisplayDPTx.c:660	eDP Tx1 LT1 Freq Fail	1
 e5ce	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:985	Error1-input faster/slower mis-match: IDEN	1
 e5ce	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:996	Error1-input faster/slower mis-match: IDEN	1

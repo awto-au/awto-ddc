@@ -1143,7 +1143,8 @@ extern __xdata unsigned char g_ucAwtoMeasPre;
 #define AWTO_MEAS_PRE_NONE                                      0       // not armed
 #define AWTO_MEAS_PRE_USED                                      1       // armed, read without the window
 #define AWTO_MEAS_PRE_STALE                                     2       // other port / type, scan not done, or older than the limit
-#define AWTO_MEAS_PRE_BUSY                                      3       // auto-function not finished: full measure
+#define AWTO_MEAS_PRE_BUSY                                      3       // auto-function not finished within 1 more frame x 1.25: full measure
+#define AWTO_MEAS_PRE_WAITED                                    4       // used after a poll for the auto-function's last IVS
 #define AWTO_DPS_LOG_MEAS                                       0x3A    // sync F2 rows: MN_MEAS not done (expired)
 #define AWTO_DPS_LOG_VBLK                                       0x3B    // frame edge after the display format start not seen (expired, scan goes on)
 #define AWTO_DPS_LOG_STALE                                      0x3C    // scan not stepped: restarted

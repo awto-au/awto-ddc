@@ -1966,7 +1966,7 @@ fn	_ScalerMeasureAutoSame	4	0x3473	264
 fn	_ScalerMeasureAwtoPreArm	4	0x0080	109
 fn	_ScalerMeasureAwtoPreDrop	4	0x341b	14
 fn	_ScalerMeasureAwtoPreReady	4	0x00ed	50
-fn	_ScalerMeasureAwtoPreTake	4	0x7977	132
+fn	_ScalerMeasureAwtoPreTake	4	0x7977	183
 fn	_ScalerMeasureCheckFirstLineShift	4	0x2e19	445
 fn	_ScalerMeasureCheckInterlaceVst	4	0x2fd6	474
 fn	_ScalerMeasureCheckVsBypass	0	0x0d5a	26

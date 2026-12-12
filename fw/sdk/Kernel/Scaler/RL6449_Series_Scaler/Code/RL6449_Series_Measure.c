@@ -457,12 +457,17 @@ static bit ScalerMeasureAwtoPreTake(EnumSourceTypeDef enumSourceType, EnumSource
         g_ucAwtoMeasPre = AWTO_MEAS_PRE_STALE;
         return _FALSE;
     }
+    g_ucAwtoMeasPre = AWTO_MEAS_PRE_USED;
     if(ScalerGetBit(P0_7D_AUTO_ADJ_CTRL1, _BIT0) != 0x00)
     {
-        g_ucAwtoMeasPre = AWTO_MEAS_PRE_BUSY;
-        return _FALSE;
+        // armed >= the FIFO's 2 frames ago; the auto-function may need its 3rd IVS (SDK ScalerMeasureAutoFuncWaitFinish: 1 + 2)
+        g_ucAwtoMeasPre = AWTO_MEAS_PRE_WAITED;
+        if(ScalerTimerPollingFlagProc(AWTO_DP_ONE_FRAME() * 5 / 4, P0_7D_AUTO_ADJ_CTRL1, _BIT0, 0x00) == _FALSE)
+        {
+            g_ucAwtoMeasPre = AWTO_MEAS_PRE_BUSY;
+            return _FALSE;
+        }
     }
-    g_ucAwtoMeasPre = AWTO_MEAS_PRE_USED;
     return _TRUE;
 }
 
