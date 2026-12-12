@@ -4,9 +4,10 @@
 # style: console text style (AWTO_T_STYLE_*, fw/osd/console.h) -> palette entry via tAwtoStyle (fw/osd/text_layer.c).
 # ansi: SGR foreground code the host decoder prints on a TTY (0 = none).
 # class	style	ansi	colour
-normal	AWTO_T_STYLE_TEXT	0	green on the console (the existing look); host: terminal default, no escape
+normal	AWTO_T_STYLE_LOG	37	light grey (#465)
+milestone	AWTO_T_STYLE_TEXT	32	green: a boot milestone reached (#465)
 error	AWTO_T_STYLE_ALERT	31	red
 warning	AWTO_T_STYLE_WARN	33	yellow
 timing	AWTO_T_STYLE_TIMING	36	cyan
-boot	AWTO_T_STYLE_BOOT	37	white
-flash	AWTO_T_STYLE_BOOT	37	white
+boot	AWTO_T_STYLE_BOOT	97	white (host: bright white, apart from normal's light grey)
+flash	AWTO_T_STYLE_BOOT	97	white

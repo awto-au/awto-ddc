@@ -125,10 +125,10 @@ __ovl	0xe380	41	1
 flash_screen	0xe380	42	1
 osd_rot	0xe380	43	1
 ScalerMDomain	0xe380	44	137
+console	0xe380	181	68
 fastsw	0xe580	0	171
 sync	0xe780	37	772
 ScalerCommonDebug	0xe780	809	363
-console	0xe780	1172	67
 con_text	0xe780	1239	158
 console_log	0xe780	1397	60
 selector	0xe780	1457	36

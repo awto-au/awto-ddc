@@ -118,7 +118,7 @@ D7	*	htime	host time %
 D8	01	n	(fw +% ms, first host sync since boot)
 D8	02	n	(fw +% ms, host sync after a drift)
 D9	*	sms	drift % (host - fw clock)	timing
-C0	01	-	power on	boot
+C0	01	-	power on	milestone
 C0	02	vport	switch to %
 C0	03	vport	wake on %
 C0	04	vport	power key on, %
@@ -135,7 +135,7 @@ C0	05	vport	picture lost on %
 11	1B	ms	panel:in VDD for %->T6:off before the PHY, VDD off	timing
 11	23	ms	panel:in HPD for %->LINK:eDP-1 HPD high, link training	timing
 11	2B	ms	panel:in HPD for %->T6:off, PHY and VDD off	timing
-11	34	ms2	panel:in LINK for %->VIDEO:eDP-1 link trained in %, stream on	timing
+11	34	ms2	panel:in LINK for %->VIDEO:eDP-1 link trained in %, stream on	milestone
 11	49	ms	panel:in VIDEO for %->T4:off, backlight dark:T4 counts from the backlight pin off	timing
 11	94	ms	panel:in T4 for %->VIDEO:on again, stream still on	timing
 11	9A	ms	panel:in T4 for %->T5:T4 done, stream idle	timing
@@ -147,12 +147,12 @@ C0	05	vport	picture lost on %
 11	C2	-	panel:backlight on at once at boot, PWM full (Dan:as early as possible)
 11	CA	ms	panel:backlight PWM:user brightness, settings loaded % after the boot full duty	timing
 11	D1	ms	panel:backlight pin on, % after wanted (menu:backlight on delay)	timing
-11	E1	ms2	panel:backlight on, % after MCU boot, % after its reference (power-up, or the test record's)	timing
+11	E1	ms2	panel:backlight on, % after MCU boot, % after its reference (power-up, or the test record's)	milestone
 11	E2	ms	panel:test knob backlight on delay %, counts from video ready (ACTIVE)	timing
 11	E4	ms	panel:test knob backlight on delay %, counts from stream on (eDP trained)	timing
 11	E5	ms	panel:test knob backlight on delay %, counts from power-up (panel-up)	timing
-11	E6	ms2	panel:backlight on at stream on, % after power-up (min delay %)	timing
-11	E7	ms2	panel:backlight on at the min delay, % after power-up (min delay %; stream was on before)	timing
+11	E6	ms2	panel:backlight on at stream on, % after power-up (min delay %)	milestone
+11	E7	ms2	panel:backlight on at the min delay, % after power-up (min delay %; stream was on before)	milestone
 11	E3	ms	panel:test knob: no reference event in %, backlight on anyway	warning
 11	C6	ms	panel:backlight PWM duty set, % after the pin	timing
 11	C7	ms	panel:backlight off wanted % after the pin, PWM dark	timing
@@ -283,6 +283,7 @@ E0	0A	-	console (opened by itself) closed by SOURCE:input selector next	boot
 E0	0B	-	console (opened by itself) closed by a key	boot
 E0	0C	-	console (opened by itself) closed {AWTO_CON_HOLD_MS/1000}s after the picture came	boot
 E0	0D	-	console (opened by itself) closed {AWTO_CON_FLASH_HOLD_MS/1000}s after the picture came (boot after a flash)	boot
+E0	0E	-	console (opened by itself) closed {AWTO_CON_AFTER_HOLD_MS/1000}s after the picture came (After sync)	boot
 E1	01	vport	% disabled by setting (stored):HPD low, EDID off, receiver off, not searched
 E1	02	vport	% disabled by setting:HPD low, EDID off, receiver off, not searched
 E1	03	vport	% enabled by setting:HPD up, EDID on, receiver on, searched
@@ -491,7 +492,7 @@ FC	01	pms	DP link trained:% after the loop first saw it training	timing
 98	01	x	MCU_DC port A: reserved command cleared (CMD << 8 | LEN = %), port free again	error
 98	02	msn	note text not stored: MCU_DC port A busy for % (limit % ms)	error
 98	*	n	log overflow: % lines lost (DDR busy; 255 = 255 or more)	error
-EF	*	sdone	sync DONE %
+EF	*	sdone	sync DONE %	milestone
 FF	*	slink	sync link %	timing
 FE	00	pms	sync FAILED:nothing detected on the input, no clock or link (%)	error
 FE	10	pms	sync FAILED:HPD event was still running (%)	error

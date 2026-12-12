@@ -4,7 +4,7 @@
 usage: AWTO_SIM_CORE=fast con_colours_sim.py AFTER.bin [--before BEFORE.bin] [--out tmp/scratch/colours]
 - Each image boots to ACTIVE with the console open, SAMPLES are pushed into the ring (con_wrap_sim.Sim.inject), the console is rendered.
 - Checks (AFTER): every row's glyph cells carry the palette entry of its class (named constants of RL6449_Project.h via sync_classes);
-  an unclassified row keeps the green text entry; BEFORE has no class colours (all rows the text entry).
+  an unclassified row takes the normal (light grey, #465) entry; BEFORE has no class colours (all rows the text entry).
 - PNG: <out>/colours_before_after.png (BEFORE left, AFTER right), one crop per image beside it.
 Log: tmp/logs/con_colours_sim.log. Exit 1 on a failed check.
 """
@@ -40,14 +40,15 @@ SAMPLES = (
     (0xA0, 0x01, 0),                                    # warning
     (0x12, 0x02, 0),                                    # warning
     (0x10, 0x0C, 0x01),                                 # warning
-    (0xD4, 0x11, 0),                                    # flash
+    (0xBA, 0x01, 3),                                    # flash (video-flash frame check)
     (0xD4, 0x31, (1 << 27) | (2 << 19) | (32 << 9) | 4),  # flash (NVRAM flush result)
     (0xD0, 0x02, 0x010BFFD0),                           # error (watchdog bite)
     (0x12, 0x01, 0),                                    # error (link training)
     (0xC4, 0x04, 0),                                    # error (signal lost)
     (0xC1, 0x04, 0),                                    # normal again
+    (0xC0, 0x01, 0),                                    # milestone (power on, #465)
 )
-PAL = {"AWTO_T_STYLE_TEXT": "AWTO_PAL_DIAG_TEXT", "AWTO_T_STYLE_ALERT": "AWTO_PAL_DIAG_ALERT", "AWTO_T_STYLE_WARN": "AWTO_PAL_DIAG_WARN",
+PAL = {"AWTO_T_STYLE_TEXT": "AWTO_PAL_DIAG_TEXT", "AWTO_T_STYLE_LOG": "AWTO_PAL_DIAG_LOG", "AWTO_T_STYLE_ALERT": "AWTO_PAL_DIAG_ALERT", "AWTO_T_STYLE_WARN": "AWTO_PAL_DIAG_WARN",
        "AWTO_T_STYLE_TIMING": "AWTO_PAL_DIAG_TIMING", "AWTO_T_STYLE_BOOT": "AWTO_PAL_DIAG_BOOT"}
 
 
@@ -69,15 +70,18 @@ def run(binp: Path, name: str):
     return s, R.render_snap(st, "black", 1).convert("RGB"), st
 
 
-def fg_of(s, st, ev, rowsd) -> int | None:
-    """palette index of the first glyph of the sample's console row (the row whose text holds the ring line's text)"""
+def fg_of(s, st, ev, rowsd) -> tuple[int | None, bool]:
+    """(palette index of the first glyph, drawn as an episode start rule) of the sample's console row (the row whose text holds the ring line's text)"""
     want = W.norm(SL.line(rowsd, (*ev[:2], 0, ev[2]), 0).split(":", 1)[1]).strip()[:10]
     text = s.text()
     lay = M.layout_rows(st, M.frame_geometry(st))
-    for t, r in zip(text, lay):
-        if W.norm(t.split(":", 1)[-1].strip())[:10] == want:
-            return next((c["fg"] for c in r["chars"] if c["kind"] == "1bit" and c["id"] != r["chars"][0]["id"]), None)
-    return None
+    for t, r in reversed(list(zip(text, lay))):          # injected rows are the last ones; the console row has a time + delta head
+        h = W.HEAD.search(t)
+        body = t[h.end():].strip() if h else ""
+        rule = W.RULE.match(body)
+        if h and W.norm(rule.group(1) if rule else body)[:10] == want:
+            return next((c["fg"] for c in r["chars"] if c["kind"] == "1bit" and c["id"] != r["chars"][0]["id"]), None), bool(rule)
+    return None, False
 
 
 def crop(img: Image.Image) -> Image.Image:
@@ -115,7 +119,9 @@ def main() -> int:
         for ev in SAMPLES:
             row = next(r for r in SL.load_rows(ROOT / "fw/awto/sync.tsv") if r["id"] == ev[0] and (r["arg"] is None or r["arg"] == ev[1]))
             want = pals[PAL[cls[row["cls"]]["style"]]] if label == "AFTER" else pals["AWTO_PAL_DIAG_TEXT"]
-            got = fg_of(s, st, ev, rowsd)
+            got, rule = fg_of(s, st, ev, rowsd)
+            if rule:
+                want = pals["AWTO_PAL_DIAG_ALERT"]          # an episode start row: AWTO_T_STYLE_EPOCH (red), whatever its class
             ok = got == want
             fails += not ok
             say(f"  {'PASS' if ok else 'FAIL'} {label} {ev[0]:02X} {ev[1]:02X} class {row['cls'] if label == 'AFTER' else 'normal (old image)'}: glyph palette {got}, want {want}")

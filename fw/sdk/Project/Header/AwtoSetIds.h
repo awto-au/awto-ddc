@@ -177,6 +177,6 @@
 #define AWTO_SET_DEF_SSC              0
 #define AWTO_SET_DEF_PANEL_HOURS      0
 #define AWTO_SET_DEF_PANEL_MIN        0
-#define AWTO_SET_SCHEMA              0x0804
+#define AWTO_SET_SCHEMA              0x5073
 #define AWTO_SET_AUX_MAX             46
 #endif

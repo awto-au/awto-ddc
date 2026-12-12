@@ -17,7 +17,7 @@ import sync_log as SL
 CON = con_src.text(ROOT)
 TL = (ROOT / "fw/osd/text_layer.c").read_text()
 HDR = (ROOT / "fw/sdk/Project/Header/RL6449_Project.h").read_text()
-STYLE_COLOURS = {"AWTO_T_STYLE_TEXT": "AWTO_PAL_DIAG_TEXT", "AWTO_T_STYLE_ALERT": "AWTO_PAL_DIAG_ALERT", "AWTO_T_STYLE_WARN": "AWTO_PAL_DIAG_WARN",
+STYLE_COLOURS = {"AWTO_T_STYLE_TEXT": "AWTO_PAL_DIAG_TEXT", "AWTO_T_STYLE_LOG": "AWTO_PAL_DIAG_LOG", "AWTO_T_STYLE_ALERT": "AWTO_PAL_DIAG_ALERT", "AWTO_T_STYLE_WARN": "AWTO_PAL_DIAG_WARN",
                  "AWTO_T_STYLE_TIMING": "AWTO_PAL_DIAG_TIMING", "AWTO_T_STYLE_BOOT": "AWTO_PAL_DIAG_BOOT"}
 FG_MAX = 15                                          # 1-bit glyph foreground = 4 bit palette index
 
@@ -28,8 +28,10 @@ def define(text: str, name: str) -> int:
 
 def test_class_file_parses():
     c = C.load()
-    assert next(iter(c)) == "normal" and set(c) >= {"normal", "error", "warning", "timing", "boot", "flash"}
-    assert c["normal"]["ansi"] == 0 and all(v["ansi"] for k, v in c.items() if k != "normal")
+    assert next(iter(c)) == "normal" and set(c) >= {"normal", "milestone", "error", "warning", "timing", "boot", "flash"}
+    assert all(v["ansi"] for v in c.values())
+    assert (c["normal"]["style"], c["normal"]["ansi"]) == ("AWTO_T_STYLE_LOG", 37)            # #465: light grey
+    assert (c["milestone"]["style"], c["milestone"]["ansi"]) == ("AWTO_T_STYLE_TEXT", 32)     # #465: green = milestone only
 
 
 def test_unknown_class_fails():
@@ -43,6 +45,9 @@ def test_tsv_rows_carry_known_classes_and_default_is_normal():
     assert {x["cls"] for x in r} >= {"normal", "error", "warning", "timing", "boot", "flash"}
     assert next(x for x in r if (x["id"], x["arg"]) == (0xC4, 0xFF))["cls"] == "error"          # signal lost
     assert next(x for x in r if (x["id"], x["arg"]) == (0xCF, 0x02))["cls"] == "normal"         # no column
+    for key in ((0xC0, 0x01), (0x11, 0x34), (0x11, 0xE1), (0x11, 0xE6), (0x11, 0xE7)):         # #465 milestones (+ EF *); E6 / E7 = backlight on variants
+        assert next(x for x in r if (x["id"], x["arg"]) == key)["cls"] == "milestone", key
+    assert {x["cls"] for x in r if x["id"] == 0xEF} == {"milestone"}
 
 
 def test_name_rows_take_no_class(tmp_path):
@@ -56,7 +61,7 @@ def test_generated_table_follows_the_class_column(tmp_path):
     tsv = tmp_path / "s.tsv"
     tsv.write_text("30\t01\t-\tplain\n30\t02\t-\tbad\terror\n30\t03\t-\tslow\ttiming\n30\t04\t-\tsaved\tflash\n")
     blk = G.cls_block(G.rows(tsv), C.load())
-    assert ("static const __code BYTE tAwtoSyncCls[4] = {\n    AWTO_T_STYLE_TEXT, AWTO_T_STYLE_ALERT, AWTO_T_STYLE_TIMING, AWTO_T_STYLE_BOOT};") in blk
+    assert ("static const __code BYTE tAwtoSyncCls[4] = {\n    AWTO_T_STYLE_LOG, AWTO_T_STYLE_ALERT, AWTO_T_STYLE_TIMING, AWTO_T_STYLE_BOOT};") in blk
     assert "\nBYTE AwtoSyncClsOf(WORD usRow)" in blk
 
 
@@ -97,7 +102,7 @@ def test_colour_only_on_a_tty():
     lines = ["a", "b", "c"]
     assert SL.paint_lines(h, lines, rows, False) == lines                  # file / pipe: plain, same order
     on = SL.paint_lines(h, lines, rows, True)
-    assert on == ["a", "\x1b[31mb\x1b[0m", "\x1b[36mc\x1b[0m"]             # normal: no escape; one line out per line in
+    assert on == ["\x1b[37ma\x1b[0m", "\x1b[31mb\x1b[0m", "\x1b[36mc\x1b[0m"]   # normal: light grey (#465); one line out per line in
     assert SL.paint_lines(h, lines[:2], rows, True) == lines[:2]           # lines and events out of step: plain, nothing dropped
 
 
