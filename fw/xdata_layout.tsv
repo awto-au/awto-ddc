@@ -127,8 +127,9 @@ osd_rot	0xe380	43	1
 ScalerMDomain	0xe380	44	137
 console	0xe380	181	68
 fastsw	0xe580	0	171
-sync	0xe780	37	772
-ScalerCommonDebug	0xe780	809	363
+sync	0xe780	37	773
+ScalerCommonDebug	0xe780	810	363
+SysJudge	0xe780	1173	18
 con_text	0xe780	1239	158
 console_log	0xe780	1397	60
 selector	0xe780	1457	36
@@ -147,4 +148,3 @@ wdt	0xe780	3177	30
 freq	0xe780	3207	41
 awto_osd_font	0xe780	3248	43
 RL6449_Series_DPRx1	0xe780	3299	92
-SysJudge	0xe780	3391	13
