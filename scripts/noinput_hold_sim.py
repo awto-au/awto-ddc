@@ -178,7 +178,7 @@ def main() -> int:
         bus.m.patch_const("ScalerTMDSStableDetect", 1 if on else 0)
 
     def lose(n_min):
-        bus, evs, con, pwr = run(n_min, source=True)
+        bus, evs, con, _pwr = run(n_min, source=True)
         lit = lambda: bus.m.rd(BL_PIN)[0] == 1
         t = wait_until(bus, con, CON_OPEN_S) and wait_until(bus, lambda: not con(), CON_CLOSE_S)     # the After sync console opened and closed
         check(f"lost{n_min}: picture up, lit, console closed before the loss", t is not None and lit() and bus.mode_state() == MODE_ACTIVE,

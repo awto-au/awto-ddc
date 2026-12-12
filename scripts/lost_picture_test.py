@@ -33,7 +33,7 @@ def say(s: str) -> None:
 
 def dev(*args: str, timeout: float = 120) -> str:
     """dev.py sub-command; 120 s = a settings write / whole-ring synclog read over DDC (~10 s) plus the dev.py job lock wait."""
-    r = subprocess.run([str(ROOT / "dev.py"), *args], capture_output=True, text=True, timeout=timeout, cwd=ROOT)
+    r = subprocess.run([str(ROOT / "dev.py"), *args], capture_output=True, text=True, timeout=timeout, cwd=ROOT, check=False)
     out = (r.stdout + r.stderr).strip()
     say(f"dev.py {' '.join(args)} rc={r.returncode}")
     for ln in out.splitlines():
