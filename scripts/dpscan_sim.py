@@ -7,8 +7,10 @@ usage: AWTO_SIM_CORE=fast dpscan_sim.py BIN MAP [--hz 60] [--meas never|ok] [--i
   (the DP PHY and MSA decoder are not modelled), link training status forced to pass.
 - Model (DpRx1Model): MN_MEAS (B858..B85C, regdb) done at the 2nd vertical BS (frame start) after meas_en rises, V / H BS-to-BS counts of --hz;
   VB-ID vblk (B901 bit 0) in the first 62 of 2222 lines of each frame (4K60 CVT-RB2: ~0.47 ms); PE flag (B8B7 b7) and FIFO flags (B821) write-1-to-clear, never raised.
+  Auto-function now_af (P0_7D bit 0, regdb) clears at the 2nd frame start after it is set (#436).
 - --meas never: meas_done never sets: the measure state must expire once (sync F2 3A) and the scan start over.
-Report: per scan call (ScalerDpScanInputPort entry -> SysSourceJudge entry, wall ms + clk), calls, first call -> source found,
+Report: measure stage (source found -> DISPLAY SETTING), g_ucAwtoMeasPre, the measured timing (g_stInputTimingData,
+g_stMeasureSyncHV, g_stActiveRegion bytes: compare images for an identical result); per scan call (ScalerDpScanInputPort entry -> SysSourceJudge entry, wall ms + clk), calls, first call -> source found,
 blocking waits (DelayXms / PollingFlagProc) inside scan calls. FAIL: a scan call over the 44.6 ms WDT warning (AWTO_WDT_THR),
 no source found (ok), a missing expiry line (never). Log: tmp/logs/dpscan_sim.log
 """
@@ -39,8 +41,8 @@ STUB_NOP = ("ScalerDpRx1SetColorInfo", "ScalerDpRx1ScrambleSetting")
 
 
 class DpRx1Model(S.Dev):
-    reads = (0xB858, 0xB901)
-    writes = (0xB858, 0xB8B7, 0xB821)
+    reads = (0xB858, 0xB901, 0x007D)
+    writes = (0xB858, 0xB8B7, 0xB821, 0x007D)
 
     def __init__(self, hz: float, meas: str):
         self.frame = 1000.0 / hz
@@ -48,6 +50,7 @@ class DpRx1Model(S.Dev):
         self.armed_at = None
         self.arms = 0
         self.cut = 0                    # meas_en dropped before meas_done: a wait expired (F2 3A / 3B)
+        self.af_at = None               # auto-function started (now_af written 1)
 
     def _wall(self, m):
         return getattr(m, "wall_ms", 0.0)
@@ -63,6 +66,8 @@ class DpRx1Model(S.Dev):
                     self.cut += 1
                 self.armed_at = None
             m.wr(a, bytes([v & ~0x60 & 0xFF if not on else v & ~0x20 & 0xFF]))
+        elif a == 0x007D:
+            self.af_at = self._wall(m) if v & 0x01 else None
         elif a == 0xB8B7:
             m.wr(a, bytes([v & 0x7F]))
         elif a == 0xB821:
@@ -75,6 +80,11 @@ class DpRx1Model(S.Dev):
             return M2PLL_KHZ / max(1, div & 0x0F)
         return IOSC_KHZ if m.rd(0x0009)[0] & 0x08 else XTAL_KHZ     # P0_09 [3]: _SYS_USE_ISO_CLK
 
+    def tick(self, m):                  # now_af clears with time: a single read (no poll) must see it (#436)
+        if self.af_at is not None and self._wall(m) >= (self.af_at // self.frame + 2) * self.frame:
+            m.wr(0x007D, bytes([m.rd(0x007D)[0] & 0xFE]))
+            self.af_at = None
+
     def on_read(self, m, a):
         w = self._wall(m)
         if a == 0xB858:
@@ -83,6 +93,8 @@ class DpRx1Model(S.Dev):
                 n = round(self._gdi_khz(m) * self.frame)
                 h = round(LINK_HALF_KHZ * self.frame / 1125)
                 m.wr(0xB858, bytes([(v & 0x80) | 0x40 | ((n >> 16) & 0x1F), (n >> 8) & 0xFF, n & 0xFF, h >> 8, h & 0xFF]))
+        elif a == 0x007D:
+            self.tick(m)
         elif a == 0xB901:
             vblk = (w % self.frame) < VBLK_LINES / VTOTAL * self.frame
             m.wr(a, bytes([(m.rd(a)[0] & 0xFE) | int(vblk)]))
@@ -151,6 +163,13 @@ def main() -> int:
         if st == 2 and not found:                       # DISPLAY SETTING: the search judged D1
             found.append(m.wall_ms)
             break
+    def xd(n, k):                                       # a global's bytes, None if the image has no such symbol
+        try:
+            return m.rd(m.addr(n), k)
+        except S.SimError:
+            return None
+    meas = {n: xd(n, k) for n, k in (("g_stInputTimingData", 21), ("g_stMeasureSyncHV", 15), ("g_stActiveRegion", 8))}
+    pre = xd("g_ucAwtoMeasPre", 1)
     m.close()
     fails = 0
     say(f"dpscan_sim {a.bin.name} --hz {a.hz} --meas {a.meas}: {len(calls)} scan calls, MN_MEAS arms {dp.arms}")
@@ -180,6 +199,13 @@ def main() -> int:
             say(f"  PASS measure expired and the scan started over ({dp.arms} arms)")
         else:
             say(f"  FAIL measure armed {dp.arms} time(s): no expiry / restart"); fails += 1
+    if found and outcomes:
+        dp_at = [t for t, v in outcomes if v == SOURCE_DP]
+        if dp_at:
+            say(f"  measure stage: source found {dp_at[0]:.1f} -> DISPLAY SETTING {found[0]:.1f} = {found[0] - dp_at[0]:.1f} ms")
+    say(f"  g_ucAwtoMeasPre {pre[0] if pre else None} (#436: 1 = measure armed in the scan and used, 4 used after a poll, 0 none, 2 stale, 3 auto not done)")
+    for n, h in meas.items():
+        say(f"  {n} {h.hex() if h else None}")
     for n, (k, t, mx) in fstats.items():
         say(f"  fn {n}: {k} calls, total {t} clk, mean {t // k if k else 0}, max {mx}")
     say(f"{'PASS' if fails == 0 else 'FAIL'} dpscan_sim: {fails} failed")
