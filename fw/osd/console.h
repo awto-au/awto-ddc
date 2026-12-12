@@ -33,6 +33,7 @@ extern BYTE AwtoConWrapBreak(const __xdata char *pcRow, BYTE ucLen, BYTE ucTxt0,
 #define AWTO_T_STYLE_WARN   5                   // sync log colour classes (fw/awto/sync_classes.tsv): warning, timing, boot / flash
 #define AWTO_T_STYLE_TIMING 6
 #define AWTO_T_STYLE_BOOT   7
+#define AWTO_T_STYLE_LOG    8                   // light grey: log class normal (#465); TEXT (green) = class milestone
 #define AWTO_FIT_DROP       0                   // console panels: only characters dropped past the panel
 #define AWTO_FIT_FRAME      1                   // framed box (card, selector): also text in its last cell, under the frame
 #define AWTO_FIT_OFF        2                   // log rows, clipped to the pane by design

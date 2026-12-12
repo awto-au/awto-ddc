@@ -6,7 +6,7 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
   menu, ddc: only for images with the settings registry (#67): menu_cli walk + ddc_sim (MCCS) in fw_sim.
   keys: key_sim_test (#129). crash: crash_sim_test --header TREE/... (#131, #138). wdt: wdt_test --sim, all cases.
   htime: host_time_sim (#157: DDC/CI host time, console title row, ring lines).
-  conmode: console_mode_sim (#218: console Off / Until signal closes 3 s after ACTIVE or on a key / Always).
+  conmode: console_mode_sim (#218: console Off / Until signal closes 3 s after ACTIVE or on a key / Always; #464 After sync: nothing before ACTIVE, 10 s).
   vflash: video_flash_sim (#403 stage 3: test cmd 0x12 reads the frozen flash frame from DDR port B, per-record CRC32, sector CRC32 vs the header table, copy fallback, refusals;
     stage 4: test cmd 0x13 writes the scratch sector of a flash model: address guard, no erase before a clean pre-pass, flash mode ignores events, power LED;
     dual writer: own-bank refusal per copy, stale copy refused, power cut in either copy's run, self-reset + boot report).
@@ -299,7 +299,7 @@ def gates(b: Path, m: Path, ref, tree):
     g["htime"] = [*PY, f"{s}/host_time_sim.py", b, "--map", m]
     if " _isr_g_ucTMDSRxPhyPend" in mt:                     # #256: TMDS PHY set-up deferred out of EXINT0 (flag handshake)
         g["tmdsphy"] = [*PY, f"{s}/tmds_phy_defer_test.py", b, m]
-    g["conmode"] = [*PY, f"{s}/console_mode_sim.py", b, m]    # #218: Off / Until signal (3 s close, key dismiss) / Always
+    g["conmode"] = [*PY, f"{s}/console_mode_sim.py", b, m]    # #218: Off / Until signal (3 s close, key dismiss) / Always; #464 After sync
     if " _g_ucAwtoStackFatal" in mt:                       # #203 stack canary: quiet at ACTIVE, fatal + halt on 0x3F
         g["canary"] = [*PY, f"{s}/stack_canary_sim.py", b, m]
     g["dramlog"] = [*PY, f"{s}/dram_log_sim.py", b, m]         # DRAM log: DDR ring format, wrap, warm reset keeps the history

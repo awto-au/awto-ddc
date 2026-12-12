@@ -111,23 +111,23 @@ static const struct setting __code tab[SET_COUNT] = {
     {131, 2, 0, 14, 0x10, 0, 255, 1, 0, 0x00, 0, 1646u, 0xFFFFu},  /* info_pwm */
     {132, 2, 0, 14, 0x10, 0, 4095, 1, 0, 0x00, 0, 1661u, 0xFFFFu},  /* info_tag_hi */
     {133, 2, 0, 14, 0x10, 0, 4095, 1, 0, 0x00, 0, 1675u, 0xFFFFu},  /* info_tag_lo */
-    {110, 1, 0,  8, 0x03, 0, 2, 1, 1, 0x00, 0, 1689u, 0x06ACu},  /* console_mode */
-    {111, 0, 0, 13, 0x81, 0, 1, 1, 1, 0x00, 30, 1732u, 0xFFFFu},  /* power_on */
-    {112, 2, 0, 13, 0xC1, 1, 4, 1, 4, 0x00, 30, 1741u, 0xFFFFu},  /* dp_lanes */
-    {113, 2, 0, 13, 0xC1, 0, 95, 1, 75, 0x00, 30, 1750u, 0xFFFFu},  /* dp_irq_10us */
-    {114, 2, 0, 13, 0xC1, 0, 15, 1, 0, 0x00, 30, 1768u, 0xFFFFu},  /* ssc */
-    {115, 2, 0, 13, 0x81, 0, 32767, 1, 0, 0x00, 30, 1784u, 0xFFFFu},  /* panel_hours */
-    {116, 2, 0, 13, 0x81, 0, 59, 1, 0, 0x00, 30, 1796u, 0xFFFFu},  /* panel_min */
-    {121, 1, 0,  8, 0x02, 0, 7, 1, 0, 0xEB, 28, 1810u, 0x0722u},  /* screensaver_now */
-    {122, 0, 0,  8, 0x03, 0, 1, 1, 1, 0x00, 0, 1908u, 0xFFFFu},  /* boot_splash */
-    {123, 0, 0, 11, 0x03, 0, 1, 1, 0, 0x00, 0, 1920u, 0xFFFFu},  /* key_click */
-    {124, 0, 0, 10, 0x03, 0, 1, 1, 1, 0x00, 0, 1930u, 0xFFFFu},  /* monitor */
-    {125, 0, 0,  6, 0x03, 0, 1, 1, 1, 0x00, 0, 1945u, 0xFFFFu},  /* cec_en */
-    {126, 0, 0,  6, 0x03, 0, 1, 1, 0, 0x00, 0, 1949u, 0xFFFFu},  /* cec_ctl */
-    {127, 2, 2,  3, 0x01, 0, 255, 5, 120, 0x00, 0, 1961u, 0xFFFFu},  /* backlight_on_delay */
-    {134, 0, 0,  6, 0x01, 0, 1, 1, 1, 0x00, 0, 1980u, 0xFFFFu},  /* hdmi_ratio_mem */
-    {135, 0, 0, 13, 0x01, 0, 1, 1, 0, 0x00, 0, 1998u, 0xFFFFu},  /* hdmi_ratio_d2 */
-    {136, 0, 0, 13, 0x01, 0, 1, 1, 0, 0x00, 0, 2009u, 0xFFFFu},  /* hdmi_ratio_d3 */
+    {110, 1, 0,  8, 0x03, 0, 3, 1, 3, 0x00, 0, 1689u, 0x06ACu},  /* console_mode */
+    {111, 0, 0, 13, 0x81, 0, 1, 1, 1, 0x00, 30, 1743u, 0xFFFFu},  /* power_on */
+    {112, 2, 0, 13, 0xC1, 1, 4, 1, 4, 0x00, 30, 1752u, 0xFFFFu},  /* dp_lanes */
+    {113, 2, 0, 13, 0xC1, 0, 95, 1, 75, 0x00, 30, 1761u, 0xFFFFu},  /* dp_irq_10us */
+    {114, 2, 0, 13, 0xC1, 0, 15, 1, 0, 0x00, 30, 1779u, 0xFFFFu},  /* ssc */
+    {115, 2, 0, 13, 0x81, 0, 32767, 1, 0, 0x00, 30, 1795u, 0xFFFFu},  /* panel_hours */
+    {116, 2, 0, 13, 0x81, 0, 59, 1, 0, 0x00, 30, 1807u, 0xFFFFu},  /* panel_min */
+    {121, 1, 0,  8, 0x02, 0, 7, 1, 0, 0xEB, 28, 1821u, 0x072Du},  /* screensaver_now */
+    {122, 0, 0,  8, 0x03, 0, 1, 1, 1, 0x00, 0, 1919u, 0xFFFFu},  /* boot_splash */
+    {123, 0, 0, 11, 0x03, 0, 1, 1, 0, 0x00, 0, 1931u, 0xFFFFu},  /* key_click */
+    {124, 0, 0, 10, 0x03, 0, 1, 1, 1, 0x00, 0, 1941u, 0xFFFFu},  /* monitor */
+    {125, 0, 0,  6, 0x03, 0, 1, 1, 1, 0x00, 0, 1956u, 0xFFFFu},  /* cec_en */
+    {126, 0, 0,  6, 0x03, 0, 1, 1, 0, 0x00, 0, 1960u, 0xFFFFu},  /* cec_ctl */
+    {127, 2, 2,  3, 0x01, 0, 255, 5, 120, 0x00, 0, 1972u, 0xFFFFu},  /* backlight_on_delay */
+    {134, 0, 0,  6, 0x01, 0, 1, 1, 1, 0x00, 0, 1991u, 0xFFFFu},  /* hdmi_ratio_mem */
+    {135, 0, 0, 13, 0x01, 0, 1, 1, 0, 0x00, 0, 2009u, 0xFFFFu},  /* hdmi_ratio_d2 */
+    {136, 0, 0, 13, 0x01, 0, 1, 1, 0, 0x00, 0, 2020u, 0xFFFFu},  /* hdmi_ratio_d3 */
 };
 
 static const uint8_t __code id2idx[137] = {
@@ -165,12 +165,12 @@ static const char __code txt[] =
     "Standby\0""Suspend\0""Off\0""Off hard\0""Factory menu\0""Input\0""D1 DP\0""D2 HDMI\0""D3 HDMI\0""H active\0"
     "V active\0""V freq\0""Mode state\0""Loop rate /s\0""Settings schema\0""H freq\0""Pixel clock\0""CPU clock\0"
     "PLL clock\0""SPI clock\0""Backlight PWM4\0""FW tag hash 1\0""FW tag hash 2\0""Diagnostic console\0""Off\0"
-    "Until signal\0""Always\0""Power on\0""DP lanes\0""DP IRQ HPD x10 us\0""Spread spectrum\0""Panel hours\0"
-    "Panel minutes\0""Screensaver now\0""Stop\0""(retired)\0""(retired)\0""(retired)\0""(retired)\0"
-    "Flash warning\0""Alert tone\0""Boot splash\0""Boot splash\0""Key click\0""Health monitor\0""CEC\0"
-    "CEC control\0""Backlight on delay\0""HDMI ratio memory\0""D2 at 1:40\0""D3 at 1:40\0""Picture\0""Colour\0"
-    "Six-axis colour\0""Display\0""Input\0""KVM switching\0""Signal\0""Power\0""OSD\0""Panel timing\0""Debug\0"
-    "Audio\0""System\0""Service\0""Information\0";
+    "Until signal\0""Always\0""After sync\0""Power on\0""DP lanes\0""DP IRQ HPD x10 us\0""Spread spectrum\0"
+    "Panel hours\0""Panel minutes\0""Screensaver now\0""Stop\0""(retired)\0""(retired)\0""(retired)\0"
+    "(retired)\0""Flash warning\0""Alert tone\0""Boot splash\0""Boot splash\0""Key click\0""Health monitor\0"
+    "CEC\0""CEC control\0""Backlight on delay\0""HDMI ratio memory\0""D2 at 1:40\0""D3 at 1:40\0""Picture\0"
+    "Colour\0""Six-axis colour\0""Display\0""Input\0""KVM switching\0""Signal\0""Power\0""OSD\0""Panel timing\0"
+    "Debug\0""Audio\0""System\0""Service\0""Information\0";
 
 /* enum rows whose VCP values are not the option index: (row, option, vcp value) */
 static const uint8_t __code vopt[16][3] = {
@@ -265,7 +265,7 @@ static const uint8_t __code pinfo[SET_PAGES][3] = {    /* first entry, entries, 
     {101, 8, 0x0C},  /* Service */
     {109, 15, 0xFF},  /* Information */
 };
-static const uint16_t __code ptitle[SET_PAGES] = {2020u, 2028u, 2035u, 2051u, 2059u, 2065u, 2079u, 2086u, 2092u, 2096u, 2109u, 2115u, 2121u, 2128u, 2136u};
+static const uint16_t __code ptitle[SET_PAGES] = {2031u, 2039u, 2046u, 2062u, 2070u, 2076u, 2090u, 2097u, 2103u, 2107u, 2120u, 2126u, 2132u, 2139u, 2147u};
 
 uint8_t set_idx(uint8_t id)
 {

@@ -43,7 +43,7 @@ Existing sync lines stay (C1 / C6 / C2 / F0..F4 / FC / system machine); the new 
 - `EF` sdone: arg = port idx (0 = D1) | kind << 2 (0 DVI, 1 HDMI 1.4, 2 HDMI 2.0, 3 DP) | scan retries << 4 | set-ups / trainings << 6 (each 0..3). Value = scan ok ms << 20 | timing ms << 8 | PHY / link ms (0xFF none); stamps 12-bit, 0xFFF = unseen.
 - `FF` slink: arg = port idx | kind << 2 | flags << 4 | 0x80 n/a. HDMI flags: bit 0 scrambling on (SCDC 20h), bit 1 ratio 1:40 (SCDC 20h), bit 2 scrambled data seen. DP flags: lane count. Value = ms after ACTIVE << 24 | HDMI errors ch0 / 1 / 2 (255 max each) or DP rate << 16 | DPCD 202h << 8 | 203h.
 - `FE` sfail: arg = reason (F2 scan code, 0x00, 0x40, 0x41), value = port << 16 | ms (fmt `pms`; rows per reason in `sync.tsv`; texts duplicate the F2 reason phrases once).
-- Fmts `sdone` / `slink` (31 / 32): `scripts/gen_awto_sync.py` (width check: 2 console rows), `fw/osd/log_fmt.c` `AwtoPutSdone` / `AwtoPutSlink`, `scripts/sync_log.py` `sync_done` / `sync_link`. Class: DONE normal, link timing, FAILED error.
+- Fmts `sdone` / `slink` (31 / 32): `scripts/gen_awto_sync.py` (width check: 2 console rows), `fw/osd/log_fmt.c` `AwtoPutSdone` / `AwtoPutSlink`, `scripts/sync_log.py` `sync_done` / `sync_link`. Class: DONE milestone (green, #465), link timing, FAILED error.
 
 ## Link health registers (regdb `re/regdb/RTD2795T-CG.tsv.gz`; D2 = page 71, D3 = page 72)
 - SCDC 20h is printed as raw evidence only: sources (Intel / NVIDIA) leave `TMDS_Bit_Clock_Ratio` 0 while the PHY runs 1:40 (docs/input-sync-timeline.md section 5; unit 1 4K60: PHY 1:40, scrambled data seen, SCDC bits 0). The PHY mode in the line head (1:10 / 1:40) and `scrambled data seen` are the authority.

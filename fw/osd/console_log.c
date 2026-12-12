@@ -482,7 +482,7 @@ static void AwtoConLogStart(void)               // next log row: compose with Aw
     s_ucAwtoCols = AWTO_LOG_W;
     s_ucPanelRow = AWTO_LOG_ROW0 + s_ucLogHead;
     AwtoRowStart();
-    s_ucLnStyle = AWTO_T_STYLE_TEXT;
+    s_ucLnStyle = AWTO_T_STYLE_LOG;              // class normal: a row with no class row (#465)
     s_bAwtoWrap = (d_s_ucConOpen == AWTO_CON_MAIN);
     s_ucFitMode = AWTO_FIT_OFF;                 // main page wraps; the GPIO page log pane clips (open question, see the OSD fit issue)
     s_bAwtoOver = 0;

@@ -46,7 +46,8 @@ def check(name: str, classes: dict[str, dict] | None = None) -> str:
 
 
 def paint(text: str, name: str, tty: bool, classes: dict[str, dict] | None = None) -> str:
-    """text in the class colour on a terminal; the default class and a non-TTY stay plain (a log file never holds escapes)"""
-    if not tty or (name or DEFAULT) == DEFAULT:
+    """text in the class colour on a terminal; ansi 0 and a non-TTY stay plain (a log file never holds escapes)"""
+    if not tty:
         return text
-    return f"\x1b[{(classes or load())[check(name, classes)]['ansi']}m{text}{SGR_RESET}"
+    ansi = (classes or load())[check(name, classes)]["ansi"]
+    return f"\x1b[{ansi}m{text}{SGR_RESET}" if ansi else text

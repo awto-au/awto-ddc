@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""console_mode (registry id 110, awto-ddc#218) in fw_sim: Off / Until signal / Always, the 3 s close, key dismissal.
+"""console_mode (registry id 110, awto-ddc#218, #464) in fw_sim: Off / Until signal / Always / After sync, the holds, key dismissal.
 
 usage: console_mode_sim.py BIN MAP
   Until signal: the console that opened itself is up at ACTIVE, closes AWTO_CON_HOLD_MS after it (ring event E0 0C once);
                 a key (UP) closes it at once, event E0 0B, nothing else happens (no menu, no backlight bar).
   Always: still open long after the hold, no close event.   Off: never opens.
+  After sync: no console open / step / open event before ACTIVE; open after it, still open past the Until hold, closes
+              AWTO_CON_AFTER_HOLD_MS after ACTIVE (E0 0C once); UP closes it at once (E0 0B). No signal: never opens (Until does).
 Exit 1 on any failed check. Log: ./tmp/logs/console_mode_sim.log
 """
 import argparse
@@ -19,7 +21,9 @@ import fw_sim as S
 
 LOG = S.ROOT / "tmp/logs/console_mode_sim.log"
 SET_ID_CONSOLE_MODE = 110
-OFF, UNTIL, ALWAYS = 0, 1, 2
+OFF, UNTIL, ALWAYS, AFTER = 0, 1, 2, 3
+EV_CONSOLE = 0xCA                         # AWTO_SYNC_EV_CONSOLE: the console opened by itself
+NOSIG_S = 12.0                            # no-signal boot watched this long: Until signal opens at the settled no-signal (control)
 EV_SEL, EV_CON_KEY, EV_CON_DONE = 0xE0, 0x0B, 0x0C
 A0, IDLE = 0xFF09, 0xF8                   # key ADC cells (deadport_sim.py)
 KEY_UP = (A0, 0x38)
@@ -36,6 +40,7 @@ def const(name: str) -> int:
 
 
 HOLD_S = const("AWTO_CON_HOLD_MS") / 1000.0
+AFTER_S = const("AWTO_CON_AFTER_HOLD_MS") / 1000.0
 
 
 def main() -> int:
@@ -54,11 +59,13 @@ def main() -> int:
         if not ok:
             fails.append(name)
 
-    def run(mode: int):
-        """one boot with the registry forced to `mode`; returns (bus, events [(arg, fw s)], open(), tap)"""
+    def run(mode: int, signal: bool = True):
+        """one boot with the registry forced to `mode`; returns (bus, events [(arg, fw s)], open(), tap, active_at);
+        console open events (EV_CONSOLE) go in evs as (EV_CONSOLE, fw s)"""
         bus = S.SimBus(a.bin, a.map, video="1080p60", port="D3", boot=False)
+        bus.hdmi.present = signal
         m = bus.m
-        evs = []
+        evs, con_modes = [], []
 
         def set_get(m_, r):
             return {"val": mode} if (r["a1"] & 0xFF) == SET_ID_CONSOLE_MODE else None
@@ -66,6 +73,9 @@ def main() -> int:
         def push(m_, r):
             if (r["a1"] & 0xFF) == EV_SEL:
                 evs.append(((r["a2"] & 0xFF), round(bus.now(), 3)))
+            elif (r["a1"] & 0xFF) == EV_CONSOLE:
+                evs.append((EV_CONSOLE, round(bus.now(), 3)))
+                con_modes.append(bus.mode_state())         # mode state at the open: 3 = ACTIVE
 
         m.stub("set_get", set_get)
         m.stub("AwtoSyncPushL", push)
@@ -79,14 +89,20 @@ def main() -> int:
             m.wr(key[0], bytes([key[1]])); bus.wait(ms / 1000.0)
             m.wr(key[0], bytes([IDLE])); bus.wait(gap)
 
-        def active_at(limit_s=40.0):
+        step = bus.addr("g_ucAwtoConStep")
+
+        def active_at(limit_s=40.0, seen=None):
+            """fw s of the first ACTIVE; seen (list) collects the times the console was open / stepping before it"""
             t0 = bus.now()
             while bus.now() - t0 < limit_s:
                 if bus.mode_state() == 3:
                     return bus.now()
+                if seen is not None and (is_open() or m.rd(step)[0] != 0):
+                    seen.append(round(bus.now(), 3))
                 bus.wait(STEP_S)
             return None
 
+        run.con_modes = con_modes
         return bus, evs, is_open, tap, active_at
 
     say(f"console_mode_sim {a.bin.name}: hold {HOLD_S:.1f} s")
@@ -129,6 +145,44 @@ def main() -> int:
     if t_act is not None:
         bus.wait(1.0)
         check("off: console never opened by itself", not is_open())
+
+    bus, evs, is_open, tap, active_at = run(AFTER)
+    early = []
+    t_act = active_at(seen=early)
+    check("after: reaches ACTIVE", t_act is not None)
+    if t_act is not None:
+        check("after: no console open / step before ACTIVE", not early, f"open at {early[:5]}")
+        check("after: console opened in mode ACTIVE", run.con_modes and all(md == 3 for md in run.con_modes), f"modes at open {run.con_modes}")
+        bus.wait(1.0)
+        check("after: console open 1 s after ACTIVE", is_open(), f"events {evs}")
+        bus.wait(HOLD_S + 1.0)
+        check("after: still open past the Until signal hold", is_open(), f"events {evs}")
+        bus.wait(AFTER_S - HOLD_S)
+        done = [t for ev, t in evs if ev == EV_CON_DONE]
+        check("after: console closed after its hold", not is_open(), f"events {evs}")
+        check("after: one close event, hold..hold+1 s after ACTIVE", len(done) == 1 and AFTER_S - 0.1 <= done[0] - t_act <= AFTER_S + 1.0,
+              f"ACTIVE at {t_act:.2f} s, events {evs}")
+        bus.wait(2.0)
+        check("after: one console open in all", len([1 for ev, _ in evs if ev == EV_CONSOLE]) == 1, f"events {evs}")
+
+    bus, evs, is_open, tap, active_at = run(AFTER)
+    t_act = active_at()
+    if t_act is not None:
+        bus.wait(1.0)
+        check("after key: console open before the key", is_open())
+        tap(KEY_UP)
+        check("after key: UP closed the console at once", not is_open(), f"events {evs}")
+        check("after key: event 'closed by a key'", [ev for ev, _ in evs if ev in (EV_CON_KEY, EV_CON_DONE)] == [EV_CON_KEY], f"events {evs}")
+
+    for mode, name in ((UNTIL, "until"), (AFTER, "after")):
+        bus, evs, is_open, tap, active_at = run(mode, signal=False)
+        seen = []
+        t_act = active_at(limit_s=NOSIG_S, seen=seen)
+        check(f"no signal {name}: never ACTIVE", t_act is None, f"mode {bus.mode_state()}")
+        if mode == UNTIL:
+            check("no signal until: console opened (control)", bool(seen), f"events {evs}")
+        else:
+            check("no signal after: console never opened", not seen and not [ev for ev, _ in evs if ev == EV_CONSOLE], f"open at {seen[:5]}, events {evs}")
 
     say(f"{'FAIL' if fails else 'PASS'} console_mode_sim {a.bin.name}: {len(fails)} failed")
     return 1 if fails else 0

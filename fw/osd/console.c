@@ -69,6 +69,7 @@ static void AwtoTextDiagPal(void)
     ScalerOsdSetColorPalette(AWTO_PAL_DIAG_WARN, AWTO_RGB_WARN_YELLOW);
     ScalerOsdSetColorPalette(AWTO_PAL_DIAG_TIMING, AWTO_RGB_TIMING_CYAN);
     ScalerOsdSetColorPalette(AWTO_PAL_DIAG_BOOT, AWTO_RGB_WHITE);
+    ScalerOsdSetColorPalette(AWTO_PAL_DIAG_LOG, AWTO_RGB_LIGHT_GREY);
 }
 
 static void AwtoTextWinFrame(BYTE ucCols, BYTE ucWin)
@@ -573,7 +574,7 @@ void AwtoProbeScroll(BYTE ucReset)
 }
 // #139 console auto-open: once per episode, when the screen is ours to take (no menu / selector / logo / hold) and the
 // episode has settled (ACTIVE / no signal / no support / power saving): opening it never delays the sync. Setting: registry
-// console_mode (id 110: Off / Until signal / Always, #218); g_ucAwtoSyncCon = 0 also stops it (test harness, fw_sim osd_render.Session).
+// console_mode (id 110: Off / Until signal / Always / After sync, #218, #464); g_ucAwtoSyncCon = 0 also stops it (test harness, fw_sim osd_render.Session).
 __xdata BYTE g_ucAwtoSyncCon = 1;
 __xdata BYTE g_ucAwtoConAuto;                   // the console open now opened itself (not UP+DOWN / test cmd): SOURCE passes (#132)
 
@@ -611,6 +612,11 @@ static void AwtoSyncConPoll(void)
     if(g_stAwtoSync.ucDone == 0)
     {
         return;                                 // every episode ends in one of the settled modes (search time-outs)
+    }
+    if((g_stAwtoSync.ucOpenReq != AWTO_SYNC_OPEN_KEY) && (AwtoConMode() == AWTO_CON_MODE_AFTER) && (AWTO_CON_AFTER_NOSIG_OPEN == 0) &&
+       (SysModeGetModeState() != _MODE_STATUS_ACTIVE))
+    {
+        return;                                 // #464 After sync: nothing drawn before the picture; waits for ACTIVE (power saving / off drop it)
     }
     if((d_s_ucConOpen != 0) && (AwtoConLost() == 0))
     {
@@ -650,9 +656,9 @@ void AwtoBootConsole(void)
     {
         return;
     }
-    if((g_stAwtoSync.ucOpenReq != AWTO_SYNC_OPEN_KEY) && (AwtoConMode() == AWTO_CON_MODE_UNTIL))
+    if((g_stAwtoSync.ucOpenReq != AWTO_SYNC_OPEN_KEY) && ((AwtoConMode() == AWTO_CON_MODE_UNTIL) || (AwtoConMode() == AWTO_CON_MODE_AFTER)))
     {
-        return;                                 // #216: not before the picture (its draw holds the input search 343 ms); the settled-episode open draws it from the ring
+        return;                                 // #216 / #464: not before the picture (its draw holds the input search); the settled-episode open draws it from the ring
     }
     ScalerDDomainBackgroundEnable(_ENABLE);    // black frame under the OSD: also the short T3 (own pattern) at panel on
     AwtoSyncPush(AWTO_SYNC_EV_CONSOLE, 0, 0);
@@ -666,13 +672,13 @@ void AwtoBootConsole(void)
 }
 #endif
 
-// console_mode Until signal: the console that opened itself closes AWTO_CON_HOLD_MS after the picture came (mode ACTIVE), on the
-// boot after a flash AWTO_CON_FLASH_HOLD_MS; any other mode state (no signal, no support, search) keeps it open and restarts the hold.
+// console_mode Until signal / After sync: the console that opened itself closes AWTO_CON_HOLD_MS / AWTO_CON_AFTER_HOLD_MS after the picture
+// came (mode ACTIVE), on the boot after a flash AWTO_CON_FLASH_HOLD_MS; any other mode state keeps it open and restarts the hold.
 static __xdata DWORD s_ulConActive;
 static __xdata BYTE s_ucConHold;
 static void AwtoConAutoClose(void)
 {
-    if((d_s_ucConOpen != AWTO_CON_MAIN) || (g_ucAwtoConAuto == 0) || (AwtoConMode() != AWTO_CON_MODE_UNTIL) ||
+    if((d_s_ucConOpen != AWTO_CON_MAIN) || (g_ucAwtoConAuto == 0) || ((AwtoConMode() != AWTO_CON_MODE_UNTIL) && (AwtoConMode() != AWTO_CON_MODE_AFTER)) ||
        (SysModeGetModeState() != _MODE_STATUS_ACTIVE))
     {
         s_ucConHold = 0;
@@ -683,7 +689,8 @@ static void AwtoConAutoClose(void)
         s_ucConHold = 1;
         s_ulConActive = AwtoMs();
     }
-    else if((AwtoMs() - s_ulConActive) >= ((g_ucAwtoPostFlash != 0) ? AWTO_CON_FLASH_HOLD_MS : AWTO_CON_HOLD_MS))
+    else if((AwtoMs() - s_ulConActive) >= ((g_ucAwtoPostFlash != 0) ? AWTO_CON_FLASH_HOLD_MS :
+                                           (AwtoConMode() == AWTO_CON_MODE_AFTER) ? AWTO_CON_AFTER_HOLD_MS : AWTO_CON_HOLD_MS))
     {
         s_ucConHold = 0;
         AwtoSyncPush(AWTO_SYNC_EV_SEL, (g_ucAwtoPostFlash != 0) ? AWTO_SEL_EV_CON_FLASH : AWTO_SEL_EV_CON_DONE, 0xFF);

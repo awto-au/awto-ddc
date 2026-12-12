@@ -3,8 +3,8 @@
 
 usage: AWTO_SIM_CORE=fast mixed_row_sim.py BIN [--map MAP] [--other OTHER_BIN] [--out tmp/len/mixed_row]
 Mixed image: BIN with bank 14 from OTHER_BIN (a real older build), else BIN with copy A's descriptor CRC byte flipped (VfCopyCheck fails
-the same way). Cold boot 1080p60, console_mode default (Until signal).
-PASS: ring line `MIXED image:bank 14 ...` (BA 27); at ACTIVE + AWTO_CON_HOLD_MS x1.25 the console is still open; the row under the title
+the same way). Cold boot 1080p60, console_mode default (After sync, #464).
+PASS: ring line `MIXED image:bank 14 ...` (BA 27); at ACTIVE + AWTO_CON_AFTER_HOLD_MS x1.25 the console is still open; the row under the title
 reads `MIXED image: bank 14 from another build - finish the install` in palette AWTO_PAL_DIAG_ALERT (red).
 Out: <out>/<stem>/mixed.txt / .png. Log: tmp/logs/mixed_row_sim.log
 """
@@ -35,7 +35,7 @@ def _def(src: str, name: str) -> int:
 A_BANK = _def(_VF, "VFW_A_BANK")
 BANK_B = 1 << 16                                         # VF_BANK_SHIFT: one code bank in the flash image
 DESC_CRC = BANK_B * A_BANK + _def(_VF, "VFW_BASE") + _def(_VF, "VFW_D_CRC")
-HOLD_S = _def(_PRJ, "AWTO_CON_HOLD_MS") / 1000 * 1.25   # Until signal closes the console this long after ACTIVE; x1.25
+HOLD_S = _def(_PRJ, "AWTO_CON_AFTER_HOLD_MS") / 1000 * 1.25   # After sync (default) closes the console this long after ACTIVE; x1.25
 ALERT = int(re.search(r"^#define AWTO_PAL_DIAG_ALERT\s+(\d+)", con_src.text(ROOT) + _PRJ, re.MULTILINE).group(1))
 WANT = f"MIXED image: bank {A_BANK} from another build - finish the install"
 
@@ -80,7 +80,7 @@ def main() -> int:
     st = s.model.snapshot(s.m, 0)
     (out / "mixed.txt").write_text("\n".join(r.rstrip() for r in t) + "\n")
     R.render_snap(st, "black", 1).save(out / "mixed.png")
-    s.check(bool(t) and "AWTO DIAGNOSTICS" in t[0], f"console still open {HOLD_S:.2f} s after ACTIVE (Until signal would have closed it)",
+    s.check(bool(t) and "AWTO DIAGNOSTICS" in t[0], f"console still open {HOLD_S:.2f} s after ACTIVE (After sync would have closed it)",
             (t or [""])[0].strip()[:60])
     row = t[1].strip() if len(t) > 1 else ""
     s.check(row == WANT, "row under the title is the MIXED row", repr(row[:80]))

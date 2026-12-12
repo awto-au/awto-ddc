@@ -563,7 +563,7 @@ fn	_AwtoCardTimeout	7	0x0e5c	89
 fn	_AwtoCardTxtN	7	0x0a0a	159
 fn	_AwtoClkField	7	0x3a9e	24
 fn	_AwtoClkMhz10	7	0x3ab6	163
-fn	_AwtoConAutoClose	7	0x3b59	174
+fn	_AwtoConAutoClose	7	0x0b74	240
 fn	_AwtoConBusy	7	0x3c07	77
 fn	_AwtoConLogEnd	7	0x3c54	284
 fn	_AwtoConLogEvent	7	0x3d70	137
