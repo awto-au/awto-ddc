@@ -1856,6 +1856,7 @@ def cmd_video_flash(extra: list[str]) -> int:
     isp_verify = _flag(extra, "--isp-verify")     # off by default: the firmware's per-sector read-back CRC32 is the verify (Dan 2026-12-02)
     if extra[:1] == ["check"]:
         return _py("video_flash_check.py", *extra)
+    extra = _resolve_changed_from(u, extra)       # #483: before the host display / unit is touched
     if extra[:1] in (["send"], ["fw"], ["write"], ["image"]) and (why := host_pixel_format.frame_refusal(_conn(u))):
         raise SystemExit(f"video-flash refused, nothing sent: {why}")
     if extra[:1] in (["write"], ["isp-read"], ["image"]):
@@ -1865,6 +1866,24 @@ def cmd_video_flash(extra: list[str]) -> int:
     import host_dpms
     with host_dpms.awake(f"video-flash {extra[0] if extra else ''} unit {n}"):   # #397: screensaver off, idle inhibit for the run
         return _video_flash_run(n, u, extra, isp_verify)
+
+
+def _resolve_changed_from(u: dict, extra: list[str]) -> list[str]:
+    """#483: --changed-from FILE must exist; no value = the unit's flash record bin (the running image), printed. Returns extra with the file in place."""
+    if "--changed-from" not in extra:
+        return extra
+    i = extra.index("--changed-from")
+    rec_bin = _flashed(u).get("image") or ""
+    if i + 1 >= len(extra) or extra[i + 1].startswith("--"):
+        if not rec_bin:
+            raise SystemExit(f"video-flash: --changed-from has no value and {u['serial']} has no flash record bin; name the running image's .bin")
+        log(f"video-flash: --changed-from not given a file: using the flash record's image {rec_bin}")
+        return [*extra[:i + 1], str(rec_bin), *extra[i + 1:]]
+    old = Path(extra[i + 1])
+    if not old.is_file():
+        raise SystemExit(f"video-flash: --changed-from {old} not found; nothing sent. The running image of {u['serial']} (flash record): "
+                         f"{rec_bin or 'none recorded'}; pass it, or no value to use it")
+    return extra
 
 
 def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int:

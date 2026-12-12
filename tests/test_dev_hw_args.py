@@ -71,3 +71,11 @@ def test_help_prints_usage_and_runs_nothing(args):
     r = dev(*args)
     assert r.returncode == 0
     assert r.stdout.startswith(f"./dev.py {args[0]}") and "run:" not in r.stdout + r.stderr
+
+
+def test_video_flash_changed_from_missing_file_is_a_clean_error():
+    """#483: a missing --changed-from file stops before any host / unit action, no traceback, and names the flash record's image"""
+    r = dev("video-flash", "image", "--image", "/nonexistent/new.bin", "--changed-from", "/nonexistent/old.bin")
+    assert r.returncode != 0
+    assert "Traceback" not in r.stderr + r.stdout
+    assert "--changed-from /nonexistent/old.bin not found; nothing sent" in r.stderr + r.stdout
