@@ -443,6 +443,10 @@ void SysAudioAnalogAudioHandler(void)
 //--------------------------------------------------
 void SysAudioDigitalAudioHandler(void)
 {
+    if((GET_MODE_STATE() == _MODE_STATUS_ACTIVE) && (GET_AUDIO_STATE() != _AUDIO_STATUS_POWER_OFF))
+    {
+        ScalerAudioDigitalPortInitial(SysSourceGetInputPort());    // #476: the selected port's audio PLL at its first ACTIVE
+    }
     ScalerAudioDigitalOutputMute(UserInterfaceGetAudioNonLPCMStatus());
 
     ScalerAudioDigitalDetect();
@@ -590,6 +594,7 @@ void SysAudioInternalGenTestProc(bit bOn)
         ScalerAudioWatchDogProc(_OFF, ScalerAudioGetDigitalAudioPortMapping());
 
         // awto: DVC input from the generator's HDMI block (D2), every input (else a DP stream played under the tone pattern, #430)
+        ScalerAudioDigitalPortInitial(_AUDIO_GEN_INPUT_PORT);      // #476: its audio PLL may not be set up yet (another input)
         ScalerAudioSourceInputSwitch(_DIGITAL_AUDIO, _AUDIO_GEN_INPUT_PORT);
         ScalerAudioInternalAudioGenSwitch(_ON);
     }

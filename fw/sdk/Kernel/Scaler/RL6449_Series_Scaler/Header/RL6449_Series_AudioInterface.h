@@ -33,6 +33,7 @@
 // INTERFACE FUNCTIONS
 //****************************************************************************
 extern void ScalerAudioDigitalDetect(void);
+extern void ScalerAudioDigitalPortInitial(BYTE ucInputPort);
 extern bit ScalerAudioGetAudioDetected(BYTE ucInputPort);
 extern EnumAudioSamplingFreqPacket ScalerAudioSamplingFreqDetect(BYTE ucInputPort);
 extern bit ScalerAudioLPCMCheckData(BYTE ucInputPort);

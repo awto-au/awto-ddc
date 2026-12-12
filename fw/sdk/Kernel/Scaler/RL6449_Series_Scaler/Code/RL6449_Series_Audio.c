@@ -48,10 +48,13 @@ StructAudioDigitalInfo g_stAudioD1DigtalInfo;
 StructAudioDigitalInfo g_astAudioHdmiInfo[2];
 #endif
 
+static __xdata BYTE s_ucAudioPortSetUp;         // #476: bit n = Dn audio block (PLL + set-up) done since the last power-on
+
 //****************************************************************************
 // FUNCTION DECLARATIONS
 //****************************************************************************
 void ScalerAudioDigitalAudioInitial(void);
+void ScalerAudioDigitalPortInitial(BYTE ucInputPort);
 void ScalerAudioDisableAudioPLL(void);
 void ScalerAudioDigitalDetect(void);
 bit ScalerAudioGetAudioDetected(BYTE ucInputPort);
@@ -110,22 +113,53 @@ bit ScalerAudioGetInternalAudioGenEnable(void);
 //--------------------------------------------------
 void ScalerAudioDigitalAudioInitial(void)
 {
-#if(_D0_DP_EXIST == _ON)
-    ScalerAudioD0DPAudioInitial();
-#endif
-
-#if(_D1_DP_EXIST == _ON)
-    ScalerAudioD1DPAudioInitial();
-#endif
-
-#if(_D2_HDMI_SUPPORT == _ON)
-    ScalerAudioHdmiAudioInitial(_AUDIO_HDMI_D2);
-#endif
-
-#if(_D3_HDMI_SUPPORT == _ON)
-    ScalerAudioHdmiAudioInitial(_AUDIO_HDMI_D3);
-#endif
+    // #476: no port set up here (3 audio PLLs, 9 x 2 ms); ScalerAudioDigitalPortInitial does one port at its first use
+    s_ucAudioPortSetUp = 0;
 }
+
+//--------------------------------------------------
+// Description  : Set up one port's audio block once per power-on (#476): the selected port at ACTIVE
+//                (SysAudioDigitalAudioHandler), D2 before the tone generator (_AUDIO_GEN_INPUT_PORT)
+// Input Value  : ucInputPort --> _Dn_INPUT_PORT
+// Output Value : None
+//--------------------------------------------------
+void ScalerAudioDigitalPortInitial(BYTE ucInputPort)
+{
+    BYTE ucBit = ((ucInputPort >= _D0_INPUT_PORT) && (ucInputPort <= _D3_INPUT_PORT)) ? (BYTE)(_BIT0 << (ucInputPort - _D0_INPUT_PORT)) : 0;
+
+    if((ucBit == 0) || ((s_ucAudioPortSetUp & ucBit) != 0))
+    {
+        return;
+    }
+    s_ucAudioPortSetUp |= ucBit;
+    switch(ucInputPort)
+    {
+#if(_D0_DP_EXIST == _ON)
+        case _D0_INPUT_PORT:
+            ScalerAudioD0DPAudioInitial();
+            break;
+#endif
+#if(_D1_DP_EXIST == _ON)
+        case _D1_INPUT_PORT:
+            ScalerAudioD1DPAudioInitial();
+            break;
+#endif
+#if(_D2_HDMI_SUPPORT == _ON)
+        case _D2_INPUT_PORT:
+            ScalerAudioHdmiAudioInitial(_AUDIO_HDMI_D2);
+            break;
+#endif
+#if(_D3_HDMI_SUPPORT == _ON)
+        case _D3_INPUT_PORT:
+            ScalerAudioHdmiAudioInitial(_AUDIO_HDMI_D3);
+            break;
+#endif
+        default:
+            break;
+    }
+}
+
+#define AUDIO_PORT_SET_UP(port)                     ((s_ucAudioPortSetUp & (BYTE)(_BIT0 << ((port) - _D0_INPUT_PORT))) != 0)
 
 //--------------------------------------------------
 // Description  : Disable Auido PLL Settings
@@ -167,20 +201,33 @@ void ScalerAudioDisableAudioPLL(void)
 //--------------------------------------------------
 void ScalerAudioDigitalDetect(void)
 {
+    // #476: a port whose audio block is not set up yet is not detected (no audio there, no playback on an unset PLL)
 #if(_D0_DP_EXIST == _ON)
-    ScalerAudioD0DigitalDetectProc();
+    if(AUDIO_PORT_SET_UP(_D0_INPUT_PORT))
+    {
+        ScalerAudioD0DigitalDetectProc();
+    }
 #endif
 
 #if(_D1_DP_EXIST == _ON)
-    ScalerAudioD1DigitalDetectProc();
+    if(AUDIO_PORT_SET_UP(_D1_INPUT_PORT))
+    {
+        ScalerAudioD1DigitalDetectProc();
+    }
 #endif
 
 #if(_D2_HDMI_SUPPORT == _ON)
-    ScalerAudioHdmiDigitalDetectProc(_AUDIO_HDMI_D2);
+    if(AUDIO_PORT_SET_UP(_D2_INPUT_PORT))
+    {
+        ScalerAudioHdmiDigitalDetectProc(_AUDIO_HDMI_D2);
+    }
 #endif
 
 #if(_D3_HDMI_SUPPORT == _ON)
-    ScalerAudioHdmiDigitalDetectProc(_AUDIO_HDMI_D3);
+    if(AUDIO_PORT_SET_UP(_D3_INPUT_PORT))
+    {
+        ScalerAudioHdmiDigitalDetectProc(_AUDIO_HDMI_D3);
+    }
 #endif
 }
 
