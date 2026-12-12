@@ -161,6 +161,7 @@ extern void AwtoNvCommitSel(void);                              // source select
 #define AWTO_NV_SIX                                             0x10
 #define AWTO_NV_PANEL                                           0x20    // pending only: written at power off / saving entry (#151 I)
 #define AWTO_NV_AUX                                             0x40
+#define AWTO_NV_DCAL                                            0x80    // delay calibration result of this image (#243)
 #define AWTO_SAVE_CARD_MS                                       1000    // "Saving to memory" readable once (derived: one glance)
 #define AWTO_NV_ITEM_WR()                                       { g_stAwtoNv.usItemWr++; AWTO_NV_IN_DDC(); }
 #define AWTO_NV_OP()                                            { g_stAwtoNv.usOps++; AWTO_NV_IN_DDC(); }
@@ -168,6 +169,9 @@ extern void AwtoNvCommitSel(void);                              // source select
 #define AWTO_NV_IN_DDC()                                        { if(g_ucAwtoNvInDdc != 0) { g_stAwtoNv.ucInDdc++; } }   // must stay 0
 #define AWTO_NV_AUX_ID                                          0x40    // SDK item ids of the aux block (registry rows without an SDK field)
 #define AWTO_NV_AUX_ITEMS                                       ((AWTO_SET_AUX_MAX + 13) / 14)
+#define AWTO_NV_DCAL_ID                                         (AWTO_NV_AUX_ID + AWTO_NV_AUX_ITEMS)    // SDK item: image id 4 B + 5 cal words (#243)
+#define AWTO_NV_DCAL_LEN                                        14
+#define AWTO_NV_DCAL_ID_LEN                                     4
 // Gate (Dan 2026-11-20, #151): a flash op halts the CPU 80-600 ms (no DDC/CI, AUX, TMDS ISR, tick), so a deferred write waits for quiet
 // Waits for: no DDC/CI request, no input switch, no link training / sync, no power transition (host DDC/CI polling windows, source link events)
 #define AWTO_NV_STABLE_MS                                       10000   // ACTIVE and unchanged this long (Dan); expiry: gate input satisfied
@@ -192,7 +196,7 @@ extern void AwtoNvCommitSel(void);                              // source select
 #define AWTO_NV_LOG_G_OSD                                       0x02    // SDK OSD user data (2 items)
 #define AWTO_NV_LOG_G_COLOUR                                    0x04    // SDK BriCon / ColorProc / SixColor items
 #define AWTO_NV_LOG_G_PANEL                                     0x08    // SDK panel used time
-#define AWTO_NV_LOG_G_AUX                                       0x10    // awto aux block (items AWTO_NV_AUX_ID..)
+#define AWTO_NV_LOG_G_AUX                                       0x10    // awto aux block (items AWTO_NV_AUX_ID..) + delay cal item (#243: [31:27] full)
 #define AWTO_NV_LOG_ER_MAX                                      3
 #define AWTO_NV_LOG_PR_MAX                                      63
 #define AWTO_NV_LOG_B_MAX                                       1023
@@ -702,6 +706,9 @@ extern void AwtoGpioConSet(unsigned char ucOn);
 extern void AwtoKeyConSet(unsigned char ucOn);
 #define AWTO_GPIO_TEST_ON()                                     (g_stAwtoGpio.ucOpen != 0)
 extern void AwtoDiagT3Mark(unsigned char ucEnd);
+extern unsigned char AwtoManId(unsigned char *pucId);         // committed device manifest image id (4 B); 0 = none (wdt.c, #243)
+extern unsigned char AwtoNvDcalLoad(unsigned char __xdata *pucBuf);    // stored delay cal item into pucBuf; 0 = none (#243)
+extern void AwtoNvDcalStore(unsigned char __xdata *pucBuf);   // the flush gate writes it at a quiet moment (#243)
 #define AWTO_DIAG_T2ISR()                                       do { isr_g_stAwtoDiag.usT2Isr++; AWTO_LED_T2ISR(); } while(0)
 #define AWTO_DIAG_EX1ISR()                                      (isr_g_stAwtoDiag.usEx1Isr++)
 // Debug slave 0x35 answers 0x3A / 0x3C in the EXINT1 ISR (#38, docs/diag-block.md); diag version 2 = this is on.
