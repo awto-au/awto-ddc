@@ -11,7 +11,7 @@ ScalerCec	0xd700	922	83
 RL6449_Series_TMDSRx2	0xd700	1005	80
 ScalerDisplayDPTx	0xd700	1085	78
 nv_gate	0xd700	1163	78
-ScalerMeasure	0xd700	1308	66
+ScalerMeasure	0xd700	1241	67
 ScalerCommonTimerFunction	0xd700	1374	64
 awto_nvram_nvram	0xd700	1438	64
 RTDFactoryFunction	0xd700	1502	63
@@ -129,7 +129,7 @@ console	0xe380	181	68
 fastsw	0xe580	0	171
 sync	0xe780	37	773
 ScalerCommonDebug	0xe780	810	363
-SysJudge	0xe780	1173	18
+SysJudge	0xe780	1173	19
 con_text	0xe780	1239	158
 console_log	0xe780	1397	60
 selector	0xe780	1457	36
