@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import key_sim_test as K
 import osd_render as R
 import osd_test as T
+from fw_sim import SimError
 
 ROOT = R.ROOT
 LOG = ROOT / "tmp/logs/osd_lazy_sim.log"
@@ -67,7 +68,7 @@ class Run:
         """g_ucAwtoOsdReady; None for an image before #479 (no such flag: the ready checks pass, the others still apply)"""
         try:
             return s.bus.m.rd(s.bus.m.addr("g_ucAwtoOsdReady"))[0]
-        except Exception:                   # fw_sim.SimError: symbol not in the map
+        except SimError:                    # symbol not in the map
             return None
 
     def to_mode(self, s, want, after_power_off=True):
