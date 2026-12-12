@@ -32,13 +32,40 @@ def ddc(bus: int, *args: str, tries: int = DDC_TRIES):
     return None
 
 
-def set_row(bus: int, name: str, value: str) -> bool:
-    """Set a registry row through the paged pair; value = option label (enum) or number."""
+def _row_raw(name: str, value: str) -> tuple[int, int]:
+    """(row id, raw paged value) for an option label (enum) or a number"""
     import settings_table as T
     row = T.BY_NAME[name]
     opts = row.get("options") or []
     idx = opts.index(value) if value in opts else int(value)
     ids = row.get("option_vcp") or list(range(len(opts)))
-    raw = ids[idx] if opts else idx
-    return (ddc(bus, "setvcp", f"{VCP_PAGED_ID:02X}", str(row["id"])) is not None
+    return row["id"], (ids[idx] if opts else idx)
+
+
+def _get_val(bus: int) -> int | None:
+    """current paged value (VCP 0xE1) via `getvcp --brief`: 'VCP E1 CNC x<mh> x<ml> x<sh> x<sl>' (max, current bytes) on our units"""
+    r = ddc(bus, "getvcp", f"{VCP_PAGED_VAL:02X}", "--brief")
+    t = r.stdout.split() if r is not None else []
+    if len(t) >= 7 and t[2] == "CNC":
+        return int(t[5].lstrip("x"), 16) << 8 | int(t[6].lstrip("x"), 16)
+    if len(t) >= 5 and t[2] == "C":
+        return int(t[3])
+    return None
+
+
+def set_row(bus: int, name: str, value: str) -> bool:
+    """Set a registry row through the paged pair; value = option label (enum) or number."""
+    rid, raw = _row_raw(name, value)
+    return (ddc(bus, "setvcp", f"{VCP_PAGED_ID:02X}", str(rid)) is not None
             and ddc(bus, "setvcp", f"{VCP_PAGED_VAL:02X}", str(raw)) is not None)
+
+
+def ensure_row(bus: int, name: str, value: str) -> str | None:
+    """Set a row only when it differs: 'same' (nothing sent), 'set', or None (DDC/CI failed).
+    An unchanged write is not free: disp_rotate re-runs the display setting (picture blanks ~190 ms)."""
+    rid, raw = _row_raw(name, value)
+    if ddc(bus, "setvcp", f"{VCP_PAGED_ID:02X}", str(rid)) is None:
+        return None
+    if _get_val(bus) == raw:
+        return "same"
+    return "set" if ddc(bus, "setvcp", f"{VCP_PAGED_VAL:02X}", str(raw)) is not None else None

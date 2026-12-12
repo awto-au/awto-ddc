@@ -1209,9 +1209,10 @@ def _unit_settings(u: dict, bus: int, m: Path) -> None:
     """Settings this unit always has (devices.json `settings`, e.g. unit 3: disp_rotate 180, its panel is mounted turned): set after every flash,
     whatever the snapshot restore did, over DDC/CI (back before the debug link is). Other units keep the registry defaults."""
     import ddcutil_run
-    for name, value in (u.get("settings") or {}).items():
-        ok = ddcutil_run.set_row(bus, name, str(value))
-        log(f"flash: unit setting {name} = {value}: " + ("ok" if ok else f"FAILED (set it by hand){_host_off(u)}"), "INFO" if ok else "WARN")
+    for name, value in (u.get("settings") or {}).items():       # only rows that differ: an unchanged write still re-runs its apply
+        got = ddcutil_run.ensure_row(bus, name, str(value))
+        msg = {"same": "already set, not sent", "set": "set"}.get(got, f"FAILED (set it by hand){_host_off(u)}")
+        log(f"flash: unit setting {name} = {value}: {msg}", "INFO" if got else "WARN")
 
 
 # whole-flash budget (rtd_flash_image --max-min), projected from a timed dry page BEFORE the first erase; over = refuse
