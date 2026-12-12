@@ -45,7 +45,7 @@ def test_tsv_rows_carry_known_classes_and_default_is_normal():
     assert {x["cls"] for x in r} >= {"normal", "error", "warning", "timing", "boot", "flash"}
     assert next(x for x in r if (x["id"], x["arg"]) == (0xC4, 0xFF))["cls"] == "error"          # signal lost
     assert next(x for x in r if (x["id"], x["arg"]) == (0xCF, 0x02))["cls"] == "normal"         # no column
-    for key in ((0xC0, 0x01), (0x11, 0x34), (0x11, 0xE1)):                                     # #465 milestones (+ EF *)
+    for key in ((0xC0, 0x01), (0x11, 0x34), (0x11, 0xE1), (0x11, 0xE6), (0x11, 0xE7)):         # #465 milestones (+ EF *); E6 / E7 = backlight on variants
         assert next(x for x in r if (x["id"], x["arg"]) == key)["cls"] == "milestone", key
     assert {x["cls"] for x in r if x["id"] == 0xEF} == {"milestone"}
 
