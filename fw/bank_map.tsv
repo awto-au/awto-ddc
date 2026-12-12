@@ -693,7 +693,7 @@ fn	_AwtoFlashWrBegin	12	0x9b70	99
 fn	_AwtoFlashWrDis	12	0x8503	28
 fn	_AwtoFlashWrEnd	12	0x9bd3	81
 fn	_AwtoFlashWren	12	0x0f4a	32
-fn	_AwtoFlashedBoot	7	0x3b59	53
+fn	_AwtoFlashedBoot	7	0x3c15	53
 fn	_AwtoFreqCalc	4	0xa6c4	713
 fn	_AwtoFreqPoll	4	0xa98d	393
 fn	_AwtoFreqUpdate	4	0x9ae5	747
@@ -708,7 +708,7 @@ fn	_AwtoHoldBlocksDisable	5	0x9c2a	67
 fn	_AwtoHostNote	5	0x0de8	87
 fn	_AwtoHpdPins	0	0x8e1a	46
 fn	_AwtoHtSync	5	0x71a1	1093
-fn	_AwtoImgNew	7	0x0476	269
+fn	_AwtoImgNew	7	0x0517	269
 fn	_AwtoInName	7	0x49a8	504
 fn	_AwtoInRead	7	0x9d54	306
 fn	_AwtoInRow	7	0x9e86	203

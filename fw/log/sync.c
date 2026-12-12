@@ -795,7 +795,6 @@ void AwtoSyncBegin(BYTE ucKind, BYTE ucPort)
     g_stAwtoSync.ucKind = ucKind;
     g_stAwtoSync.ucPort = ucPort;
     g_stAwtoSync.ucDone = 0;
-    g_ucAwtoConAfterWait = 0;
     if((g_stAwtoSync.ucOpenReq != AWTO_SYNC_OPEN_KEY) && (ucKind != AWTO_SYNC_K_LOST))
     {
         g_stAwtoSync.ucOpenReq = 1;
@@ -843,7 +842,6 @@ void AwtoSyncBegin(BYTE ucKind, BYTE ucPort)
 void AwtoSyncSettle(void)                           // fast wake / switch done: ACTIVE with no mode change, so no mode event ends the episode (#313)
 {
     g_stAwtoSync.ucDone = 1;                        // else ucOpenReq stays set: busy hook on (no pacing), no console open
-    AWTO_CON_AFTER_REARM(_MODE_STATUS_ACTIVE);
     AwtoSdMode(_MODE_STATUS_ACTIVE);                // its sync DONE line (once: a DONE since the last reset returns at once, #358)
 }
 
@@ -918,7 +916,6 @@ void AwtoSyncSw(BYTE ucId, BYTE ucArg)
         {
             AwtoSdMode(ucArg);
         }
-        AWTO_CON_AFTER_REARM(ucArg);
 #if(_AWTO_PS_WAKE == _ON)
         if(ucArg == _MODE_STATUS_ACTIVE)
         {
