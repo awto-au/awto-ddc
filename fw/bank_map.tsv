@@ -2625,14 +2625,14 @@ fn	_VfSectorScan	6	0x0d95	162
 fn	_VfSectorScan_A	14	0x0aec	137
 fn	_VfSectorScan_B	13	0x0aec	137
 fn	_VfStepArm	6	0x1806	427
-fn	_VfStepEngine	6	0x996f	166
+fn	_VfStepEngine	6	0xb441	172
 fn	_VfStepEntry	6	0xbe38	510
 fn	_VfStepErase	6	0x882f	369
 fn	_VfStepHdr	6	0xc036	690
 fn	_VfStepOrient	6	0xa88d	28
 fn	_VfStepPage	6	0xcee4	355
 fn	_VfStepProg	6	0xd047	492
-fn	_VfStepVerify	6	0xb441	172
+fn	_VfStepVerify	6	0x802f	172
 fn	_VfTake_A	14	0x0b75	132
 fn	_VfTake_B	13	0x0b75	132
 fn	_VfWrReport	6	0x19b1	281
@@ -2646,7 +2646,7 @@ fn	_VfuGo_A	14	0x0cc4	25
 fn	_VfuGo_B	13	0x0cc4	25
 fn	_VfuHalt_A	14	0x0cdd	58
 fn	_VfuHalt_B	13	0x0cdd	58
-fn	_VfuLed	6	0x1aca	28
+fn	_VfuLed	6	0x80db	28
 fn	_VfuNum_A	14	0x0d17	132
 fn	_VfuNum_B	13	0x0d17	132
 fn	_VfuPage_A	14	0x0d9b	240
@@ -3775,6 +3775,7 @@ stub	6__AwtoColourStoreOnly	6	0x40be	8
 stub	6__AwtoConVfRow	6	0xacef	8
 stub	6__AwtoDbgSelectChannel	6	0x11be	8
 stub	6__AwtoDiagStage	6	0x11c6	8
+stub	6__AwtoDlFlush	6	0x40c6	8
 stub	6__AwtoFlashFreeze	6	0x9602	8
 stub	6__AwtoFlashWrBegin	6	0x11d6	8
 stub	6__AwtoFlashWrEnd	6	0x11de	8

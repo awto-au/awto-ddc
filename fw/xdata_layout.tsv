@@ -88,7 +88,6 @@ OsdBurstWriteDataPort	0xd700	2942	2
 ScalerAudio_SeptPhy	0xe380	0	4
 ScalerTMDSRx2_SeptPhy	0xe380	4	4
 ScalerVGIP	0xe380	8	4
-SysPower	0xe380	12	4
 _gptrput_isr	0xe380	16	4
 flash_clk	0xe380	20	4
 ports	0xe380	24	4
@@ -142,6 +141,7 @@ video_flash	0xe780	1500	291
 swlog	0xe780	1791	278
 video_flash_buf	0xe780	2069	256
 inputs	0xe780	2325	232
+SysPower	0xe780	2557	5
 con_text	0xe780	2755	158
 fastsw	0xe780	2913	157
 keytest	0xe780	3070	154
