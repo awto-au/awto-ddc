@@ -94,6 +94,7 @@ void SysPowerInitial(void)
     AWTO_BPROF(0x35);
     // IOSC trimming: not here (#477): SysPowerIoscTrim before the first IOSC use (PS / OFF clock) or idle after the picture
     SysPowerMcuClock(_M2PLL_CLK);                   // #162: rest of SysMainSystemInitial on M2PLL
+    AwtoLap(AWTO_PH_PRELUDE, 1);
 
     // Initial PC99 System Control
 #if(_HW_PC99_SUPPORT == _ON)
@@ -103,6 +104,7 @@ void SysPowerInitial(void)
     // Initial LDO Voltage Output
     AWTO_BPROF(0x36);
     ScalerLDOPowerControl(_POWER_STATUS_AC_ON);
+    AwtoLap(AWTO_PH_PRELUDE, 2);
 
 #if(_MEMORY_TYPE_CONFIG != _NO_MEMORY)
     // #428: the DC serves the MCU log port only some ms after the PHY set-up: start it here, before the EDID load, not at the first system pass
@@ -112,6 +114,7 @@ void SysPowerInitial(void)
         s_ucMemEarly = 1;
     }
 #endif
+    AwtoLap(AWTO_PH_PRELUDE, 3);
 
     ///////////////////
     // Load EDID     //

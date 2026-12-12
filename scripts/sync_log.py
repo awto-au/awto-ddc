@@ -158,6 +158,8 @@ def value(fmt: str, arg: int, v: int) -> str:
         return sync_visit(arg, v)
     if fmt == "ms3":                                     # #216 three parts' ms from bit 23, 255 = "255+" (console AwtoPutPart)
         return "/".join(f"{b}+" if b == 255 else str(b) for b in ((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF))
+    if fmt == "ms4":                                     # #497 four parts' ms, part 0 in bits 31..24 (console case 39)
+        return "/".join(f"{b}+" if b == 255 else str(b) for b in ((v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF))
     if fmt == "pins":                                    # #359 value = changed mask << 8 | levels: "D1 low, D2 high" (console AwtoPutPins)
         return ", ".join(f"D{i + 1} {'high' if (v >> i) & 1 else 'low'}" for i in range(3) if (v >> (8 + i)) & 1)
     if fmt == "pms":                                     # #139 value = port << 16 | ms: "D2, 188ms"
@@ -179,9 +181,10 @@ def value(fmt: str, arg: int, v: int) -> str:
         return f"warning {v >> 16}ms, reset {v & 0xFFFF}ms"
     if fmt == "n":                                       # #150 collapsed repeats
         return str(v)
-    if fmt == "x":                                       # #150 wake-poll state (cable 2:0, EDID 5:3, AUX 6, DPCD 7, polls 23:8, TMDS 25:24)
-        return (f"0x{v:06X}: polls {(v >> 8) & 0xFFFF}, cable {v & 7:03b}, EDID {(v >> 3) & 7:03b}, AUX {(v >> 6) & 1}, "
-                f"DPCD D0 {(v >> 7) & 1}, TMDS D3D2 {(v >> 24) & 3:02b}")
+    if fmt == "id":                                      # #497 manifest image id
+        return f"{v:08X}"
+    if fmt == "x":                                       # #150 value in hex (firmware prints the low 3 bytes)
+        return f"{v:06X}"
     if fmt == "htime":                                   # #157 host unix s, arg = UTC offset (15 min, signed)
         return iso(v, arg - 256 if arg >= 128 else arg)
     if fmt == "sms":                                     # #157 signed ms
@@ -377,6 +380,7 @@ def fmt_delta(d: int | None) -> str:
 JOIN_MS = 3
 MON_EV = 0xEA                                            # AWTO_SYNC_EV_MON: a joined monitor line shows its values only
 JOIN_PAIRS = {(MON_EV, MON_EV), (0xF5, 0xF6), (0xF7, 0xF8), (0xF8, 0xF9), (0xC7, 0xC8), (0xC9, 0xC7)}
+PHASE_EV = 0xC3                                          # AWTO_SYNC_EV_PHASE (#497): a boot phase detail line joins the line after it
 MSTEP_EV = 0xE2                                          # #216 AwtoMparts rows (console AWTO_LN_PART): E2 40 -> 43 -> 46 -> 49, 4B -> 4E -> 51; fine tune 24 / 2C / 34 -> +3 -> +6
 PART_LEADS = (0x40, 0x43, 0x46, 0x4B, 0x4E, 0x24, 0x27, 0x2C, 0x2F)    # heartbeat rows (not an ADC move, arg 1), FBUF -> MCFG, DVF -> SCALE -> LIMIT, VFREQ -> PCLK (#359)
 MON_ADC = 1
@@ -393,7 +397,7 @@ def joins(a: tuple, b: tuple) -> bool:
     if any(x in MON_OWN for x in ((a[1] if a[0] == MON_EV else None), (b[1] if b[0] == MON_EV else None))):
         return False
     part = a[0] == b[0] == MSTEP_EV and a[1] in PART_LEADS and b[1] == a[1] + 3
-    return ((a[0], b[0]) in JOIN_PAIRS or part) and (b[2] - a[2]) & 0xFFFF <= JOIN_MS
+    return ((a[0], b[0]) in JOIN_PAIRS or part or a[0] == PHASE_EV) and (b[2] - a[2]) & 0xFFFF <= JOIN_MS
 
 
 def real_col(t: int | None, ht: dict | None, wall: bool) -> str:

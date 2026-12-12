@@ -25,14 +25,14 @@ __xdata WORD s_usAwtoLnMs;
 // line drawn per push between them (2 ms seen, sim boot, awto-ddc#354) x1.25. The live draw skips one call for the rest (AwtoConLogSync).
 #define AWTO_LN_JOIN_MS     3
 #define AWTO_LN_MON(a, x)   (((a) == AWTO_SYNC_EV_MON) && ((x) != AWTO_MON_EV_ADC))   // heartbeat rows, cache rate included (#422); ADC move: own row
-#define AWTO_LN_PAIR(a, x, b, y)    ((AWTO_LN_MON(a, x) && AWTO_LN_MON(b, y)) || (((a) == AWTO_SYNC_EV_FBUF) && ((b) == AWTO_SYNC_EV_MCFG)) || \
+#define AWTO_LN_PAIR(a, x, b, y)    ((AWTO_LN_MON(a, x) && AWTO_LN_MON(b, y)) || ((a) == AWTO_SYNC_EV_PHASE) || (((a) == AWTO_SYNC_EV_FBUF) && ((b) == AWTO_SYNC_EV_MCFG)) || \
                                      (((a) == AWTO_SYNC_EV_DVF) && ((b) == AWTO_SYNC_EV_SCALE)) || (((a) == AWTO_SYNC_EV_SCALE) && ((b) == AWTO_SYNC_EV_LIMIT)) || \
                                      (((a) == AWTO_SYNC_EV_VFREQ) && ((b) == AWTO_SYNC_EV_PCLK)) || (((a) == AWTO_SYNC_EV_VMOVE) && ((b) == AWTO_SYNC_EV_VFREQ)) || (AWTO_LN_PART(a, x) && ((b) == AWTO_SYNC_EV_MSTEP) && ((y) == (x) + 3)))
 // #216 AwtoMparts rows: M-domain E2 40 -> 43 -> 46 -> 49, FRC control E2 4B -> 4E -> 51; fine tune E2 24 / 2C -> +3 -> +6
 #define AWTO_LN_PART(a, x)  (((a) == AWTO_SYNC_EV_MSTEP) && (((x) == AWTO_MSUB_SETTINGS) || ((x) == AWTO_MSUB_MEMINIT) || ((x) == AWTO_MSUB_FRC) || \
                              ((x) == AWTO_MSUB_FRC_IVS2DVS) || ((x) == AWTO_MSUB_FRC_DISPLAY) || ((x) == AWTO_TRIM_EV_MEAS) || \
                              ((x) == AWTO_TRIM_EV_MEAS + 3) || ((x) == AWTO_TRIM_EV_REUSE) || ((x) == AWTO_TRIM_EV_REUSE + 3)))
-#define AWTO_LN_LEADS(a, x) (AWTO_LN_MON(a, x) || ((a) == AWTO_SYNC_EV_FBUF) || ((a) == AWTO_SYNC_EV_DVF) || ((a) == AWTO_SYNC_EV_SCALE) || \
+#define AWTO_LN_LEADS(a, x) (AWTO_LN_MON(a, x) || ((a) == AWTO_SYNC_EV_PHASE) || ((a) == AWTO_SYNC_EV_FBUF) || ((a) == AWTO_SYNC_EV_DVF) || ((a) == AWTO_SYNC_EV_SCALE) || \
                              ((a) == AWTO_SYNC_EV_VFREQ) || ((a) == AWTO_SYNC_EV_VMOVE) || AWTO_LN_PART(a, x))
 #define AWTO_LN_PER_S       1000UL              // ms per s
 #define AWTO_LN_PER_H       3600000UL           // ms per h
@@ -378,8 +378,12 @@ AwtoLnPart:                                     // a joined line goes on here af
         case 33: AwtoPutVisit(puc[1]); break;                                                      // visit: search reached / left a port
         case 34: AwtoPutPass(puc[0], puc[1]); break;                                               // pass: main-loop stage timing (#311)
         case 35: AwtoPutPins(puc[6], puc[7]); break;                                               // pins: HPD / cable levels of one poll (#359)
+        case 37: AwtoPutHex2(puc[4]); AwtoPutHex2(puc[5]); AwtoPutHex2(puc[6]); AwtoPutHex2(puc[7]); break;    // id: 32-bit image id, 8 hex digits (#497)
         case 38:                                                                                   // ms3: three parts' ms from bit 23, 255 = "255+" (#216)
             AwtoPutPart(puc[5]); AwtoPutChar('/'); AwtoPutPart(puc[6]); AwtoPutChar('/'); AwtoPutPart(puc[7]);
+            break;
+        case 39:                                                                                   // ms4: four parts' ms, part 0 in bits 31..24 (#497)
+            AwtoPutPart(puc[4]); AwtoPutChar('/'); AwtoPutPart(puc[5]); AwtoPutChar('/'); AwtoPutPart(puc[6]); AwtoPutChar('/'); AwtoPutPart(puc[7]);
             break;
         default: break;
     }

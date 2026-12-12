@@ -1828,6 +1828,23 @@ extern void AwtoSyncSw(unsigned char ucId, unsigned char ucArg);
 extern void AwtoSyncDetect(unsigned char ucPort, unsigned char ucKind, unsigned char ucPre, unsigned char ucType);
 extern void AwtoSyncTiming(void);
 extern void AwtoSyncFreq(void);
+#define AWTO_ONCE_VFREQ                                         0       // AwtoSyncPushOnce slots (#497)
+#define AWTO_ONCE_PCLK                                          1
+#define AWTO_ONCE_FBUF                                          2
+#define AWTO_ONCE_DVF                                           3
+#define AWTO_ONCE_SCALE                                         4
+#define AWTO_ONCE_N                                             5
+// #497 boot phase detail: one line per phase (AWTO_SYNC_EV_PHASE, joined to the line after it), parts' ms (255 = 255 or more); once per boot
+#define AWTO_SYNC_EV_PHASE                                      0xC3    // arg = AWTO_PH_*, value = four parts' ms, part 0 in bits 31..24 (ms4; ms3 phases use parts 1..3)
+#define AWTO_PH_PRELUDE                                         1       // before the EDID load: settings + source init / chip reset + M2PLL / LDO / memory power-up
+#define AWTO_PH_OSD                                             2       // after ACTIVE: first OSD work / info card draw / console open
+#define AWTO_PH_CEC                                             3       // ScalerCecInitial / function on / block on
+#define AWTO_PH_DSTART                                          4       // before the M-domain set-up: variables / I-domain capture / D-domain capture
+#define AWTO_PH_N                                               5       // ids 1..4
+extern void AwtoLapStart(unsigned char ucPh);
+extern void AwtoLap(unsigned char ucPh, unsigned char ucPart);
+extern void AwtoPhasePush(unsigned char ucPh);
+extern void AwtoSyncPushOnce(unsigned char ucSlot, unsigned char ucId, unsigned char ucArg, unsigned long ulVal);
 extern void AwtoSyncFreqMove(unsigned long ulOldmHz);
 // Input-sync timeline (docs/input-sync-timeline.md, sync.tsv rows F0..FC): one line per stage / decision, durations in the value
 #define AWTO_SYNC_EV_SELECT                                     0xF0    // input taken: arg AWTO_SEL_WHY_*, value port << 8 | source type (psrc)

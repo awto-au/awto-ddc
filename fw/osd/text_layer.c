@@ -69,6 +69,7 @@ static void AwtoOsdRotLatch(void)
 
 static void AwtoOsdOrient(BYTE ucRows)
 {
+    AwtoLap(AWTO_PH_OSD, 1);
     AwtoOsdRotLatch();
     AwtoOsdRoll(0);
     ScalerOsdMapRotation(_OSD_ROTATE_DEGREE_0, _ENABLE, ucRows, _DISABLE, 0, _ENABLE);    // chip auto rotation off (undoes rot3 images)
