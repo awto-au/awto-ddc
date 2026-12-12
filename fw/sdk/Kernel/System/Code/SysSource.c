@@ -145,6 +145,10 @@ WORD g_usSourceNoCableSearchTimeTypeC;
 #endif
 
 StructPortCableStatus g_stPortCableStatus;
+static __xdata StructPortCableStatus s_stAwtoCableEarly;   // #436: cable pins sampled in SysSourceInitial
+static __xdata WORD s_usAwtoCableEarlyMs;                   // AwtoMs of that sample
+static __xdata BYTE s_ucAwtoCableEarly;                     // 1 until the first SysSourceCableDetection
+#define AWTO_CABLE_DEBOUNCE_MS                  10          // SDK cable debounce: re-read a changed pin after 10 ms
 
 #if(_DP_SUPPORT == _ON)
 #if(_D6_INPUT_PORT_TYPE != _D6_NO_PORT)
@@ -187,6 +191,7 @@ void SysSourceSwitchInputPort(BYTE ucInputPort);
 void SysSourceInfoReset(void);
 void SysSourceSearchLastPort(void);
 void SysSourceCableDetection(void);
+static void SysSourceCableRead(void);
 
 #if(_DP_HDMI_COMPATIBLE_MODE == _ON)
 void SysSourceHdmi5VDetection(void);
@@ -612,7 +617,9 @@ void SysSourceDetectPort(BYTE ucSearchIndex)
                     {
                         AWTO_SCAN_BEGIN(AWTO_SCAN_DP_LT);
                     }
+                    AwtoDpScanMeasPre(1);       // #436: SysMachineWork measures a found source: armed in the scan
                     SET_SOURCE_TYPE(ucSearchIndex, ScalerDpScanInputPort(enumSearchPort));
+                    AwtoDpScanMeasPre(0);
                     if(AwtoDpScanBusy() == 0)
                     {
                         AwtoSyncScan(enumSearchPort, GET_SOURCE_TYPE(ucSearchIndex));
@@ -3297,6 +3304,12 @@ void SysSourceInitial(void)
 #endif
     }
 
+    // #436: real pin sample (pin share set up), the first cable poll's debounce first read
+    SysSourceCableRead();
+    s_stAwtoCableEarly = g_stPortCableStatus;
+    s_usAwtoCableEarlyMs = (WORD)AwtoMs();
+    s_ucAwtoCableEarly = 1;
+
 #if(_DIGITAL_PORT_SUPPORT == _ON)
 
     if(UserCommonNVRamGetSystemData(_DP_HOT_PLUG_DC_OFF_HIGH) == _TRUE)
@@ -3737,16 +3750,12 @@ void SysSourceInfoReset(void)
 }
 
 //--------------------------------------------------
-// Description  : Source Cable Status Detection
-//                The 10 ms debounce per changed pin stays blocking (#436: a non-blocking one let the boot search run on
-//                the reset cable state, then reset the search twice when it settled)
+// Description  : Cable pins -> g_stPortCableStatus (one sample)
 // Input Value  : None
 // Output Value : None
 //--------------------------------------------------
-void SysSourceCableDetection(void)
+static void SysSourceCableRead(void)
 {
-    BYTE ucI = 0;
-
 #if(_DP_HDMI_COMPATIBLE_MODE == _ON)
     SysSourceHdmi5VDetection();
 #endif
@@ -3815,6 +3824,35 @@ void SysSourceCableDetection(void)
 #if(_D6_INPUT_PORT_TYPE != _D6_NO_PORT)
     SET_D6_CABLE_STATUS(!PCB_D6_PIN());
 #endif
+}
+
+//--------------------------------------------------
+// Description  : Debounce of a changed pin: blocking 10 ms re-read, except at the first poll when the SysSourceInitial
+//                sample (>= 10 ms old, a real pin read, #436) matches: that sample is the debounce's first read
+// Input Value  : ucEarlySame: SysSourceInitial sample == this poll's sample
+// Output Value : None
+//--------------------------------------------------
+static void SysSourceCableSettle(BYTE ucEarlySame)
+{
+    if((s_ucAwtoCableEarly != 0) && (ucEarlySame != 0) && ((WORD)((WORD)AwtoMs() - s_usAwtoCableEarlyMs) >= AWTO_CABLE_DEBOUNCE_MS))
+    {
+        return;
+    }
+    ScalerTimerDelayXms(AWTO_CABLE_DEBOUNCE_MS);
+}
+
+//--------------------------------------------------
+// Description  : Source Cable Status Detection
+//                A changed pin is re-read after 10 ms (blocking; #436: a non-blocking one let the boot search run on the
+//                reset cable state); the first poll may take the SysSourceInitial sample as the first read instead
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+void SysSourceCableDetection(void)
+{
+    BYTE ucI = 0;
+
+    SysSourceCableRead();
 
     for(ucI = 0; ucI < _INPUT_PORT_VALID; ucI++)
     {
@@ -3828,7 +3866,7 @@ void SysSourceCableDetection(void)
 
                 if(GET_CABLE_DETECT(ucI) != GET_A0_CABLE_STATUS())
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1A0CableDetect == GET_A0_CABLE_STATUS());
 
                     SET_A0_CABLE_STATUS(!PCB_A0_PIN());
 
@@ -3850,7 +3888,7 @@ void SysSourceCableDetection(void)
 
                 if(GET_CABLE_DETECT(ucI) != GET_A1_CABLE_STATUS())
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1A1CableDetect == GET_A1_CABLE_STATUS());
 
                     SET_A1_CABLE_STATUS(!PCB_A1_PIN());
 
@@ -3872,7 +3910,7 @@ void SysSourceCableDetection(void)
 
                 if(GET_CABLE_DETECT(ucI) != GET_A2_CABLE_STATUS())
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1A2CableDetect == GET_A2_CABLE_STATUS());
 
                     SET_A2_CABLE_STATUS(!PCB_A2_PIN());
 
@@ -3898,7 +3936,7 @@ void SysSourceCableDetection(void)
                 if(GET_CABLE_DETECT(ucI) != GET_D0_CABLE_STATUS())
 #endif
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1D0CableDetect == GET_D0_CABLE_STATUS());
 
 #if(_D0_INPUT_PORT_TYPE == _D0_MHL_PORT)
                     SET_D0_CABLE_STATUS((!PCB_D0_PIN()) | PCB_D0_MHL_DETECT());
@@ -4016,7 +4054,7 @@ void SysSourceCableDetection(void)
                 if(GET_CABLE_DETECT(ucI) != GET_D1_CABLE_STATUS())
 #endif
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1D1CableDetect == GET_D1_CABLE_STATUS());
 
 #if(_D1_INPUT_PORT_TYPE == _D1_MHL_PORT)
                     SET_D1_CABLE_STATUS((!PCB_D1_PIN()) | PCB_D1_MHL_DETECT());
@@ -4133,7 +4171,7 @@ void SysSourceCableDetection(void)
                 if(GET_CABLE_DETECT(ucI) != GET_D2_CABLE_STATUS())
 #endif
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1D2CableDetect == GET_D2_CABLE_STATUS());
 
 #if(_D2_INPUT_PORT_TYPE == _D2_MHL_PORT)
                     SET_D2_CABLE_STATUS((!PCB_D2_PIN()) | PCB_D2_MHL_DETECT());
@@ -4249,7 +4287,7 @@ void SysSourceCableDetection(void)
                 if(GET_CABLE_DETECT(ucI) != GET_D3_CABLE_STATUS())
 #endif
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1D3CableDetect == GET_D3_CABLE_STATUS());
 
 #if(_D3_INPUT_PORT_TYPE == _D3_MHL_PORT)
                     SET_D3_CABLE_STATUS((!PCB_D3_PIN()) | PCB_D3_MHL_DETECT());
@@ -4361,7 +4399,7 @@ void SysSourceCableDetection(void)
                 if(GET_CABLE_DETECT(ucI) != GET_D4_CABLE_STATUS())
 #endif
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1D4CableDetect == GET_D4_CABLE_STATUS());
 
 #if(_D4_INPUT_PORT_TYPE == _D4_MHL_PORT)
                     SET_D4_CABLE_STATUS((!PCB_D4_PIN()) | PCB_D4_MHL_DETECT());
@@ -4474,7 +4512,7 @@ void SysSourceCableDetection(void)
                 if(GET_CABLE_DETECT(ucI) != GET_D5_CABLE_STATUS())
 #endif
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1D5CableDetect == GET_D5_CABLE_STATUS());
 
 #if(_D5_INPUT_PORT_TYPE == _D5_MHL_PORT)
                     SET_D5_CABLE_STATUS((!PCB_D5_PIN()) | PCB_D5_MHL_DETECT());
@@ -4583,7 +4621,7 @@ void SysSourceCableDetection(void)
 
                 if(GET_CABLE_DETECT(ucI) != GET_D6_CABLE_STATUS())
                 {
-                    ScalerTimerDelayXms(10);
+                    SysSourceCableSettle(s_stAwtoCableEarly.b1D6CableDetect == GET_D6_CABLE_STATUS());
 
                     SET_D6_CABLE_STATUS(!PCB_D6_PIN());
 
@@ -4604,6 +4642,7 @@ void SysSourceCableDetection(void)
                 break;
         }
     }
+    s_ucAwtoCableEarly = 0;                     // the SysSourceInitial sample stands for the first poll only
 }
 
 #if(_DP_HDMI_COMPATIBLE_MODE == _ON)

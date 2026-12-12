@@ -22,7 +22,7 @@ console_log	0xd700	1562	60
 diag	0xd700	1622	55
 awto_settings_vcp	0xd700	1677	52
 awto_arith_arith	0xd700	1729	50
-ScalerDPRx1_SeptPhy	0xd700	1779	48
+RL6449_Series_Measure	0xd700	1779	34
 ScalerSync	0xd700	1827	48
 awto_osd_font	0xd700	1875	43
 monitor	0xd700	1918	43
@@ -33,12 +33,10 @@ selector	0xd700	2078	36
 ScalerCommonMcu	0xd700	2114	33
 wdt	0xd700	2147	31
 UserCommonInterface	0xd700	2178	30
-SysSource	0xd700	2208	29
 RTD2014UserInterfaceCec	0xd700	2237	28
 ScalerMemory	0xd700	2265	28
 delaycal	0xd700	2293	27
 flash_io	0xd700	2320	25
-RL6449_Series_Measure	0xd700	2345	24
 loopsplit	0xd700	2369	22
 OsdDrawWindow	0xd700	2391	21
 keys	0xd700	2412	21
@@ -135,6 +133,8 @@ __ovl	0xe380	69	1
 flash_screen	0xe380	70	1
 info_card	0xe380	71	1
 osd_rot	0xe380	72	1
+ScalerDPRx1_SeptPhy	0xe380	73	49
+SysSource	0xe380	122	34
 sync	0xe780	37	773
 ScalerCommonDebug	0xe780	810	363
 awto_settings_settings	0xe780	1173	342

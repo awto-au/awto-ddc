@@ -392,6 +392,80 @@ static __xdata StructAutoActiveData s_stAwtoAuto; // #436: first auto-function r
 
 #define AWTO_FC_EO_LINES            2   // F-to-P (E/O line) mode: 2 input lines -> 1 line of twice the width
 
+// #436: ScalerMeasureInputInfo's set-up + measure window armed early, in the DP Rx1 scan's FIFO wait (ScalerMeasureAwtoPreArm)
+static __xdata BYTE s_ucAwtoPrePort;              // port armed + 1; 0 = none
+static __xdata BYTE s_ucAwtoPreType;
+static __xdata BYTE s_ucAwtoPreDone;              // the scan found the source (ScalerMeasureAwtoPreReady)
+static __xdata WORD s_usAwtoPreT0;                // AwtoMs at the scan's end
+static __xdata WORD s_usAwtoPreMs;                // age limit from there
+__xdata BYTE g_ucAwtoMeasPre;                     // last InputInfo: AWTO_MEAS_PRE_* (read over the debug link)
+
+static BYTE ScalerMeasureSyncInv(EnumSourceTypeDef enumSourceType, EnumSourceSearchPort enumSourceSearchPort);
+
+//--------------------------------------------------
+// Description  : #436 InputInfo steps 0 and 1 (set-up, off-line measure, interlace flags, auto-function) armed now; the
+//                measure taken within the age limit after ScalerMeasureAwtoPreReady reads them without its 2-IVS window
+// Input Value  : enumSourceType, enumSourceSearchPort
+// Output Value : None
+//--------------------------------------------------
+void ScalerMeasureAwtoPreArm(BYTE ucSourceType, BYTE ucPort)
+{
+    EnumSourceTypeDef enumSourceType = (EnumSourceTypeDef)ucSourceType;
+    EnumSourceSearchPort enumSourceSearchPort = (EnumSourceSearchPort)ucPort;
+
+    ScalerMeasureInterfaceInitial(enumSourceType, &enumSourceSearchPort);
+    ScalerMeasureInitialSetting(enumSourceType, enumSourceSearchPort);
+    ScalerMeasureInterlaceInitial(enumSourceType, enumSourceSearchPort);
+    ScalerMeasureSetAuto(_NORMAL_MEASURE);
+    s_ucAwtoSyncInv = ScalerMeasureSyncInv(enumSourceType, enumSourceSearchPort);
+
+    s_ucAwtoPreType = enumSourceType;
+    s_ucAwtoPrePort = enumSourceSearchPort + 1;
+    s_ucAwtoPreDone = _FALSE;
+}
+
+void ScalerMeasureAwtoPreDrop(void)
+{
+    s_ucAwtoPrePort = 0;
+}
+
+void ScalerMeasureAwtoPreReady(WORD usAgeMs)        // the scan found the source: the armed set-up stands for usAgeMs
+{
+    s_usAwtoPreT0 = (WORD)AwtoMs();
+    s_usAwtoPreMs = usAgeMs;
+    s_ucAwtoPreDone = _TRUE;
+}
+
+//--------------------------------------------------
+// Description  : Take the early-armed set-up for this measure (always consumed)
+// Input Value  : enumSourceType, enumSourceSearchPort
+// Output Value : _TRUE = armed for this source, found, within the age limit, auto-function finished (now_af = 0)
+//--------------------------------------------------
+static bit ScalerMeasureAwtoPreTake(EnumSourceTypeDef enumSourceType, EnumSourceSearchPort enumSourceSearchPort)
+{
+    BYTE ucPort = s_ucAwtoPrePort;
+
+    s_ucAwtoPrePort = 0;
+    if(ucPort == 0)
+    {
+        g_ucAwtoMeasPre = AWTO_MEAS_PRE_NONE;
+        return _FALSE;
+    }
+    if((ucPort != (BYTE)(enumSourceSearchPort + 1)) || (s_ucAwtoPreType != (BYTE)enumSourceType) || (s_ucAwtoPreDone == _FALSE) ||
+       ((WORD)((WORD)AwtoMs() - s_usAwtoPreT0) > s_usAwtoPreMs))
+    {
+        g_ucAwtoMeasPre = AWTO_MEAS_PRE_STALE;
+        return _FALSE;
+    }
+    if(ScalerGetBit(P0_7D_AUTO_ADJ_CTRL1, _BIT0) != 0x00)
+    {
+        g_ucAwtoMeasPre = AWTO_MEAS_PRE_BUSY;
+        return _FALSE;
+    }
+    g_ucAwtoMeasPre = AWTO_MEAS_PRE_USED;
+    return _TRUE;
+}
+
 //--------------------------------------------------
 // Description  : Auto-function result consistent with the saved first one (#436). F-to-P on (regdb 0x3106 b7, turned on
 //                by FmtCnvFinalSetting after the first run): same H start, width x2, height / 2 (V start moves with the
@@ -454,18 +528,24 @@ bit ScalerMeasureInputInfo(EnumSourceTypeDef enumSourceType, EnumSourceSearchPor
     stBackupInputTimingData = g_stInputTimingData;
 #endif
 
+    // awto #436: steps 0 and 1 armed in the DP scan's FIFO wait and finished: no set-up, no window
+    bit bAwtoPre = ScalerMeasureAwtoPreTake(enumSourceType, enumSourceSearchPort);
+
     //===========================================================================================
     // 0. Initialization
     //===========================================================================================
 
-    // Initial the inteface to be measured
-    ScalerMeasureInterfaceInitial(enumSourceType, &enumSourceSearchPort);
+    if(bAwtoPre == _FALSE)
+    {
+        // Initial the inteface to be measured
+        ScalerMeasureInterfaceInitial(enumSourceType, &enumSourceSearchPort);
 
-    // Initial measure & auto-function
-    ScalerMeasureInitialSetting(enumSourceType, enumSourceSearchPort);
+        // Initial measure & auto-function
+        ScalerMeasureInitialSetting(enumSourceType, enumSourceSearchPort);
 
-    // Initial Interlace Check Block
-    ScalerMeasureInterlaceInitial(enumSourceType, enumSourceSearchPort);
+        // Initial Interlace Check Block
+        ScalerMeasureInterlaceInitial(enumSourceType, enumSourceSearchPort);
+    }
 
 #if(_URGENT_EVENT_CHECK_MODE == _ON)
     if((ScalerSyncCheckUrgentEvent() == _TRUE))
@@ -490,12 +570,20 @@ bit ScalerMeasureInputInfo(EnumSourceTypeDef enumSourceType, EnumSourceSearchPor
 
         // awto #436: off-line measure (armed in ScalerMeasureInitialSetting), auto-function and the interlace toggle flags
         // (cleared in ScalerMeasureInterlaceInitial) share one window: 2 raw IVS, then all three are read
-        ScalerMeasureSetAuto(_NORMAL_MEASURE);
-        s_ucAwtoSyncInv = ScalerMeasureSyncInv(enumSourceType, enumSourceSearchPort);
+        if(bAwtoPre == _FALSE)
+        {
+            ScalerMeasureSetAuto(_NORMAL_MEASURE);
+            s_ucAwtoSyncInv = ScalerMeasureSyncInv(enumSourceType, enumSourceSearchPort);
 
-        if((ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
-           (ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
-           (ScalerMeasureGetOfflineMeasureResult(&g_stMeasureSyncHV, enumSourceSearchPort) == _FALSE))
+            if((ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE) ||
+               (ScalerTimerWaitForEvent(_EVENT_IVS) == _FALSE))
+            {
+                DebugMessageMeasure("Digital off-line measure fail", 0x00);
+                return _FALSE;
+            }
+        }
+
+        if(ScalerMeasureGetOfflineMeasureResult(&g_stMeasureSyncHV, enumSourceSearchPort) == _FALSE)
         {
             DebugMessageMeasure("Digital off-line measure fail", 0x00);
             return _FALSE;
