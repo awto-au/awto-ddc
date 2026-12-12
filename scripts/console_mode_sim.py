@@ -23,6 +23,8 @@ LOG = S.ROOT / "tmp/logs/console_mode_sim.log"
 SET_ID_CONSOLE_MODE = 110
 OFF, UNTIL, ALWAYS, AFTER = 0, 1, 2, 3
 EV_CONSOLE = 0xCA                         # AWTO_SYNC_EV_CONSOLE: the console opened by itself
+SYNC_OPEN_REQ = 10                        # StAwtoSync.ucOpenReq offset (RL6449_Project.h)
+SETTLED_S = 4.0                           # no-signal episode settled (Until signal control opens ~2.8 s), before power saving
 NOSIG_S = 12.0                            # no-signal boot watched this long: Until signal opens at the settled no-signal (control)
 EV_SEL, EV_CON_KEY, EV_CON_DONE, EV_CON_AFTER = 0xE0, 0x0B, 0x0C, 0x0E
 A0, IDLE = 0xFF09, 0xF8                   # key ADC cells (deadport_sim.py)
@@ -177,6 +179,17 @@ def main() -> int:
     for mode, name in ((UNTIL, "until"), (AFTER, "after")):
         bus, evs, is_open, tap, active_at = run(mode, signal=False)
         seen = []
+        if mode == AFTER:
+            active_at(limit_s=SETTLED_S, seen=seen)
+            req = bus.m.rd(bus.addr("g_stAwtoSync") + SYNC_OPEN_REQ)[0]
+            check("no signal after: settled, no open request pending (loop stays paced)", req == 0, f"mode {bus.mode_state()}, ucOpenReq {req}")
+        if mode == AFTER:
+            bus.hdmi.present = True                     # the source comes back in the settled no-signal episode
+            t_act = active_at(limit_s=NOSIG_S)
+            bus.wait(1.0)
+            check("late signal after: ACTIVE, then the console opens (re-armed)", t_act is not None and is_open(),
+                  f"ACTIVE {t_act}, mode {bus.mode_state()}, events {evs}")
+            continue
         t_act = active_at(limit_s=NOSIG_S, seen=seen)
         check(f"no signal {name}: never ACTIVE", t_act is None, f"mode {bus.mode_state()}")
         if mode == UNTIL:

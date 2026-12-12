@@ -2023,6 +2023,8 @@ extern unsigned char AwtoPortSearchSkip(unsigned char ucPort);   // 1 = the auto
 extern __xdata unsigned char g_ucAwtoConAuto;  // the open console opened itself: SOURCE closes it for the selector (#132)
 extern __xdata unsigned char g_ucAwtoSyncCon;  // 0 = no console auto-open (sim / tests); the setting is registry sync_console
 #define AWTO_SYNC_OPEN_KEY                                      2       // ucOpenReq: UP+DOWN in power saving (#132): opens once awake, whatever the setting
+extern __xdata unsigned char g_ucAwtoConAfterWait; // #464 After sync: episode settled with no picture, the console waits for ACTIVE (no pending request: paced)
+#define AWTO_CON_AFTER_REARM(m)                                 { if(((m) == _MODE_STATUS_ACTIVE) && (g_ucAwtoConAfterWait != 0)) { g_ucAwtoConAfterWait = 0; g_stAwtoSync.ucOpenReq = 1; } }
 extern void AwtoOsdSyncPoll(void);
 extern void AwtoConLogSync(void);
 extern __xdata unsigned char g_ucAwtoConStep;   // stepped boot console open (fw/osd/console.c): 0 idle, else the next step

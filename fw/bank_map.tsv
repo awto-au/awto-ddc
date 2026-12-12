@@ -995,7 +995,7 @@ fn	_AwtoSyncPushW	5	0x8f2b	35
 fn	_AwtoSyncRow	7	0x2487	135
 fn	_AwtoSyncScan	0	0x9bba	557
 fn	_AwtoSyncSelect	0	0x57ef	172
-fn	_AwtoSyncSettle	5	0xa3b1	15
+fn	_AwtoSyncSettle	5	0x3a85	38
 fn	_AwtoSyncStage	13	0x6e20	207
 fn	_AwtoSyncSw	5	0x95ef	153
 fn	_AwtoSyncT2Start	2	0x9e8b	374
@@ -3649,10 +3649,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x94af	8
-stub	5__AwtoVfPoll	5	0x47d4	8
-stub	5__AwtoVfStart	5	0x51f8	8
-stub	5__AwtoVfWriteStart	5	0x66e2	8
+stub	5__AwtoVfArm	5	0x3aab	8
+stub	5__AwtoVfPoll	5	0x94af	8
+stub	5__AwtoVfStart	5	0x47d4	8
+stub	5__AwtoVfWriteStart	5	0x51f8	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8
