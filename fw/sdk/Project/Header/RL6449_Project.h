@@ -1392,6 +1392,7 @@ extern __xdata StAwtoSyncEv g_stAwtoSyncPin;  // #150: this boot's reason line, 
 extern __xdata unsigned char g_ucAwtoAtLaps;        // AwtoSyncAt: AWTO_SYNC_WRAP laps further back (console start row only, fw/log/hostnote.c)
 extern __xdata unsigned char g_ucAwtoDdrOff;        // 1 while the memory is powered off (ScalerMemoryPowerControl; fw/log/hostnote.c)
 extern __xdata unsigned char g_ucAwtoDdrUp;         // 1 after this boot's first memory power up (fw/log/hostnote.c)
+extern void AwtoDdrSnap(unsigned char __xdata *pucOut);   // #428 DC state for the DRAM log diagnostics (ScalerMemory.c)
 extern __xdata unsigned int g_usAwtoDdrFix;         // #392 CMD << 8 | LEN of a reserved MCU_DC port A command cleared, 0 = none (fw/log/hostnote.c)
 #ifndef _AWTO_DDR_KEEP
 #define _AWTO_DDR_KEEP                                          _ON     // #365 ON: memory, its PLLs, crystal and M2PLL stay up over power saving / power off; OFF = SDK power-down
