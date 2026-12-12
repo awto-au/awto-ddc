@@ -97,6 +97,9 @@ def test_gap_rows_decode():
     line = S.line(ROWS, (0xF3, 0x80 | 3, 500, 6 << 16), 0)
     assert line == "  500:search reached D3: predetect on, cable detected"
     assert S.line(ROWS, (0x94, 0, 700, (102 << 16) | 100), 0) == "  700:ACTIVE wait:timer 100ms, panel ready 102ms"
+    assert S.line(ROWS, (0x94, 1, 640, (37 << 16) | 36), 0).endswith(" IVS at 36ms, panel ready 37ms")     # raw tsv: {NAME} unresolved
+    assert S.line(ROWS, (0x94, 0x11, 690, (88 << 16) | 89), 0) == \
+        "  690:ACTIVE frame confirm EXPIRED:1 IVS in 89ms (limit 88ms), the SDK ACTIVE timer decides"     # #467
     assert S.line(ROWS, (0x93, 0x0F, 400, 0x09090909), 0).endswith(":INITIAL:SDK flags set until: source 36ms, mode 36ms, OSD 36ms, other 36ms")
     assert S.line(ROWS, (0x93, 0x04, 400, 120 << 8), 0).endswith(":INITIAL:SDK flags set until: OSD 480ms")
     assert S.line(ROWS, (0x93, 0, 166, (68 << 16) | 36), 0).endswith(":INITIAL:first exit check at 36ms, longest gap between checks 68ms")

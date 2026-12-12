@@ -148,7 +148,7 @@ def main():
         r.check(h["magic"] == b"SY" and h["kind"] == 1, "ring: power-on episode", f"magic {h['magic']!r} kind {h['kind']}")
         for want in ("power on", "->ACTIVE:", "backlight pin on", "timing ", "console opened"):
             r.check(want in txt, f"power-on log has '{want}'")
-        for want in ("INITIAL:first exit check", ", longest gap between checks ", "search reached D2", "ACTIVE wait:timer", "EDID load: took ", "HPD: D1 ", "boot passes:INITIAL longest"):
+        for want in ("INITIAL:first exit check", ", longest gap between checks ", "search reached D2", "ACTIVE wait:timing confirmed by ","EDID load: took ", "HPD: D1 ", "boot passes:INITIAL longest"):
             r.check(want in txt, f"power-on gap log has '{want}'")      # #284
         r.sync_summary(lines, "power-on", 1, 0)
         r.check(con_open, "console opened by itself after power-on")
@@ -165,16 +165,17 @@ def main():
         r.cmd(K_MENU, 1.0)
         for port, c, name, want in ((3, 0x33, "switch_d3", "->NO SIGNAL:"), (2, 0x32, "switch_d2", "->ACTIVE:")):
             r.cmd(c, 0.2)
-            if port == 2:
-                r.s.bus.run_until_mode(3)
-            r.s.bus.wait(SETTLE_S)
+            r.s.bus.run_until_mode(3)               # D3: its auto search lands on D2
+            r.s.bus.wait(CON_LOOK_S)                # #467: look at the console from ACTIVE (it closes 3 s after), not from the switch
+            con_open = r.console() != 0
+            r.shot(f"{name}_console")
+            r.s.bus.wait(max(SETTLE_S - CON_LOOK_S, 0.0))
             h, lines = r.episode(f"switch to D{port}")
             txt = "\n".join(lines)
             r.check(h["kind"] == 2 and h["port"] == port + 3, f"switch episode for D{port}", f"kind {h['kind']} port {h['port']}")
             r.check(want in txt and "console opened" in txt, f"D{port} log has '{want}' and the console opened")
             r.sync_summary(lines, f"switch to D{port}", 1, int(port == 3))     # D3: no source in the sim, FAILED, then the auto search lands on D2
-            r.check(r.console() != 0, f"console open after the switch to D{port}")
-            r.shot(f"{name}_console")
+            r.check(con_open, f"console open after the switch to D{port}")
             r.cmd(CON_CLOSE, 0.5)
         for c in range(0x50, 0x5A):                 # #266: every compiled message card logs one 'pop-up' line when it opens (or is suppressed)
             r.cmd(c, 0.3)

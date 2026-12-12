@@ -35,3 +35,5 @@
 // INTERFACE FUNCTIONS
 //****************************************************************************
 extern bit ScalerTimerWaitForEvent(EnumWaitEventType enumEvent);
+extern void ScalerTimerClrEventStatus(EnumWaitEventType enumEvent);    // #467 SysJudge: non-blocking IVS count before ACTIVE
+extern BYTE ScalerTimerGetEventStatus(EnumWaitEventType enumEvent);
