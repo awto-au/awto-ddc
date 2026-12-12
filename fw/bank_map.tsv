@@ -564,10 +564,12 @@ fn	_AwtoCardTxtN	7	0x0a0a	159
 fn	_AwtoClkField	7	0x3a9e	24
 fn	_AwtoClkMhz10	7	0x3ab6	163
 fn	_AwtoConAutoClose	7	0x0b74	240
-fn	_AwtoConBusy	7	0x3c07	77
+fn	_AwtoConBusy	7	0x0c64	118
 fn	_AwtoConLogEnd	7	0x3c54	284
 fn	_AwtoConLogEvent	7	0x3d70	137
 fn	_AwtoConLogInit	7	0x91af	834
+fn	_AwtoConLogNext	7	0x3b59	94
+fn	_AwtoConLogPast	7	0x3bb7	94
 fn	_AwtoConLogRoom	7	0x4006	128
 fn	_AwtoConLogStart	7	0x4086	105
 fn	_AwtoConLogSync	7	0x8b69	695
@@ -576,6 +578,7 @@ fn	_AwtoConLost	7	0x430a	66
 fn	_AwtoConMode	7	0x0fa3	33
 fn	_AwtoConRow	5	0x432f	303
 fn	_AwtoConScroll	5	0x445e	76
+fn	_AwtoConSpend	7	0x0cda	86
 fn	_AwtoConStepRun	9	0x6194	332
 fn	_AwtoConTitle	7	0x434c	671
 fn	_AwtoConTitleBar	7	0x45eb	372
@@ -583,6 +586,7 @@ fn	_AwtoConTitlePoll	7	0x475f	59
 fn	_AwtoConVfRow	7	0x96d9	333
 fn	_AwtoConWrapBreak	13	0x3541	95
 fn	_AwtoConWrapLine	7	0x479a	336
+fn	_AwtoConWrapRest	7	0x0476	161
 fn	_AwtoDBApply	1	0x600b	154
 fn	_AwtoDbgIsrCmd_EXINT1	C	0x1ae6	489
 fn	_AwtoDbgLinkPoll	3	0x8b96	112

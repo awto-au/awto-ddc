@@ -129,8 +129,8 @@ console	0xe380	181	68
 fastsw	0xe580	0	171
 sync	0xe780	37	772
 ScalerCommonDebug	0xe780	809	363
+console_log	0xe780	1172	64
 con_text	0xe780	1239	158
-console_log	0xe780	1397	60
 selector	0xe780	1457	36
 log_fmt	0xe780	1493	18
 osd_cards	0xe780	1511	8
