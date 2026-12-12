@@ -1982,8 +1982,9 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     ScalerSetBit(PB0_50_DP_SIG_DET_0, ~_BIT7, 0x00);
     ScalerSetBit(PB0_50_DP_SIG_DET_0, ~_BIT7, _BIT7);
 
-    // Waiting for Measure Done
-    ScalerTimerDelayXms(2);
+    // Waiting for Measure Done (#499): dp_sig_det_done (regdb B050[6]); 2000 xtal cycles = 140 us, limit 1 ms = the Timer2 tick (7x);
+    // expiry logs the wait line and takes the HBR2 / HBR / RBR default below, as the SDK's 2 ms did
+    ScalerTimerPollingFlagProc(1, PB0_50_DP_SIG_DET_0, _BIT6, _TRUE);
 
     if(ScalerGetBit(PB0_50_DP_SIG_DET_0, _BIT6) == _BIT6)
     {
@@ -2269,7 +2270,9 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     // DPLL Power On
     ScalerSetBit(PB8_BD_MN_SCLKG_PLL_PWR, ~_BIT7, 0x00);
 
-    ScalerTimerDelayXms(2);
+    // #499: regdb B8BD (no status bit): CMPEN / CALLCH / CALSW "go high after power on" 1000 / 1100 / 1200 us.
+    // Waits = spec - 10 % from power on: 900, +90, +90 us (the SDK waited 3 x 2 ms)
+    DELAY_XUS(900);
 
 
     ////////////////////////////////
@@ -2279,12 +2282,12 @@ bit ScalerDpRx1StreamClkRegenerate(void)
     // Reg DPLL_CMPEN
     ScalerSetBit(PB8_BD_MN_SCLKG_PLL_PWR, ~_BIT2, _BIT2);
 
-    ScalerTimerDelayXms(2);
+    DELAY_XUS(92);
 
     // Reg DPLL_CALLCH
     ScalerSetBit(PB8_BD_MN_SCLKG_PLL_PWR, ~_BIT3, _BIT3);
 
-    ScalerTimerDelayXms(2);
+    DELAY_XUS(92);
 
     // Reg DPLL_CALSW
     ScalerSetBit(PB8_BD_MN_SCLKG_PLL_PWR, ~_BIT4, _BIT4);
