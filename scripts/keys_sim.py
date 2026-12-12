@@ -466,7 +466,7 @@ def main():
             chk(f"{what} wakes from D6 off", el is not None and st["mode"] == MODE_ACTIVE and st["menu"] == 0 and st["open"] == 0,
                 f"mode {st['mode']} menu={st['menu']} in {el} ms")
         # 7. #67 rows: power delays take any value in range (step = menu increment); input follows every switch path
-        for name, v in (("pwr_l2_s", 5), ("pwr_l3_s", 45)):
+        for name, v in (("no_input_min", 5),):
             r = next(r_ for r_ in T.ROWS if r_["name"] == name)
             got = box.set_row(r, v)
             chk(f"{name} set {v}", got == v and box.get_row(r) == v, f"firmware kept {got}")

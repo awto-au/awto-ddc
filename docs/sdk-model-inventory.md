@@ -337,7 +337,7 @@ Table in §1.4. Second drivers marked in §3.1.
 
 ---
 ## 5. Fast switch / KVM / hold model (fw/input/fastsw.c, fw/input/fastsw_scaler.c, fw/log/swlog.c, fw/ddcci/ddcci.c)
-State machine (as coded, `_AWTO_FAST_SWITCH` and `_AWTO_WAKE_HOLD` ON, `_AWTO_KEEP_IDLE_RX` ON):
+State machine (as coded, `_AWTO_FAST_SWITCH` and `_AWTO_WAKE_HOLD` ON, `_AWTO_KEEP_IDLE_RX` ON). Since #489 (2026-12-12) the L1/L2 hold and `_AWTO_WAKE_HOLD` are deleted: a failed judge in ACTIVE resets to SEARCH; the hold lines below are history:
 ```
 ACTIVE(port P, cache[P] valid)
   |-- KVM/VCP 0x60/menu/selector to port Q ---> AwtoInputSelect: skip if Q==current ACTIVE
@@ -694,7 +694,7 @@ F. Known failure [issue #84, not in this tree]: EXIT/next input or VCP 0x60 to a
 ### T8. Signal lost / back (ACTIVE)
 Lost:
 1. `SysJudgeCheckStatus()` fails (`source unstable`, etc.; same lines as T7).
-2. With `_AWTO_WAKE_HOLD`: `AwtoWakeHold` → hold L1: D-domain background ON, `ScalerGlobalWatchDog(DISABLE)`, `PCB_BACKLIGHT_POWER_PIN(OFF)` (BL; SDK panel status stays 3), `g_ucAwtoHold = port`. LOG: `hold L1: backlight off` (A8 01). Mode stays ACTIVE; judge is held (`AWTO_FAST_JUDGE_HOLD`, `AWTO_WAKE_HOLD`). The OSD is not reset.
+2. (Deleted in #489; history.) With `_AWTO_WAKE_HOLD`: `AwtoWakeHold` → hold L1: D-domain background ON, `ScalerGlobalWatchDog(DISABLE)`, `PCB_BACKLIGHT_POWER_PIN(OFF)` (BL; SDK panel status stays 3), `g_ucAwtoHold = port`. LOG: `hold L1: backlight off` (A8 01). Mode stays ACTIVE; judge is held (`AWTO_FAST_JUDGE_HOLD`, `AWTO_WAKE_HOLD`). The OSD is not reset.
 3. `AwtoWakePoll` every 10 ms: `AwtoRxRescan` = `StableDetect` or `NormalPreDetect` + scan. After `usL2Sec` 60 s: **L2** `AwtoL2LinkOff` (stream disable → idle pattern, SSC off, analog PHY off; VDD kept; LNK down; the OSD's link is therefore gone). LOG: `hold L2: eDP link off` (A8 02). After `usL3Sec` 600 s: `AwtoWakeRelease(3)` → `AwtoHoldBacklightSdk` (L2 link back on, pin on, SDK `_BACKLIGHT_OFF`, 300 ms) → target SAVING → T4 steps 6-8. LOG: `hold L3: SDK power saving` (A8 03).
 4. Without hold (no cache, hold disabled, rehold guard): SDK path `SysJudgeModeResetProc` → reset to SEARCH → T6B, ending in NOSIGNAL → T4.
 Back:

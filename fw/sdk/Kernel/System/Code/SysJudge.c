@@ -263,10 +263,9 @@ void SysMachineRequest(BYTE ucReq, BYTE ucBy)
         AwtoSyncPush(AWTO_SW_EV_SYS_REQ, ucReq, ((WORD)ucBy << 8) | AWTO_SYS_FLASHMODE);
         return;
     }
-    if(ucReq >= AWTO_SYS_REQ_FAST)              // fast path / hold: state only, the fast path owns the scaler work
+    if(ucReq >= AWTO_SYS_REQ_FAST)              // fast path: state only, the fast path owns the scaler work
     {
-        ucOut = ((ucReq == AWTO_SYS_REQ_FAST) && ((s_ucSysState == AWTO_SYS_ACTIVE) || (s_ucSysState == AWTO_SYS_HOLD))) ? AWTO_SYS_FAST :
-                ((ucReq == AWTO_SYS_REQ_HOLD) && (s_ucSysState == AWTO_SYS_FAST)) ? AWTO_SYS_HOLD :
+        ucOut = ((ucReq == AWTO_SYS_REQ_FAST) && (s_ucSysState == AWTO_SYS_ACTIVE)) ? AWTO_SYS_FAST :
                 ((ucReq == AWTO_SYS_REQ_ACTIVE) && (s_ucSysState == AWTO_SYS_FAST)) ? AWTO_SYS_ACTIVE : AWTO_SYS_STATES;
         AwtoSyncPush(AWTO_SW_EV_SYS_REQ, ucReq, ((WORD)ucBy << 8) | ((ucOut == AWTO_SYS_STATES) ? AWTO_SYS_REFUSED : AWTO_SYS_OK));
         if(ucOut != AWTO_SYS_STATES)
@@ -305,7 +304,7 @@ void SysMachineRequest(BYTE ucReq, BYTE ucBy)
         ucReq -= AWTO_SYS_REQ_MODE;
         if((s_ucSysState <= AWTO_SYS_INITIAL) || (ucReq >= _MODE_ACTION_RESET_TO_POWER_SAVING) ||
            (((ucReq == _MODE_ACTION_RESET_TO_DISPLAY_SETTING) || (ucReq == _MODE_ACTION_RESET_TO_DISPLAY_SETTING_WITHOUT_FORCETOBG)) &&
-            (s_ucSysState != AWTO_SYS_ACTIVE) && (s_ucSysState != AWTO_SYS_FAST) && (s_ucSysState != AWTO_SYS_HOLD)))
+            (s_ucSysState != AWTO_SYS_ACTIVE) && (s_ucSysState != AWTO_SYS_FAST)))
         {
             ucOut = AWTO_SYS_REFUSED;           // SDK: no reset while off / in INITIAL; display setting again only from ACTIVE
         }
@@ -317,8 +316,8 @@ void SysMachineRequest(BYTE ucReq, BYTE ucBy)
         {
             ucOut = (GET_MODE_RESET_TARGET() != _MODE_ACTION_NO_RESET_MODE) ? AWTO_SYS_REPLACES :
                     ((s_ucSysState == AWTO_SYS_SAVING) || (s_ucSysState == AWTO_SYS_DOWN) ||
-                     (((s_ucSysState == AWTO_SYS_FAST) || (s_ucSysState == AWTO_SYS_HOLD)) && (ucReq != _MODE_ACTION_RESET_TO_SEARCH))) ?
-                    AWTO_SYS_KEPT : AWTO_SYS_OK;        // as SysMachineReset: a search reset ends FAST / HOLD at once
+                     ((s_ucSysState == AWTO_SYS_FAST) && (ucReq != _MODE_ACTION_RESET_TO_SEARCH))) ?
+                    AWTO_SYS_KEPT : AWTO_SYS_OK;        // as SysMachineReset: a search reset ends FAST at once
             g_ucAwtoSysOwn = 1;
             SET_MODE_RESET_TARGET(ucReq);
             g_ucAwtoSysOwn = 0;
@@ -351,9 +350,9 @@ static void SysMachineReset(void)
         return;
     }
     if((ucR == _MODE_ACTION_NO_RESET_MODE) || (s_ucSysState == AWTO_SYS_SAVING) || (s_ucSysState == AWTO_SYS_DOWN) || (SysMachineFlagsClear() == _FALSE) ||
-       (((s_ucSysState == AWTO_SYS_FAST) || (s_ucSysState == AWTO_SYS_HOLD)) && (ucR != _MODE_ACTION_RESET_TO_SEARCH)))
+       ((s_ucSysState == AWTO_SYS_FAST) && (ucR != _MODE_ACTION_RESET_TO_SEARCH)))
     {
-        return;                                 // kept: power saving / down (taken at the wake), fast path / hold (display setting at ACTIVE)
+        return;                                 // kept: power saving / down (taken at the wake), fast path (display setting at ACTIVE)
     }
     g_ucAwtoSysOwn = 1;
     SET_MODE_RESET_TARGET(_MODE_ACTION_NO_RESET_MODE);
@@ -788,7 +787,7 @@ static void SysMachineJudge(void)
 
     SysMachineReset();
 
-    if((s_ucSysState <= AWTO_SYS_OFF) || (s_ucSysState == AWTO_SYS_FAST) || (s_ucSysState == AWTO_SYS_HOLD) || (s_ucSysState == AWTO_SYS_DOWN) ||
+    if((s_ucSysState <= AWTO_SYS_OFF) || (s_ucSysState == AWTO_SYS_FAST) || (s_ucSysState == AWTO_SYS_DOWN) ||
        ((s_ucSysState == AWTO_SYS_ACTIVE) && (AWTO_SLOW_DUE_JUDGE() == _FALSE)))
     {
         return;                                 // fast path / hold: AwtoSwFastPoll / AwtoWakePoll run these checks
@@ -804,15 +803,8 @@ static void SysMachineJudge(void)
     }
     if((s_ucSysState == AWTO_SYS_ACTIVE) || ((s_ucSysState == AWTO_SYS_DISPLAY) && ((ucWhy == AWTO_SYS_WHY_UNSTABLE) || (ucWhy == AWTO_SYS_WHY_CONFIRM))))
     {
-        AwtoSyncBegin(AWTO_SYNC_K_LOST, SysSourceGetInputPort());     // picture / signal lost (hold or new search): one episode start (#358)
+        AwtoSyncBegin(AWTO_SYNC_K_LOST, SysSourceGetInputPort());     // picture / signal lost: one episode start (#358); #489 no hold, the search at once
     }
-#if(_AWTO_WAKE_HOLD == _ON)
-    if((s_ucSysState == AWTO_SYS_ACTIVE) && (AwtoWakeHold() == _TRUE))
-    {
-        SysMachineGo(AWTO_SYS_HOLD, AWTO_SYS_WHY_HOLD, _FALSE);    // L1: mode stays ACTIVE, the set-up is kept
-        return;
-    }
-#endif
     // Force Reset (SDK): the change flags are cleared, the reset target dropped
     CLR_MODE_STATE_CHANGE_SOURCE();
     CLR_MODE_STATE_CHANGE_MODE();
@@ -1037,7 +1029,6 @@ void SysMachineWork(void)
 
         case AWTO_SYS_ACTIVE:
         case AWTO_SYS_FAST:
-        case AWTO_SYS_HOLD:
             if(GET_MODE_STATE_CHANGE_MODE() == _TRUE)
             {
                 AwtoStageMs(0);

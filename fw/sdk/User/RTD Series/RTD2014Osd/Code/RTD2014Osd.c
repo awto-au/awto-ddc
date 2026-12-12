@@ -84,6 +84,7 @@ void UserOsdHandler(void)
 //--------------------------------------------------
 void RTDOsdSystemFlowProc(void)
 {
+    AwtoNoInPoll();                             // #489: runs in SEARCH / NO SIGNAL, ends in any other mode
     switch(SysModeGetModeState())
     {
         case _MODE_STATUS_POWER_OFF:
@@ -111,6 +112,11 @@ void RTDOsdSystemFlowProc(void)
             break;
 
         case _MODE_STATUS_SEARCH:
+
+            if((SysModeGetModeStateChange() == _TRUE) && (g_stAwtoSync.ucKind == AWTO_SYNC_K_LOST))
+            {
+                AwtoNoInLost();                 // #489: picture lost: backlight stays, console + card + hold from now
+            }
 
 #if(_FREEZE_SUPPORT == _ON)
             if((SysModeGetModeStateChange() == _TRUE) && (GET_OSD_FREEZE_STATUS() == _ON))
@@ -142,8 +148,8 @@ void RTDOsdSystemFlowProc(void)
 
         case _MODE_STATUS_NOSIGNAL:
 
-            if(SysModeGetModeStateChange() == _TRUE)
-            {
+            if((SysModeGetModeStateChange() == _TRUE) && (AwtoNoInStart() != 0))     // #489: the no input hold times power saving
+            {                                   // (after a lost picture it runs, card up, since the loss)
                 if(SysSourceGetCableDetect(UserCommonNVRamGetSystemData(_SEARCH_PORT)) == _TRUE)
                 {
                     ScalerTimerActiveTimerEvent(SEC(2), _USER_TIMER_EVENT_OSD_SHOW_NO_SIGNAL);
@@ -152,9 +158,7 @@ void RTDOsdSystemFlowProc(void)
                 {
                     ScalerTimerActiveTimerEvent(SEC(2), _USER_TIMER_EVENT_OSD_SHOW_NO_CABLE);
                 }
-                AwtoNoInStart();                // #489: the no input hold times power saving
             }
-            AwtoNoInPoll();
 
             break;
 

@@ -3583,14 +3583,6 @@ void AwtoDiagTestCmd(void)
 #endif
     }
 #endif
-#if(_AWTO_WAKE_HOLD == _ON)
-    else if((ucCmd >= 0x36) && (ucCmd <= 0x39))      // #78 power levels: 36 defaults, 37 L1 off (SDK path), 38 L2 off,
-    {                                                // 39 L2 after 5 s (tests); L3 folded into the no-signal timers (#162)
-        g_stAwtoPower.ucL1 = (ucCmd != 0x37);
-        g_stAwtoPower.ucL2 = (ucCmd != 0x38);
-        g_stAwtoPower.usL2Sec = (ucCmd == 0x39) ? 5 : AWTO_L2_SEC;
-    }
-#endif
 #ifdef _AWTO_NEW_SETTINGS
     else if((ucCmd >= AWTO_TC_PORT_OFF) && (ucCmd < AWTO_TC_PORT_ON + 3))   // #81: 06..08 disable D1..D3, 09..0B enable (registry)
     {

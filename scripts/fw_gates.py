@@ -149,7 +149,7 @@ SKIP_IF_MISSING = {      # gate -> map symbols the image must define, else SKIP 
     "monitor": ("_g_stAwtoMon",),
     "panel": ("_g_ucAwtoPanelOwn",),
     "sysm": ("_g_ucAwtoSysOwn",),
-    "pacewake": ("_g_stAwtoHead", "_g_stAwtoSync", "_AwtoWakePoll"),
+    "pacewake": ("_g_stAwtoHead", "_g_stAwtoSync"),
     "memreinit": ("_g_stAwtoSync", "_SysMachineMemReinit"),
     "capfoot": ("_g_stAwtoFrz", "_g_stAwtoSync"),
     "nvlog": ("_g_stAwtoNv", "_AwtoNvLog"),
@@ -277,7 +277,7 @@ def gates(b: Path, m: Path, ref, tree):
     g["cardwin"] = [*PY, f"{s}/card_window_sim.py", b, m, "--out", out / "card_window", "--golden", gold / "card_window_card.png"]   # #357: info card in map B beside the console
     g["cardwin_rot"] = [*g["cardwin"][:-2], "--rotate", "--golden", gold / "card_window_rot_card.png"]   # the same at Rotate 180 (unit 3)
     g["sysm"] = [*PY, f"{s}/sysm_sim.py", b, m, *(["--tree", tree] if tree else [])]
-    g["pacewake"] = [*PY, f"{s}/pacing_wake_sim.py", b, m, "--case", "fast", "--after", "13"]    # #313: the busy hook is off 12 s after a fast wake (~5 s CPU)
+    g["pacewake"] = [*PY, f"{s}/pacing_wake_sim.py", b, m, "--case", "lost", "--after", "13"]    # #313, #489: the busy hook is off 12 s after a lost picture is back (~5 s CPU)
     g["edgesweep"] = [*PY, f"{s}/edge_sweep_sim.py", b, m, "--quick", "--rows", "brightness"]   # #214 NORMAL: the 1 % backlight line, PWM, divide by 0
     g["edgesweep_full"] = [*PY, f"{s}/edge_sweep_sim.py", b, m]                      # extensive: every registry row
     g["ctemp"] = [*PY, f"{s}/ctemp_sim.py", b, m]                                     # #278: each colour-temperature preset writes its own CTS gains

@@ -3,7 +3,7 @@
 
 usage: AWTO_SIM_CORE=fast sysm_sim.py BIN MAP [--tree DIR] [--mode 1080p60] [--report]
 Scenario (dw8051 core): cold boot -> ACTIVE; POWER off / on (test cmd 0x3E); POWER off during display setting; switch to D3
-(test cmd 0x33, no source) and back to D2 (0x32); signal lost (L1 hold) and back; power saving by DDC/CI VCP D6 = 4; SOURCE-key wake;
+(test cmd 0x33, no source) and back to D2 (0x32); signal lost (SDK search at once, #489) and back; power saving by DDC/CI VCP D6 = 4; SOURCE-key wake;
 unsupported timing (UserCommonInterfaceCheckNoSupport forced true, D3 -> D2): NO SUPPORT kept, then the OSD's power saving (SDK path).
 FAIL (gate):
 - a firmware write that changes the power status / power target (isr_g_stPowerInfo) or the mode state / mode reset target
@@ -215,15 +215,15 @@ class Run:
         self.stable_detect(False)
         self.bus.wait(HOLD_MS / 1000)
         lost = self.ring_lines("signal lost")
-        self.check(any("->HOLD L1:" in x for x in lost), "signal lost: system ACTIVE -> HOLD L1 (mode stays ACTIVE)")
+        self.check(any("in ACTIVE for " in x and "->SEARCH:" in x for x in lost) and not any("HOLD L1" in x for x in lost),
+                   "signal lost: system ACTIVE -> SEARCH, no L1 hold (#489)")
         self.phase = "signal back"
         self.signal = True
         self.stable_detect(True)
         self.step("signal back", None, lambda: self.bus.mode_state() == MODE_ACTIVE, HOLD_MS, "signal back: ACTIVE")
         self.bus.wait(SETTLE_MS / 1000)
         back = self.ring_lines("signal back")
-        self.check(any("in HOLD L1 for " in x and "->FAST SWITCH:" in x for x in back) and any("in FAST SWITCH for " in x and "->ACTIVE:" in x for x in back),
-                   "signal back: HOLD L1 -> FAST SWITCH -> ACTIVE")
+        self.check(any("->ACTIVE:" in x for x in back) and not any("HOLD L1" in x for x in back), "signal back: full path to ACTIVE")
         self.step("power saving", lambda: self.mccs.set(0xD6, 4), lambda: self.power() == PWR_SAVING, PS_MS, "VCP D6 = 4: power saving")
         self.bus.wait(0.3)
         ps = self.ring_lines("power saving")

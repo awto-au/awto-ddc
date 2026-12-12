@@ -2,9 +2,10 @@
 """Unit-2 MCU state in ACTIVE vs power saving (awto-ddc#144): clock / cache XFRs, main-loop heartbeat vs Timer2 rate.
 
 usage: ps_probe.py --unit 2 --map MAP [--secs 2] [--ps-n 3] [--regs FFE9,...] [--syms NAME:n,...] [--lp-s S] [--trace-s S] [--no-ps]
-- ACTIVE sample, then test cmd 0x39 (#78 short levels) + host outputs off (Mutter PowerSaveMode 3) -> mode 6 -> power status
+- ACTIVE sample, then host outputs off (Mutter PowerSaveMode 3) -> mode 6 -> power status
   SAVING (g_ucAwtoSyncPwr 3; one SDK search round later), optional loop profile / trace, --ps-n samples, sync ring;
-  host outputs on, cmd 0x36 (levels back). Host always woken (finally).
+  host outputs on. Host always woken (finally). Power saving comes no_input_min after the loss (#489): set it to 0 first
+  (`./dev.py settings --unit N set no_input_min 0`), back to 10 after.
 - Sample = listed XDATA regs + map symbols (read-only, over 0x35) + diag heartbeat (0x14), Timer2 ISR (0x16), EXINT1 ISR (0x18)
   over --secs. Mode 6 is not power status SAVING: the wake poll runs only in the latter.
 - --lp-s: power-saving-only loop profile (loop_prof.arm ps_only; -D_AWTO_LOOP_PROF=_ON image), no 0x35 traffic in the window.
@@ -122,7 +123,6 @@ def main() -> int:
     out["active"] = sample("ACTIVE")
     if not a.no_ps:
         try:
-            t.cmd(0x39)
             dpms(False)
             t0, md = time.monotonic(), None
             while time.monotonic() - t0 < W.PS_S and md != 6:
@@ -163,7 +163,6 @@ def main() -> int:
                     say(f"  ring {ln}")
         finally:
             dpms(True)
-            t.cmd(0x36)
     p = ROOT / f"tmp/regs/{t.serial}-ps-{time.strftime('%Y%m%d-%H%M%S')}.json"
     p.write_text(json.dumps(out, indent=1))
     say(f"-> {p}")

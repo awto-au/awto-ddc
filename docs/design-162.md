@@ -101,7 +101,7 @@ Input: `docs/sdk-model-inventory.md` (state machines, hooks, collisions C1-C16, 
 | INITIAL | NORMAL / INITIAL | next pass -> SEARCH |
 | SEARCH | NORMAL / SEARCH | timing confirmed + supported -> DISPLAY; search done -> NOSIGNAL |
 | DISPLAY | NORMAL / DISPLAY SETTING | display set + panel video ready + active wait -> ACTIVE |
-| ACTIVE | NORMAL / ACTIVE | check fails -> HOLD (L1, `AwtoWakeHold`) or SEARCH; fast path -> FAST |
+| ACTIVE | NORMAL / ACTIVE | check fails -> SEARCH (the HOLD state is retired, #489); fast path -> FAST |
 | FAST | NORMAL / ACTIVE | unblank -> ACTIVE; timeout -> SEARCH; fast wake retry -> HOLD |
 | HOLD | NORMAL / ACTIVE | signal back -> FAST; released (L2 time, other cable, tries) -> SEARCH |
 | NOSUPPORT | NORMAL / NO SUPPORT | a reset or a failed check |
