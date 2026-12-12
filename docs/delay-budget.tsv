@@ -10,6 +10,7 @@ OsdWindowDrawing	main	90000		1 wait(s) of the SDK / our sequence at their bound;
 RTDFactoryOsdFuncDrawWindow	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerColorIDitherEnable	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerColorOutputGammaAdjust	main	180000		2 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
+ScalerDpRx1StreamClkRegenerate	main	1100		DPLL power-on to CALSW 1200 us - 10 % = 1080 us (regdb B8BD, no status bit; 900 + 92 + 92 us, #499)	ok
 ScalerDDomainTearGuard	main	90000		1 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerDPLLFineTuneFrameSyncFrameBuffer	main	450000		5 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
 ScalerDPLLFineTuneFrameSyncLineBuffer	main	270000		3 wait(s) of the SDK / our sequence at their bound; value source docs/delays.md	unreviewed
