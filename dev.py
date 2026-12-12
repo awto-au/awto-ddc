@@ -1194,6 +1194,8 @@ def _flash_synclog(u: dict) -> None:
     if not out.exists():
         log(f"flash: boot sync log read failed (rc {rc}, tmp/logs/sync_log.log); the flash stands", "WARN")
         return
+    if rc:       # #504: rc 4 = the ring kept changing during the last read (rows may be out of order); the file is saved as read
+        log(f"flash: boot sync log last read rc {rc} (tmp/logs/sync_log.log): the saved rows may be out of order", "WARN")
     _flash_synclog_hold(u, b, rec, out)
     log(f"flash: boot sync log saved: {out}" + ("" if "sync DONE" in out.read_text() else " (no sync DONE row yet: picture not up)"))
     _py("sync_log.py", "--stages", out)

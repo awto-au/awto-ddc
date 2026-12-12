@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import sync_classes
@@ -584,14 +585,33 @@ class Ring(bytes):
         return o
 
 
+# Tail read consistency (#504): a read is good when seq, head and the next line index (wr + pend) are the same before and after it.
+# Tries: the boot logs for ~1.1 s (unit 3 2026-12-13, #504) and one tail read takes ~0.3 s: 6 tries cover it; expiry keeps the last read and sets read_ring.torn.
+RING_READ_TRIES = 6
+RC_TORN = 4                                      # sync_log.py exit code: the ring was still changing after every try
+
+
+def _tail_key(b: bytes) -> tuple:
+    return b[3], b[18], int.from_bytes(b[19:23], "big") + b[16]
+
+
 def _ring_v4(rd, addr: int, whole: bool = True, ep_abs: int | None = None):
     """DRAM log image (version 4) as the old version 3 ring bytes: the newest N lines from the XDATA tail and the DDR, entry of seq s at slot s % N.
     Lines the DDR cannot give (no reader, stalled, overwritten) stay all 0 = never written; `read_ring.dram_missing` counts them."""
     import dram_log as D
-    b = rd(addr, V4_HDR + V4_TAIL * V4_TL)
-    if b is None:
-        return None
-    b = bytes(b)
+    t0 = time.monotonic()
+    for k in range(1, RING_READ_TRIES + 1):
+        b = rd(addr, V4_HDR + V4_TAIL * V4_TL)
+        if b is None:
+            return None
+        b = bytes(b)
+        h2 = rd(addr, V4_HDR)                                # header again after the tail: the tail chunks and the header are read at different times
+        if h2 is None or _tail_key(b) == _tail_key(bytes(h2)):
+            read_ring.torn = False
+            break
+        read_ring.torn = True                                # the firmware pushed lines during the read (#504): slots of newer lines under the older header
+    if read_ring.torn:
+        read_ring.torn_info = f"{RING_READ_TRIES} tail reads in {time.monotonic() - t0:.1f} s, the firmware kept logging"
     seq, n, wrap, gen, pend, head, wr = b[3], b[12], b[13], b[14], b[16], b[18], int.from_bytes(b[19:23], "big")
     nxt = wr + pend                                          # index of the next line to be made
     n = n if whole else wrap                                 # one episode: all its lines from the DDR (up to wrap - 1; a boot is ~130), not the newest N
@@ -663,6 +683,8 @@ def read_ring(rd, addr: int, whole: bool = True, ep_abs: int | None = None):
 
 
 read_ring.dram_missing = 0
+read_ring.torn = False
+read_ring.torn_info = ""
 
 
 def decode(raw: bytes, rows: list[dict], whole: bool = False, note: bytes | None = None, ms32: dict | None = None):
@@ -1055,7 +1077,12 @@ def main() -> int:
         log(f"sync: header {bytes(raw[:HDR]).hex(' ')} has no 'SY' magic at {a.map.name}'s g_stAwtoSync: the map is not the "
             f"running image's? flash-state image {img}")
         return 2
+    torn = read_ring.torn
+    if torn:
+        log(f"sync: ring changed during the read ({read_ring.torn_info}): rows may be out of order or missing, read again (#504)")
     if a.json:
+        if torn:
+            return RC_TORN                                   # the saver keeps its cursor and reads again
         print("SYNCJSON " + json.dumps(snapshot(h, lines, ht, t2, a.serial)), flush=True)
         return 0
     log(ht_line(ht, t2))
@@ -1072,7 +1099,7 @@ def main() -> int:
         boots = log_boots("\n".join(printed))
         for ln in stages_table(boots) if boots else ["stages: no boot episode in this read (--whole: every episode in the ring)"]:
             log(ln)
-    return 0
+    return RC_TORN if torn else 0                            # the rows are printed / saved either way; the caller reads again
 
 
 if __name__ == "__main__":
