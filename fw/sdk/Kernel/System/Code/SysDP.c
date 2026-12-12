@@ -55,6 +55,9 @@ void SysDpJudgeHPDToggle(void);
 void SysDpDcOffHPDToggleProc(EnumPowerAction enumSwitch);
 bit SysDpSourceKeepDetectingCheck(void);
 bit SysDpCheckTwoChipDataExchangePort(BYTE ucInputPort);
+#if(_D1_INPUT_PORT_TYPE == _D1_DP_PORT)
+static void SysDpBootHpd(void);
+#endif
 #endif
 
 #if(_DP_TX_SUPPORT == _ON)
@@ -592,11 +595,39 @@ void SysDpDcOffHPDToggleProc(EnumPowerAction enumSwitch)
 
             break;
 
+#if(_D1_INPUT_PORT_TYPE == _D1_DP_PORT)
+        case _POWER_ACTION_AC_ON_TO_NORMAL:
+
+            SysDpBootHpd();
+
+            break;
+#endif
+
         default:
 
             break;
     }
 }
+
+#if(_D1_INPUT_PORT_TYPE == _D1_DP_PORT)
+//--------------------------------------------------
+// Description  : Boot (#446): D1 HPD up at the end of the AC-on power switch (EDID, DP Rx, AUX ready), not 100 ms after
+//                the first cable poll. A warm reset is the HPD low pulse (pin low from the reset); a cold boot was low all along.
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+static void SysDpBootHpd(void)
+{
+    SET_D1_CABLE_STATUS(!PCB_D1_PIN());
+    if(SysDpCableStatus(_D1_INPUT_PORT) == _FALSE)
+    {
+        return;                                     // no cable: the SDK cable poll raises HPD on a plug
+    }
+    ScalerSyncDpSetCableStatus(_D1_INPUT_PORT, _TRUE);     // the cable poll sees no change: no 100 ms assert event
+    ScalerDpRx1BootHpd((AwtoBootReason() == AWTO_BOOT_COLD) ? AWTO_DP_LOW_SINCE_OFF : (g_usAwtoBootBase + (WORD)AwtoMs()));
+    AWTO_EDID_POLL();                               // the HPD edge line at its time, not at the next pass's poll
+}
+#endif
 
 //--------------------------------------------------
 // Description  : Check DP Source Keep Detecting or Not

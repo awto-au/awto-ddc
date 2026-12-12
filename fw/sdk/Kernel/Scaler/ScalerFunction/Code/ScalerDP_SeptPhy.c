@@ -47,6 +47,9 @@ EnumDpVoltageSwingLevel ScalerDpGetLaneVoltageSwingLv(BYTE ucInputPort, EnumDpLa
 EnumDpPreEmphasisLevel ScalerDpGetLanePreEmpLv(BYTE ucInputPort, EnumDpLane enumDpLane);
 void ScalerDpSetHotPlugEvent(BYTE ucInputPort, EnumDpHotPlugAssertType enumHpdType);
 void ScalerDpHotPlugHandler(void);
+#if(_D1_DP_EXIST == _ON)
+void ScalerDpRx1BootHpd(WORD usLowMs);
+#endif
 void ScalerDpJudgeHPDToggle(EnumPowerAction enumPowerAction);
 void ScalerDpInitial(BYTE ucInputPort, EnumDpVersionType enumDpVersion, EnumDpLaneCount enumDpLaneCount, EnumDPMSTPort enumDpRxMstPort, EnumFreeSyncSupport enumFreeSyncSupport);
 void ScalerDpLowPowerProc(void);
@@ -512,6 +515,24 @@ void ScalerDpHotPlugHandler(void)
         }
     }
 }
+
+#if(_D1_DP_EXIST == _ON)
+//--------------------------------------------------
+// Description  : Boot D1 HPD high (#446): now, or once the pin has been low AWTO_DP_LONG_HPD_MS (#193) through the SDK event
+// Input Value  : usLowMs = ms the pin has been low so far (reset -> now; AWTO_DP_LOW_SINCE_OFF = since power-off)
+// Output Value : None
+//--------------------------------------------------
+void ScalerDpRx1BootHpd(WORD usLowMs)
+{
+    if(usLowMs < AWTO_DP_LONG_HPD_MS)
+    {
+        ScalerTimerReactiveTimerEvent(AWTO_DP_LONG_HPD_MS - usLowMs, _SCALER_TIMER_EVENT_DP_RX1_HOTPLUG_ASSERTED);
+        return;
+    }
+    ScalerDpRx1SetHotPlugEvent(_DP_HPD_ASSERTED);
+    ScalerDpHotPlugHandler();
+}
+#endif
 
 //--------------------------------------------------
 // Description  : Decision DP HPD Toggle Behavior
