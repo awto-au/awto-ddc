@@ -327,8 +327,7 @@ void SysMainSystemInitial(void)
     UserCommonInterfaceInitial();
     UserCommonInterfacePanelBootDuty();     // settings loaded: user brightness replaces the boot 100 %
 
-    AWTO_BPROF(0x31);
-    ScalerMcuDdcRamEnable();
+    AWTO_BPROF(0x31);                       // #289: EDID channels on in SysPowerInitial, after the EDID load
 
     AWTO_BPROF(0x32);
     SysSourceInitial();

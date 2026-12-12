@@ -114,6 +114,7 @@ void SysPowerInitial(void)
     AWTO_BPROF(0x37);
     AWTO_SYNC_EDID_LOAD(0); UserCommonInterfaceLoadEmbeddedEdidData(); AWTO_SYNC_EDID_LOAD(1);
 #endif
+    ScalerMcuDdcRamEnable();                        // #289: the channels answer only once the EDID is in DDC SRAM (no 0xAF fill)
 
 #if(_HDMI_MULTI_EDID_SUPPORT == _ON)
     // External Edid GPO Initial

@@ -21,7 +21,7 @@ from _repo import ROOT
 LOG = ROOT / "tmp/logs/boot_prof_sim.log"
 STEP = 100_000                  # instructions per poll
 BUDGET_INSTR = 400_000_000      # 4K boot with the fetch model ~150 M; expiry = FAIL
-PROBES = {0x30: "TimerEvent init done", 0x31: "UserCommonInterfaceInitial done", 0x32: "DdcRamEnable done", 0x33: "SysSourceInitial done",
+PROBES = {0x30: "TimerEvent init done", 0x31: "UserCommonInterfaceInitial done", 0x32: "(empty since #289)", 0x33: "SysSourceInitial done",
           0x34: "SysPowerInitial done = SysMainSystemInitial end", 0x35: "chip reset done", 0x36: "IOSC trimming done",
           0x37: "LDO done, EDID load next", 0x38: "EDID loaded", 0x39: "HDCP key + D0 init done", 0x3A: "DP init done",
           0x3B: "mode INITIAL entered", 0x3C: "UserInterfaceInitial done"}
