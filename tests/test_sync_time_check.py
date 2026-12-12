@@ -26,3 +26,8 @@ def test_consistent_rows_pass_and_a_wrong_number_fails():
                       row(100, "search reached D1: predetect off, cable detected"), row(160, "D1 search dwell re-armed, 60ms after reaching")])
     assert C.check(good) == []
     assert C.check(good.replace("60ms after reaching", "70ms after reaching"))
+
+
+def test_fresh_boot_of_the_one_clock_image_passes():
+    """unit 3, 8f86d35b (one clock, 2026-12-12): every stated duration matches its stamps"""
+    assert C.check((ROOT / "tests/data/boot-one-clock-20261212.log").read_text()) == []
