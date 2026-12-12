@@ -28,7 +28,8 @@ Code: `fw/sdk/Kernel/System/Code/SysJudge.c` (system machine), `fw/osd/selector.
 - 0 = power saving at once (at the loss / the settle): start + end lines, no card.
 - Removed for NO SIGNAL: the SDK card's 3 s power-saving chain (`RTD2014Osd.c`), the selector's `AWTO_SRC_SLEEP_SEC` (60 s), the selector close's immediate power saving. No support keeps the SDK 3 s chain; a selector open in no support / power saving keeps 60 s.
 - Sim: `scripts/noinput_hold_sim.py` (gate `noinput`, extensive): N = 0, N = 1, a source in the hold, a key restart; lost picture N = 1 (hold + console + card at the loss, backlight lit, power saving 1 min after the loss), source back after 8 s, N = 0.
-- Unit 3: UNIT_RESULT
+- Unit 3, image e00824e5, 2026-12-12T20:03+11:00, `no_input_min` 1, unit 3's host output dropped (`scripts/lost_picture_test.py`, DP D1):
+  picture lost 20:03:56.805 -> hold start + console open +47 ms, no-signal card +56 ms (beside the console); SEARCH -> NO SIGNAL at +4.1 s; backlight pin on from boot to the power-saving entry (no off in between); `no input for 1 min:power saving` at +60.054 s, POWER SAVING +61.3 s.
 
 ## Sleep requests: one gate
 
