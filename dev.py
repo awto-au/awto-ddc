@@ -1194,9 +1194,29 @@ def _flash_synclog(u: dict) -> None:
     if not out.exists():
         log(f"flash: boot sync log read failed (rc {rc}, tmp/logs/sync_log.log); the flash stands", "WARN")
         return
+    _flash_synclog_hold(u, b, rec, out)
     log(f"flash: boot sync log saved: {out}" + ("" if "sync DONE" in out.read_text() else " (no sync DONE row yet: picture not up)"))
     _py("sync_log.py", "--stages", out)
     _py("sync_log.py", "--check-times", out)       # #494: a stated duration that disagrees with its stamps is printed (never fails the flash)
+
+
+# the 30 s console hold of a boot after a flash closes with a log row (E0 0D): read again once it is due (#501).
+# Wait = hold left by the ring's newest row; + read slack for the ring read (2 s: ~1 s per read, unit 3 2026-12-13); one retry
+FLASH_HOLD_READ_SLACK_S = 2.0
+
+
+def _flash_synclog_hold(u: dict, b: int, rec: dict, out: Path) -> None:
+    import sync_log
+    for _k in range(2):
+        wait = sync_log.hold_wait_s(out.read_text())
+        if wait is None:
+            return
+        log(f"flash: console hold closes in {wait:.0f} s; sync log read again then (#501)")
+        time.sleep(wait + FLASH_HOLD_READ_SLACK_S)
+        if _dbg_py(b, "sync_log.py", b, "--serial", u["serial"], "--map", rec["map"], "--save", out, keep_console=True):
+            return
+    if sync_log.hold_wait_s(out.read_text()) is not None:
+        log(f"flash: console hold close row not in the saved log {out}", "WARN")
 
 
 def _flash_warn(bus: int, running: str | None) -> None:
@@ -1856,6 +1876,7 @@ def cmd_video_flash(extra: list[str]) -> int:
     isp_verify = _flag(extra, "--isp-verify")     # off by default: the firmware's per-sector read-back CRC32 is the verify (Dan 2026-12-02)
     if extra[:1] == ["check"]:
         return _py("video_flash_check.py", *extra)
+    extra = _resolve_changed_from(u, extra)       # #483: before the host display / unit is touched
     if extra[:1] in (["send"], ["fw"], ["write"], ["image"]) and (why := host_pixel_format.frame_refusal(_conn(u))):
         raise SystemExit(f"video-flash refused, nothing sent: {why}")
     if extra[:1] in (["write"], ["isp-read"], ["image"]):
@@ -1865,6 +1886,24 @@ def cmd_video_flash(extra: list[str]) -> int:
     import host_dpms
     with host_dpms.awake(f"video-flash {extra[0] if extra else ''} unit {n}"):   # #397: screensaver off, idle inhibit for the run
         return _video_flash_run(n, u, extra, isp_verify)
+
+
+def _resolve_changed_from(u: dict, extra: list[str]) -> list[str]:
+    """#483: --changed-from FILE must exist; no value = the unit's flash record bin (the running image), printed. Returns extra with the file in place."""
+    if "--changed-from" not in extra:
+        return extra
+    i = extra.index("--changed-from")
+    rec_bin = _flashed(u).get("image") or ""
+    if i + 1 >= len(extra) or extra[i + 1].startswith("--"):
+        if not rec_bin:
+            raise SystemExit(f"video-flash: --changed-from has no value and {u['serial']} has no flash record bin; name the running image's .bin")
+        log(f"video-flash: --changed-from not given a file: using the flash record's image {rec_bin}")
+        return [*extra[:i + 1], str(rec_bin), *extra[i + 1:]]
+    old = Path(extra[i + 1])
+    if not old.is_file():
+        raise SystemExit(f"video-flash: --changed-from {old} not found; nothing sent. The running image of {u['serial']} (flash record): "
+                         f"{rec_bin or 'none recorded'}; pass it, or no value to use it")
+    return extra
 
 
 def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int:

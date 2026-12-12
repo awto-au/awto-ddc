@@ -121,3 +121,39 @@ def test_phase_values_and_manifest_id_decode():
     assert S.value("id", 2, 0x6A45EC22) == "6A45EC22"
     assert S.value("x", 0, 0x01AB) == "0001AB"
     assert S.joins((0xC3, 1, 100), (0xFA, 3, 100)) and not S.joins((0xFA, 3, 100), (0xC3, 1, 100))
+
+
+HDMI = (ROOT / "tests/data/boot-hdmi-unit1-20261213.log").read_text()      # unit 1, D2 HDMI boot, be2be735 (#502)
+HOLD_SET = ("  u00:00:00.600 +  1 ms:boot after a flash:device manifest image id 6A45EC22 is new; console held 30s after the picture"
+            "  [fw 600 ms, ring 600]")
+HOLD_CLOSE = ("  u00:00:30.480 +30.0 s:console (opened by itself) closed 30s after the picture came (boot after a flash)"
+              "  [fw 30480 ms, ring 30480]")
+
+
+def test_tmds_stable_row_on_hdmi_boot():
+    (boot,) = S.log_boots(HDMI)
+    assert S.boot_stages(boot)["TMDS stable"] == (344, None)
+    assert any(ln.startswith("TMDS stable") for ln in S.stages_table([boot]))
+    (dp,) = S.log_boots(TEXT)                                   # a DP boot has no such row at all
+    assert not any(ln.startswith("TMDS stable") for ln in S.stages_table([dp]))
+
+
+def test_lost_initial_line_keeps_the_other_stages():
+    lost = "\n".join(ln for ln in HDMI.splitlines() if "in INITIAL for" not in ln)
+    (boot,) = S.log_boots(lost)
+    st = S.boot_stages(boot)
+    assert st["INITIAL"] == (98, None)                         # SEARCH row at 345 ms, 247 ms long
+    assert "line lost" in "\n".join(S.stages_table([boot]))
+    full = S.boot_stages(S.log_boots(HDMI)[0])
+    assert {k: v for k, v in st.items() if k not in ("INITIAL", "_lost")} == {k: v for k, v in full.items() if k != "INITIAL"}
+
+
+def test_post_flash_hold_close_row():
+    assert S.hold_wait_s(HDMI) is None                         # no hold set in this boot
+    open_ = HDMI + HOLD_SET + "\n"
+    assert abs(S.hold_wait_s(open_) - (30 + 0.476 - 3.049)) < 1e-9     # picture 476 ms + 30 s hold, newest row 3049 ms
+    closed = open_ + HOLD_CLOSE + "\n"
+    assert S.hold_wait_s(closed) is None
+    (boot,) = S.log_boots(closed)
+    assert S.boot_stages(boot)["console closed"] == (30480, 30480 - 476)
+    assert any(ln.startswith("console closed") for ln in S.stages_table([boot]))
