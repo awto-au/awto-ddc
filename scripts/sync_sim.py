@@ -60,6 +60,50 @@ def rate_only(a) -> int:
     return 0
 
 
+EVENT_IVS = 0x01                                    # Global.h _EVENT_IVS
+
+
+def confirm_expiry(r):
+    """#467: ivs_start held off for SysMachineConfirm's read only (other IVS waits see the sim's flag): the switch D3 -> auto
+    search D2 must expire the frame confirm (94 10 line), go back to search, never ACTIVE; fault off -> ACTIVE again."""
+    m = r.m
+    mm = re.search(r"^CH_SysMachineConfirm=0x([0-9a-f]+)$", m.map_text, re.MULTILINE)      # static: its code segment = its entry
+    if not mm:
+        r.check(False, "frame confirm expiry: SysMachineConfirm in the map")
+        return
+    m.sym["_SysMachineConfirm"] = int(mm.group(1), 16)
+    st = {"on": True, "in": False}
+
+    def entry(m_, regs):
+        st["in"] = True                             # watch only: the next IVS status read is the confirm's
+
+    def ivs(m_, regs):
+        mine, st["in"] = st["in"], False
+        if st["on"] and mine and (regs["a1"] & 255) == EVENT_IVS:
+            return {"val": 0}
+        return None
+    m.stub("SysMachineConfirm", entry)
+    m.stub("ScalerTimerGetEventStatus", ivs)
+    r.cmd(0x33, 0.2)                                # D3 (no source), the auto search lands on D2
+    r.s.bus.wait(2.0)                               # SDK no-signal + D2 search + display setting + the 71 ms limit, a few rounds
+    mode_held = r.s.bus.mode_state()
+    h, lines = S.decode(S.read_ring(m.rd, r.ring), r.rows, whole=True)
+    txt = "\n".join(lines)
+    say(f"  frame confirm expiry (fault on): {len(lines)} ring lines; mode state {mode_held}")
+    for ln in lines[-40:]:
+        say(f"    {ln}")
+    r.check("ACTIVE frame confirm EXPIRED:no IVS in " in txt, "fault on: 'ACTIVE frame confirm EXPIRED:no IVS' line")
+    r.check("->SEARCH:judge:frame confirm expired" in txt, "fault on: DISPLAY SETTING -> SEARCH by 'judge:frame confirm expired'")
+    first = next((i for i, ln in enumerate(lines) if "frame confirm EXPIRED" in ln), len(lines))
+    r.check(mode_held != 3 and not any("->ACTIVE:" in ln for ln in lines[first:]), "fault on: never ACTIVE without the confirm",
+            f"mode state {mode_held}")
+    st["on"] = False
+    r.check(r.s.bus.run_until_mode(3), "fault off: ACTIVE again")
+    r.s.bus.wait(0.5)
+    h, lines = r.episode("frame confirm, fault off")
+    r.check(any("ACTIVE wait:timing confirmed by" in ln for ln in lines), "fault off: 'ACTIVE wait:timing confirmed by' line")
+
+
 class Run:
     def __init__(self, a):
         self.a, self.fails = a, 0
@@ -195,6 +239,7 @@ def main():
         for want in ("system:in OFF for ", "backlight on by ", ("panel on by", "->VDD:VDD on"), "->ACTIVE:"):
             alt = want if isinstance(want, tuple) else (want,)
             r.check(any(w in txt for w in alt), f"power key log has '{' or '.join(alt)}' (episode began before the INITIAL handler)")
+        confirm_expiry(r)
         d = C.decode(C.read(r.s.bus, r.caddr))
         say(f"  measured, watchdog: {C.ages(d)}")
         r.check(r.cr.resets == 0, "no chip reset (watchdog) over power-on, selector and two switches", f"resets {r.cr.resets}")

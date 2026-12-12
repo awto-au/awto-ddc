@@ -126,11 +126,6 @@ void SysTimerEventProc(EnumScalerTimerEventID enumEventID)
             SysSourceClearDetectingEvent();
             break;
 
-        case _SYSTEM_TIMER_EVENT_JUDGE_ACTIVE_STATE:
-            SET_MODE_ACTIVE_READY();
-            AwtoSyncTail(1);
-            break;
-
         case _SYSTEM_TIMER_EVENT_JUDGE_NOSUPPORT_STATE:
             SysMachineRequest(AWTO_SYS_REQ_MODE | _MODE_ACTION_RESET_TO_NOSUPPORT, AWTO_SYS_BY_TIMER_NOSUPPORT);
             break;

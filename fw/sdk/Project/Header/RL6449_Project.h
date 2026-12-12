@@ -1825,9 +1825,10 @@ extern void AwtoSyncFreqMove(unsigned long ulOldmHz);
 #define AWTO_SYNC_EV_SLINK                                      0xFF    // link health once after ACTIVE: arg = port idx | kind << 2 | flags << 4, value = ms << 24 | HDMI errors ch0 / 1 / 2 or DP rate / DPCD 202 / 203
 #define AWTO_SYNC_EV_INITX                                      0x93    // INITIAL exit: arg 0 = gap << 16 | first check ms (ms2); arg = flags seen (bit 0 source, 1 mode, 2 OSD, 3 others): value = last ms / 4 per flag from bit 31
 #define AWTO_SYNC_EV_ATAIL                                      0x94    // display setting done -> ACTIVE: arg AWTO_ATAIL_*, value = panel video ready ms << 16 | ACTIVE ready ms, both since the display setting ended
-#define AWTO_ATAIL_CONFIRMED                                    0x01    // ATAIL arg: ACTIVE ready by the frame confirm (#467); 0 = by the SDK ACTIVE timer
-#define AWTO_ATAIL_EXPIRED                                      0x10    // ATAIL arg | IVS edges seen: the frame confirm expired, the SDK timer decides; value = limit << 16 | ms
-#define AWTO_ACT_CONFIRM_IVS                                    2       // #467 IVS edges after the display setting (one whole frame measured and checked), then ACTIVE
+#define AWTO_ATAIL_CONFIRMED                                    0x01    // ATAIL arg: ACTIVE ready by the frame confirm (#467, the only way to ACTIVE)
+#define AWTO_ATAIL_EXPIRED                                      0x10    // ATAIL arg | IVS edges seen: the frame confirm expired, back to search; value = limit << 16 | ms
+#define AWTO_ACT_CONFIRM_IVS                                    1       // #467 IVS edges after display setting ready, then a measure popped after the last one (Dan 2026-12-12: one frame)
+extern __xdata unsigned char g_ucAwtoMeasPops;                  // #467 off-line measure pops in ScalerMeasureTimingChange (8-bit count)
 #define AWTO_VFREQ_FRAME_MS                                     10000UL // frame ms = this / VFreq (0.1 Hz units, g_stInputTimingData.usVFreq)
 #define AWTO_SYNC_EV_DWELL                                      0x95    // arg = port: predetect re-armed the search dwell (SDK reactive time); value = ms since the search reached the port
 #define AWTO_SYNC_EV_HPDLONG                                    0x9A    // arg = port: HPD held low, raised again after value ms (SDK long-HPD event; #193)
@@ -2358,6 +2359,7 @@ extern void UserCommonInterfacePanelStreamOn(void);
 #define AWTO_SYS_WHY_PANEL_DOWN                                 0x2C
 #define AWTO_SYS_WHY_CALLED_OFF                                 0x2D
 #define AWTO_SYS_WHY_BOOT                                       0x2E    // SysMachineInit: the RESET -> AC ON line
+#define AWTO_SYS_WHY_CONFIRM                                    0x2F    // #467 frame confirm expired: no clean frame within its limit
 #define AWTO_SYS_WHY_CODE                                       0x3F    // why byte: code bits; 0x40 / 0x80 flags
 #define AWTO_SYS_WHY_AT                                         0x40    // SysMachineGo: line only, before the action; the next Go applies it
 #define AWTO_SYS_WHY_MODE                                       0x80    // in the ring: the SDK mode changed (line gets the mode text, sync.tsv 1A)
@@ -2778,14 +2780,6 @@ extern bit SysMachineOffOrGoing(void);
 //////////////////
 // System Judge //
 //////////////////
-
-//-------------------------------------------------
-// System Display Setting Check Time Option
-//-------------------------------------------------
-#define _WAIT_TIME_TO_ACTIVE_VGA                                SEC(0.05)
-#define _WAIT_TIME_TO_ACTIVE_DVI                                SEC(0.1)
-#define _WAIT_TIME_TO_ACTIVE_HDMI                               SEC(0.1)
-#define _WAIT_TIME_TO_ACTIVE_DP                                 SEC(0.1)
 
 //--------------------------------------------------
 // System Support Timing Option

@@ -1200,7 +1200,7 @@ void UserCommonInterfaceOsdActiveProc(void)
 #endif
 
     // awto #436: no frame-buffer write wait before the unblank: the display setting's memory check already followed 2 IVS
-    // of capture, plus the ACTIVE frame confirm (AWTO_ACT_CONFIRM_IVS IVS) or the ACTIVE timer (full path, #467) / 4 frames (fast path)
+    // of capture, plus the ACTIVE frame confirm (IVS + a fresh measure, #467; full path) / 4 frames (fast path)
     UserInterfaceAdjustOsdActiveProc();
 }
 

@@ -36,6 +36,7 @@
 //****************************************************************************
 // VARIABLE DECLARATIONS
 //****************************************************************************
+__xdata BYTE g_ucAwtoMeasPops;                   // #467 off-line measure pops (RL6449_Project.h)
 StructAutoActiveData g_stActiveRegion;
 StructMeasureSyncData g_stMeasureSyncHV;
 StructTimingInfo g_stInputTimingData;
@@ -417,6 +418,7 @@ bit ScalerMeasureTimingChange(EnumSourceTypeDef enumSourceType, EnumSourceSearch
         {
             return _TRUE;
         }
+        g_ucAwtoMeasPops++;                     // #467: a result latched now (SysJudge frame confirm: fresh after the IVS)
 
 #if(_VGA_SUPPORT == _ON)
         if(enumSourceType == _SOURCE_VGA)

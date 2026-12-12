@@ -279,9 +279,6 @@
 #define GET_MODE_RESET_TARGET()                 (isr_g_stModeInfo.b4ModeResetFlag)
 #define SET_MODE_RESET_TARGET(x)                (isr_g_stModeInfo.b4ModeResetFlag = (x))
 
-#define GET_MODE_NO_WAIT_FOR_ACTIVE()           (bit)(isr_g_stModeInfo.b1NoWaitForActive)
-#define SET_MODE_NO_WAIT_FOR_ACTIVE()           (isr_g_stModeInfo.b1NoWaitForActive = _TRUE)
-#define CLR_MODE_NO_WAIT_FOR_ACTIVE()           (isr_g_stModeInfo.b1NoWaitForActive = _FALSE)
 
 #define GET_MODE_ACTIVE_READY()                 (bit)(isr_g_stModeInfo.b1ActiveReady)
 #define SET_MODE_ACTIVE_READY()                 (isr_g_stModeInfo.b1ActiveReady = _TRUE)
@@ -585,7 +582,6 @@ extern bit SysJudgeCheckStatus(void);
 
 // __SYSTEM_MODE__ (actions of the system machine)
 extern bit SysModeDisplaySetting(void);
-extern WORD SysJudgeGetActiveWaitTime(void);
 extern bit SysModeGetDisplaySettingReady(void);
 extern bit SysModeGetTimingConfirm(void);
 extern bit SysModeGetActiveReady(void);
