@@ -40,6 +40,7 @@ typedef struct
 } StAwtoPwrCfg;
 __xdata StAwtoPwrCfg g_stAwtoPwrCfg;
 __xdata BYTE g_ucAwtoSleepOk = 1;                  // pwr_l3_en
+__xdata BYTE g_ucAwtoNoInMin;                       // no_input_min (#489): set_apply_all at boot
 
 
 //---- time, keys, status ----
@@ -508,6 +509,7 @@ void set_ap_power(BYTE ucId, int iV)               // placeholder store (see StA
         case AWTO_SET_PWR_L1_MS: g_stAwtoPwrCfg.usL1Ms = (WORD)iV; break;
         case AWTO_SET_PWR_L2_S: g_stAwtoPwrCfg.usL2S = (WORD)iV; AWTO_PWR_L2S(iV); break;
         case AWTO_SET_PWR_L3_S: g_stAwtoPwrCfg.usL3S = (WORD)iV; break;
+        case AWTO_SET_NO_INPUT_MIN: g_ucAwtoNoInMin = (BYTE)iV; break;
         default:
             if((ucId >= AWTO_SET_WAKE_D1) && (ucId <= AWTO_SET_WAKE_D3))
             {

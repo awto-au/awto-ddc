@@ -236,7 +236,7 @@ def show(r: dict, v: int) -> str:
     elif r["unit"] == "dhz":
         t = f"{v / 10:.1f} Hz"
     else:
-        t = f"{v} { {'percent': '%', 'ms': 'ms', 's': 's', 'hz': 'Hz'}.get(r['unit'], '')}".strip()
+        t = f"{v} { {'percent': '%', 'ms': 'ms', 's': 's', 'hz': 'Hz', 'min': 'min'}.get(r['unit'], '')}".strip()
     return f"{r['name']} = {t} (raw {v})"
 
 
