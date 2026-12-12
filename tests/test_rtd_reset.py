@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import rtd_reset  # noqa: E402
+import rtd_reset
 
 
 class _Lg:
