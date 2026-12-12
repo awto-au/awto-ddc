@@ -178,6 +178,7 @@ static void mn_value_text(char __xdata *buf, int16_t v)
     case SU_PERCENT: buf[n++] = '%'; break;
     case SU_MS: buf[n++] = ' '; buf[n++] = 'm'; buf[n++] = 's'; break;
     case SU_S: buf[n++] = ' '; buf[n++] = 's'; break;
+    case SU_MIN: buf[n++] = ' '; buf[n++] = 'm'; buf[n++] = 'i'; buf[n++] = 'n'; break;
     case SU_HZ: case SU_DHZ: buf[n++] = ' '; buf[n++] = 'H'; buf[n++] = 'z'; break;
     default: break;
     }

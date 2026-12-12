@@ -9,7 +9,7 @@
 #include "set_gen.h"             /* GENERATED: SET_ID_*, SET_COUNT, SET_PAGES, SET_SCHEMA, AP_* */
 
 enum set_type { STY_BOOL = 0, STY_ENUM = 1, STY_INT = 2, STY_ACTION = 3 };
-enum set_unit { SU_NONE = 0, SU_PERCENT = 1, SU_MS = 2, SU_S = 3, SU_STEP = 4, SU_HZ = 5, SU_DHZ = 6 };
+enum set_unit { SU_NONE = 0, SU_PERCENT = 1, SU_MS = 2, SU_S = 3, SU_STEP = 4, SU_HZ = 5, SU_DHZ = 6, SU_MIN = 7 };
 
 #define SF_NV        0x01   /* stored in NVRAM */
 #define SF_LIVE      0x02   /* apply on every change (else on confirm) */

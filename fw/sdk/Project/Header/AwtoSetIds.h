@@ -62,6 +62,7 @@
 #define AWTO_SET_PWR_L2_S             78
 #define AWTO_SET_PWR_L3_EN            79
 #define AWTO_SET_PWR_L3_S             80
+#define AWTO_SET_NO_INPUT_MIN         137
 #define AWTO_SET_WAKE_D1              81
 #define AWTO_SET_WAKE_D2              82
 #define AWTO_SET_WAKE_D3              83
@@ -177,6 +178,6 @@
 #define AWTO_SET_DEF_SSC              0
 #define AWTO_SET_DEF_PANEL_HOURS      0
 #define AWTO_SET_DEF_PANEL_MIN        0
-#define AWTO_SET_SCHEMA              0x5073
-#define AWTO_SET_AUX_MAX             46
+#define AWTO_SET_SCHEMA              0x3F6F
+#define AWTO_SET_AUX_MAX             47
 #endif

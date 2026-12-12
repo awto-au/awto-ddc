@@ -24,8 +24,8 @@ from pathlib import Path
 from _log import log_line as _log_line
 
 TYPES = {"bool": 0, "enum": 1, "int": 2, "action": 3}
-UNITS = {"none": 0, "percent": 1, "ms": 2, "s": 3, "step": 4, "hz": 5, "dhz": 6}
-UNIT_TXT = {"none": "", "percent": "%", "ms": "ms", "s": "s", "step": "", "hz": "Hz", "dhz": "Hz"}
+UNITS = {"none": 0, "percent": 1, "ms": 2, "s": 3, "step": 4, "hz": 5, "dhz": 6, "min": 7}
+UNIT_TXT = {"none": "", "percent": "%", "ms": "ms", "s": "s", "step": "", "hz": "Hz", "dhz": "Hz", "min": "min"}
 FLAGS = {"nv": 0x01, "live": 0x02, "factory": 0x04, "risky": 0x08, "ro": 0x10, "inert": 0x20, "reboot": 0x40, "sdk": 0x80}
 COLS = ["id", "name", "type", "unit", "group", "flags", "min", "max", "step", "default", "nv_slot", "vcp", "apply",
         "label", "options", "note"]

@@ -152,7 +152,9 @@ void RTDOsdSystemFlowProc(void)
                 {
                     ScalerTimerActiveTimerEvent(SEC(2), _USER_TIMER_EVENT_OSD_SHOW_NO_CABLE);
                 }
+                AwtoNoInStart();                // #489: the no input hold times power saving
             }
+            AwtoNoInPoll();
 
             break;
 
@@ -211,14 +213,12 @@ void RTDOsdEventMsgProc(void)
     {
         case _OSDEVENT_SHOW_NOSIGNAL_MSG:
             OsdDispOsdMessage(_OSD_DISP_NOSIGNAL_MSG);
-            UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(_BACKLIGHT_ON, AWTO_PNL_BY_OSD_NOSIGNAL));
-            ScalerTimerActiveTimerEvent(SEC(3), _USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);
+            UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(_BACKLIGHT_ON, AWTO_PNL_BY_OSD_NOSIGNAL));    // stays: no input hold (#489)
             break;
 
         case _OSDEVENT_SHOW_NOCABLE_MSG:
             OsdDispOsdMessage(_OSD_DISP_NOCABLE_MSG);
-            UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(_BACKLIGHT_ON, AWTO_PNL_BY_OSD_NOCABLE));
-            ScalerTimerActiveTimerEvent(SEC(3), _USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);
+            UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(_BACKLIGHT_ON, AWTO_PNL_BY_OSD_NOCABLE));     // stays: no input hold (#489)
             break;
 
         case _OSDEVENT_SHOW_NOSUPPORT_MSG:

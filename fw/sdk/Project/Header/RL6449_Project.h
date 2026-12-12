@@ -921,8 +921,15 @@ extern void AwtoNoCableHold(unsigned char ucPort);               // selector tak
 #define AWTO_DEAD_PORT_POLL()                                   { if((GET_SOURCE_SCAN_TYPE() == _SOURCE_SWITCH_FIXED_PORT) && \
                                                                      (GET_MODE_STATE() >= _MODE_STATUS_NOSIGNAL)) { AwtoDeadPortPoll(); } }   // NOSIGNAL / PS / OFF
 extern void AwtoSourceOpen(unsigned char ucWhy);                // ucWhy = AWTO_SEL_EV_OPEN_KEY / _OPEN_CARD (its ring line)
-// #139 selector, no picture: waits for a key; same 60 s as AWTO_L2_SEC (Dan's panel-off default), x1; expiry = SDK power-saving card, sleep
+// #139 selector, no picture: waits for a key; same 60 s as AWTO_L2_SEC (Dan's panel-off default), x1; expiry = SDK power-saving card, sleep.
+// Not in NO SIGNAL: there the no input hold is the one timing (#489)
 #define AWTO_SRC_SLEEP_SEC                                      60
+// #489 no input hold (Dan 2026-12-12): search settled in NO SIGNAL -> console + no-signal card stay, the search runs on;
+// g_ucAwtoNoInMin (registry 137 no_input_min) minutes later power saving; 0 = at once. A key / our menu restarts it.
+#define AWTO_NOIN_MS_PER_MIN                                    60000UL     // minutes -> AwtoMs ms
+extern __xdata unsigned char g_ucAwtoNoInMin;                   // no_input_min, set_ap_power
+extern void AwtoNoInStart(void);                                // RTDOsdSystemFlowProc: NO SIGNAL entered
+extern void AwtoNoInPoll(void);                                 // every pass in NO SIGNAL
 #define AWTO_SRC_IDLE_COMMIT_MS                                 2000    // selector: highlighted input taken after this long with no key (Dan, 2026-11-12, #132)
 extern void AwtoSourceAuto(unsigned char ucWho);                // auto source select: the selector's Auto row, the AUTO key (#132)
 extern void AwtoSourceIdle(void);                               // OSD_DISABLE timer with the selector open: idle commit
@@ -1447,6 +1454,8 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_SEL_EV_CON_FLASH                                   0x0D    // AWTO_CON_FLASH_HOLD_MS after the picture came on the boot after a flash: closed itself
 #define AWTO_SEL_EV_CON_AFTER                                   0x0E    // AWTO_CON_AFTER_HOLD_MS after the picture came (After sync, #464): closed itself
 #define AWTO_SEL_EV_CON_HOST                                    0x0F    // test cmd 0x27 (host clear) closed the console (#472)
+#define AWTO_SEL_EV_NOIN_HOLD                                   0x10    // #489 no input hold started, value = minutes
+#define AWTO_SEL_EV_NOIN_END                                    0x11    // #489 no input hold ran out: power saving, value = minutes
 #define AWTO_SYNC_EV_WAKE_OFF                                   0xCF    // arg = trigger + 1, value = port: wake suppressed
 #define AWTO_SYNC_EV_BOOT                                       0xD0    // arg = AWTO_BOOT_* (first line of the power-on episode)
 #define AWTO_SYNC_EV_STAGE                                      0xD1    // arg = diag stage 1..8

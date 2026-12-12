@@ -11,10 +11,24 @@ Code: `fw/sdk/Kernel/System/Code/SysJudge.c` (system machine), `fw/input/fastsw.
 | 77 | `pwr_l2_en` | hold ends after `pwr_l2_s` and goes to the SDK no-signal path (`ucL2`) |
 | 78 | `pwr_l2_s` | seconds in the hold before L2 (`usL2Sec`); default 60 (`AWTO_L2_SEC`) |
 | 79 | `pwr_l3_en` | **off = every power saving request is ignored, the monitor stays on** (`g_ucAwtoSleepOk`) |
-| 80 | `pwr_l3_s` | inert (stored only): it timed the no-signal screensaver, removed with the games (`docs/games.md`); not the hold's L3 (`AWTO_L3_SEC`) |
+| 80 | `pwr_l3_s` | inert (stored only): it timed the no-signal screensaver, removed with the games (`docs/games.md`); not the hold's L3 (`AWTO_L3_SEC`). Superseded by 137; retire = Dan decision (#489) |
+| 137 | `no_input_min` | no input hold, minutes 0..254, default 10 (`g_ucAwtoNoInMin`, below) |
 | 81-83 | `wake_d1..d3` | inert |
 
 - Registry source: `fw/rtdfw/settings/registry.tsv` -> generated `fw/rtdfw/awto/settings/set_table.c` (`scripts/settings_gen.py`).
+
+## No input hold (#489, Dan 2026-12-12)
+
+- The one no-signal power-saving timing. Code: `fw/osd/selector.c` `AwtoNoInStart` / `AwtoNoInPoll` (called from `RTDOsdSystemFlowProc` in mode NO SIGNAL); minutes -> ms `AWTO_NOIN_MS_PER_MIN`, timer from `AwtoMs`.
+- Start: the search settles in NO SIGNAL (power-on, input switch, wake, signal lost). Line `no input:console + input search stay up N min, then power saving` (E0 10).
+- Meanwhile: console (After sync / Until signal open at the settled episode), the SDK no-signal / no-cable card (2 s after the settle, as before), the SDK search keeps scanning. A signal at any time = normal picture path; the hold just stops.
+- Restart: a key press (`g_stAwtoKey.ucCount` change), our menu open or the key test screen open (they held the SDK timers off before).
+- End after N min: line `no input for N min:power saving` (E0 11), then the SDK chain's last step (`_OSDEVENT_GO_TO_POWER_SAVING_EVENT_MSG`: OSD off, `SysMachineRequest(SAVING, BY_OSD_PS)`). `pwr_l3_en` off: the request is logged as ignored, the screen stays.
+- 0 = power saving at the settle: start + end lines, no card.
+- Removed for NO SIGNAL: the SDK no-signal / no-cable card's 3 s power-saving card chain (`RTD2014Osd.c`), the selector's `AWTO_SRC_SLEEP_SEC` (60 s), the selector close's immediate power saving. No support keeps the SDK 3 s chain; a selector open in no support / power saving keeps 60 s.
+- Signal lost from a picture with `pwr_l1_en` on (`_AWTO_WAKE_HOLD` on): first the L1 hold (backlight off, fast wake) for `pwr_l2_s` (60 s), then SEARCH -> NO SIGNAL -> this hold.
+  Unit 3, image 546def4c, 2026-12-12: host DPMS off -> `HOLD L1`; reset with the host off -> `no input:... stay up 10 min` at NO SIGNAL.
+- Sim: `scripts/noinput_hold_sim.py` (gate `noinput`, extensive): N = 0, N = 1, a source in the hold, a key restart.
 
 ## Sleep requests: one gate
 

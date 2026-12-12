@@ -6,6 +6,7 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
   menu, ddc: only for images with the settings registry (#67): menu_cli walk + ddc_sim (MCCS) in fw_sim.
   keys: key_sim_test (#129). crash: crash_sim_test --header TREE/... (#131, #138). wdt: wdt_test --sim, all cases.
   htime: host_time_sim (#157: DDC/CI host time, console title row, ring lines).
+  noinput (extensive): noinput_hold_sim (#489: no-signal boot holds console + card N min, then power saving; 0 = at once; a signal / key).
   conmode: console_mode_sim (#218: console Off / Until signal closes 3 s after ACTIVE or on a key / Always; #464 After sync: nothing before ACTIVE, 10 s).
   vflash: video_flash_sim (#403 stage 3: test cmd 0x12 reads the frozen flash frame from DDR port B, per-record CRC32, sector CRC32 vs the header table, copy fallback, refusals;
     stage 4: test cmd 0x13 writes the scratch sector of a flash model: address guard, no erase before a clean pre-pass, flash mode ignores events, power LED;
@@ -77,7 +78,7 @@ from sdcc_overlay import repo_root
 ROOT = repo_root()
 STALL_S = 60          # no output line and no CPU progress for 60 s = hung (awto-dan#53)
 LOAD_CAP = 4.0        # backstop limit scales with load / cores up to 4x: the box has been seen at load 45 on 28 cores = 1.6x
-LIMIT_OF = {"keys": 150, "deadport": 80, "wdt": 60, "rules": 30, "delays": 150, "inputrate": 90, "canary": 90, "monitor": 90, "osdgold": 90}   # 3x the cold run (osdgold 29 s wall 2026-11-27) (keys 50 s in a full gate run with the #132 switch cases 2026-11-12, wdt 18 s; fast core); table of all gates: commit message
+LIMIT_OF = {"keys": 150, "deadport": 80, "wdt": 60, "rules": 30, "delays": 150, "inputrate": 90, "canary": 90, "monitor": 90, "osdgold": 90, "noinput": 200}   # 3x the cold run (osdgold 29 s wall 2026-11-27) (keys 50 s in a full gate run with the #132 switch cases 2026-11-12, wdt 18 s; fast core); table of all gates: commit message
 LIMIT_S = 30          # 3x the cold run of the rest (all <= 9 s), 30 s = interpreter start + a loaded box; `speed` is the exception
 SPEED_LIMIT_S = 900   # speed_bench: not measured
 PY = [sys.executable, "-u"]
@@ -110,6 +111,7 @@ EXTENSIVE = {
     "conwrap": "inject variant, ~9 s CPU (boot + NVRAM flush wait + console redraws)",
     "condelta": "~6 s CPU (boot, wake, host sync + 131 s clock jump: console real time / delta / joined rows vs sync_log.con_rows)",
     "conmode": "~9 s CPU (3 s console timers x 3 modes)",
+    "noinput": "~60 s CPU (#489 no input hold: N = 0 / 1 min no-signal boots, signal in the hold, key restart)",
     "conkeep": "~6 s CPU (marks in the ring: console close / reopen keeps them, flood, watchdog reset keeps the previous boot)",
     "sysm": "~10 s CPU (power / mode machine chain)",
     "sync": "~11 s CPU (sync-log sim boots)",
@@ -135,6 +137,7 @@ SKIP_IF_MISSING = {      # gate -> map symbols the image must define, else SKIP 
     "wake": ("_AwtoPsWakeFire",),
     "htime": ("_g_stAwtoHt",),
     "conmode": ("_g_ucAwtoConAuto",),
+    "noinput": ("_g_ucAwtoNoInMin",),
     "conwrap": ("_AwtoConWrapLine",),
     "condelta": ("_g_stAwtoHt", "_AwtoConWrapLine"),
     "mixed": ("_g_ucAwtoMixedBank",),
@@ -301,6 +304,7 @@ def gates(b: Path, m: Path, ref, tree):
     g["htime"] = [*PY, f"{s}/host_time_sim.py", b, "--map", m]
     if " _isr_g_ucTMDSRxPhyPend" in mt:                     # #256: TMDS PHY set-up deferred out of EXINT0 (flag handshake)
         g["tmdsphy"] = [*PY, f"{s}/tmds_phy_defer_test.py", b, m]
+    g["noinput"] = [*PY, f"{s}/noinput_hold_sim.py", b, m]    # #489: no input hold N = 0 / 1 min, late signal, key restart
     g["conmode"] = [*PY, f"{s}/console_mode_sim.py", b, m]    # #218: Off / Until signal (3 s close, key dismiss) / Always; #464 After sync
     if " _g_ucAwtoStackFatal" in mt:                       # #203 stack canary: quiet at ACTIVE, fatal + halt on 0x3F
         g["canary"] = [*PY, f"{s}/stack_canary_sim.py", b, m]

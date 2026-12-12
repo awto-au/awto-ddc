@@ -279,10 +279,11 @@ static bit AwtoSourceNoPicture(void)            // power saving / no signal / no
 }
 
 // #139 the selector stays open until a choice or a cancel. With no picture the monitor must still sleep: after
-// AWTO_SRC_SLEEP_SEC without a key, the SDK power-saving card (2 s) and power saving. With a picture: no timer.
+// AWTO_SRC_SLEEP_SEC without a key, the SDK power-saving card (2 s) and power saving. With a picture or in NO SIGNAL
+// (the no input hold times it, #489): no timer.
 void AwtoSrcSleepArm(void)
 {
-    if(AwtoSourceNoPicture() == _TRUE)
+    if((AwtoSourceNoPicture() == _TRUE) && (SysModeGetModeState() != _MODE_STATUS_NOSIGNAL))
     {
         ScalerTimerReactiveTimerEvent(SEC(AWTO_SRC_SLEEP_SEC), _USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);
     }
@@ -290,6 +291,49 @@ void AwtoSrcSleepArm(void)
     {
         ScalerTimerCancelTimerEvent(_USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);
     }
+}
+
+// #489 no input hold: the one no-signal power-saving timing (SDK card chain and AWTO_SRC_SLEEP_SEC do not run in NO SIGNAL)
+static __xdata DWORD s_ulNoInT0;                // AwtoMs at the start / last restart
+static __xdata BYTE s_ucNoInOn;                 // 1 = running
+static __xdata BYTE s_ucNoInKeys;               // g_stAwtoKey.ucCount at the last check: a key press restarts the hold
+
+void AwtoNoInStart(void)
+{
+    AwtoSyncPush(AWTO_SYNC_EV_SEL, AWTO_SEL_EV_NOIN_HOLD, g_ucAwtoNoInMin);
+    s_ulNoInT0 = AwtoMs();
+    s_ucNoInKeys = g_stAwtoKey.ucCount;
+    s_ucNoInOn = 1;
+    ScalerTimerCancelTimerEvent(_USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);  // a selector sleep armed before NO SIGNAL
+    AwtoNoInPoll();                             // 0 min: power saving now
+}
+
+void AwtoNoInPoll(void)
+{
+    if(s_ucNoInOn == 0)
+    {
+        return;
+    }
+    if((s_ucNoInKeys != g_stAwtoKey.ucCount) || (g_ucAwtoMenuOn != 0) || (g_stAwtoKey.ucOpen != 0))
+    {
+        s_ucNoInKeys = g_stAwtoKey.ucCount;     // a key, our menu or the key test screen (they held the SDK timers off): restart
+        s_ulNoInT0 = AwtoMs();
+        return;
+    }
+    if((AwtoMs() - s_ulNoInT0) < ((DWORD)g_ucAwtoNoInMin * AWTO_NOIN_MS_PER_MIN))
+    {
+        return;
+    }
+    s_ucNoInOn = 0;
+    AwtoSyncPush(AWTO_SYNC_EV_SEL, AWTO_SEL_EV_NOIN_END, g_ucAwtoNoInMin);
+    ScalerTimerCancelTimerEvent(_USER_TIMER_EVENT_OSD_SHOW_NO_SIGNAL);
+    ScalerTimerCancelTimerEvent(_USER_TIMER_EVENT_OSD_SHOW_NO_CABLE);
+    if(g_ucAwtoSleepOk == 0)
+    {
+        SysMachineRequest(_POWER_STATUS_SAVING, AWTO_SYS_BY_OSD_PS);    // pwr_l3_en off: logged as ignored, the screen stays
+        return;
+    }
+    SET_OSD_EVENT_MESSAGE(_OSDEVENT_GO_TO_POWER_SAVING_EVENT_MSG);       // the SDK chain's last step: OSD off, power saving
 }
 
 // The one way in (SOURCE, OSD event 7 = no signal / wake): preset to the current input (Auto while auto-scanning).
@@ -336,7 +380,11 @@ static void AwtoSourceStep(bit bBack)
 
 static void AwtoSourceClose(void)
 {
-    if(AwtoSourceNoPicture() == _TRUE)
+    if(SysModeGetModeState() == _MODE_STATUS_NOSIGNAL)
+    {
+        SET_OSD_EVENT_MESSAGE(_OSDEVENT_SHOW_NOSIGNAL_MSG);     // #489: back to the no-signal card, the no input hold runs on
+    }
+    else if(AwtoSourceNoPicture() == _TRUE)
     {
         ScalerTimerReactiveTimerEvent(SEC(0), _USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);
     }

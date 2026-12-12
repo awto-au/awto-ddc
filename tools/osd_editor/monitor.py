@@ -503,7 +503,7 @@ class SettingRow(QWidget):
             self.zero.setEnabled(on)
     def _shown(self, *_):
         if self.val:
-            self.val.setText(f"{self.w.value()} {dict(percent='%', ms='ms', s='s').get(self.r['unit'], '')}".strip())
+            self.val.setText(f"{self.w.value()} {dict(percent='%', ms='ms', s='s', min='min').get(self.r['unit'], '')}".strip())
 
     def raw(self) -> int:
         return self.w.value() if self.r["type"] == "int" else self.r["min"] + self.w.currentIndex()
