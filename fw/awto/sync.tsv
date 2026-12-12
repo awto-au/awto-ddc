@@ -16,6 +16,7 @@
 #   slink link health (FF): HDMI = SCDC ratio / scrambling + CED error counters, DP = rate / lanes / DPCD 202 203 (docs/sync-log-design.md)
 #   pins  value = changed mask << 8 | levels (bit n = D(n+1)) -> "D1 low, D2 high, D3 high" (#359: one line per poll)
 #   msn   two % marks: value = number << 16 | ms -> "0ms" ... "6" (#359 EDID load)
+#   ms4   value = four parts' ms, part 0 in bits 31..24 (#497 boot phase lines C3: joined to the next line)
 #   ms3   value = three parts' ms from bit 23 -> "3/0/12" (255 = "255+"); #216 AwtoMparts: a step's lines share one console row
 #   visit search visit (F3): arg bit 7 = reached (bit 0 predetect on, bit 1 cable), else left (bit 2 predetect seen, bit 1 port disabled, bit 3 dwell re-armed), value = predetect edges << 24 | port << 16 | ms on the port
 #   pass  main-loop stage timing (#311), the fmt prints the whole line (words + stage names: RL6449_Project.h AWTO_PSTG_NAMES): 96 slow: arg = stage id, value = state << 24 | count << 16 | ms -> "slow pass stage OSD handler took 268ms in INITIAL (#1)"; 97 boot passes: arg = stage, value = state << 24 | ms -> "boot passes:INITIAL longest 268ms in stage OSD handler"
@@ -195,6 +196,10 @@ C5	*	portres	timing %	timing
 C7	*	porthz3	refresh %	timing
 C8	*	portmhz3	pixel clock %	timing
 C9	*	porthz3	rate changed, set-up kept, from %	timing
+C3	01	ms4	EDID prelude ms:init/reset+M2PLL/LDO/memory %
+C3	02	ms3	OSD ms:start/card/console %
+C3	03	ms3	CEC ms:init/function/block %
+C3	04	ms3	display setting ms:vars/I-domain/D-domain %
 CA	01	ms	console open done after % ({AWTO_CON_STEPS} passes)	boot
 CA	02	id	boot after a flash:device manifest image id % is new; console held {AWTO_CON_FLASH_HOLD_MS/1000}s after the picture	boot
 CA	*	-	console opened (sync log)	boot

@@ -102,3 +102,22 @@ def test_every_boot_stage_found_in_trimmed_boot():
     """#497: the trimmed boot log (zero-information lines gone) still has a row for every stage of sync_log --stages"""
     (boot,) = S.log_boots(TEXT)
     assert [n for n in S.STAGE_ORDER if n not in S.boot_stages(boot)] == []
+
+
+PH_FIX = ROOT / "tests/data/boot-phases-unit3-20261212.log"     # unit 3 after a video flash, 221baaca+ (#497 commit B)
+
+
+def test_boot_phase_lines_join_the_line_after_them():
+    texts = [r["text"] for r in S.text_rows(PH_FIX.read_text())]
+    assert any(t.startswith("EDID prelude ms:init/reset+M2PLL/LDO/memory 19/12/0/4 | EDID load:") for t in texts)
+    assert any(t.startswith("OSD ms:start/card/console 9/6/32 | console opened") for t in texts)
+    assert any(t.startswith("CEC ms:init/function/block 0/1/0 | CEC block on") for t in texts)
+    assert any(t.startswith("display setting ms:vars/I-domain/D-domain 12/0/0 | M-domain set-up:start") for t in texts)
+    assert next(i for i, t in enumerate(texts) if t.startswith("CEC ms:")) + 1 <= 59      # boot lines up to CEC block on (#497)
+
+
+def test_phase_values_and_manifest_id_decode():
+    assert S.value("ms4", 1, 19 << 24 | 12 << 16 | 255 << 8 | 4) == "19/12/255+/4"
+    assert S.value("id", 2, 0x6A45EC22) == "6A45EC22"
+    assert S.value("x", 0, 0x01AB) == "0001AB"
+    assert S.joins((0xC3, 1, 100), (0xFA, 3, 100)) and not S.joins((0xFA, 3, 100), (0xC3, 1, 100))

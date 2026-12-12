@@ -51,6 +51,7 @@ void AwtoCardOpenW(BYTE ucCols, BYTE ucLines, BYTE ucTitle)
     {
         AwtoSyncPush(AWTO_SYNC_EV_CARD, ucTitle, 0);     // #266: one line per open; the AWTO card logs its message text id
     }
+    AwtoLap(AWTO_PH_OSD, 2);
 }
 
 static void AwtoCardOpen(BYTE ucLines, BYTE ucTitle)

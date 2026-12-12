@@ -133,15 +133,19 @@ bit SysModeDisplaySetting(void)
 
     // Set up testing flow
     DISPLAY_SETTING_TEST_INIT();
+    AwtoLapStart(AWTO_PH_DSTART);
 
     // Set up variables for dispaly setting
     SysModeSetUpDisplayInitialization();
+    AwtoLap(AWTO_PH_DSTART, 1);
 
     // Set Up Input Timing to I Domain
     SysModeSetUpInputCapture();
+    AwtoLap(AWTO_PH_DSTART, 2);
 
     // Set D Domain Functions
     SysModeSetUpDisplayCapture();
+    AwtoLap(AWTO_PH_DSTART, 3);
 
 #if(_URGENT_EVENT_CHECK_MODE == _ON)
     if((ScalerSyncCheckUrgentEvent() == _TRUE))

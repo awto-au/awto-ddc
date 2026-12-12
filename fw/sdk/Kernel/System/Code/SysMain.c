@@ -322,6 +322,7 @@ void SysMainSystemInitial(void)
     UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(_BACKLIGHT_ON, (AwtoBootReason() == AWTO_BOOT_COLD) ? AWTO_PNL_BY_BOOT_COLD : AWTO_PNL_BY_BOOT_WARM));
 #endif
 
+    AwtoLapStart(AWTO_PH_PRELUDE);
     AWTO_BPROF(0x30);
     UserCommonInterfaceInitial();
     UserCommonInterfacePanelBootDuty();     // settings loaded: user brightness replaces the boot 100 %
@@ -330,6 +331,7 @@ void SysMainSystemInitial(void)
 
     AWTO_BPROF(0x32);
     SysSourceInitial();
+    AwtoLap(AWTO_PH_PRELUDE, 0);
 
     AWTO_BPROF(0x33);
     SysPowerInitial();

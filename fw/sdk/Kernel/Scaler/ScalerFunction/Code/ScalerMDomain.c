@@ -237,6 +237,7 @@ bit ScalerMDomainControl(void)
     StructSDRAMDataInfo stFIFOScaling;
     memset(&stFIFOScaling, 0, sizeof(StructSDRAMDataInfo));
 
+    AwtoPhasePush(AWTO_PH_DSTART);
     AWTO_MSTEP(1, 0, 0);
     AwtoTrimStop();
     AwtoFreqInvalidate();

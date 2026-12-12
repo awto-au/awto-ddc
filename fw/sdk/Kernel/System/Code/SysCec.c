@@ -69,10 +69,15 @@ void SysCecHandler(void)
         {
             return;
         }
+        AwtoLapStart(AWTO_PH_CEC);
         ScalerCecInitial();
+        AwtoLap(AWTO_PH_CEC, 1);
         d_s_bCecOn = UserInterfaceCecGetCecActive();
         ScalerCecFunctionEnable(d_s_bCecOn);
+        AwtoLap(AWTO_PH_CEC, 2);
         ScalerCecBlockEnable(d_s_bCecOn);
+        AwtoLap(AWTO_PH_CEC, 3);
+        AwtoPhasePush(AWTO_PH_CEC);
         d_s_bCecInit = 1;
         AwtoSyncPush(AWTO_SYNC_EV_CEC, AWTO_CEC_K_STATE, d_s_bCecOn);
     }

@@ -637,6 +637,8 @@ void AwtoSyncConPoll(void)
     }
     g_ucAwtoConAuto = (g_stAwtoSync.ucOpenReq != AWTO_SYNC_OPEN_KEY);
     g_stAwtoSync.ucOpenReq = 0;
+    AwtoLap(AWTO_PH_OSD, 3);
+    AwtoPhasePush(AWTO_PH_OSD);
     AwtoSyncPush(AWTO_SYNC_EV_CONSOLE, 0, 0);
     AwtoDiagConsole(1);                         // its log backfills the episode (AwtoConLogInit)
 }
