@@ -100,7 +100,7 @@ def confirm_expiry(r):
     st["on"] = False
     r.check(r.s.bus.run_until_mode(3), "fault off: ACTIVE again")
     r.s.bus.wait(0.5)
-    h, lines = r.episode("frame confirm, fault off")
+    _h, lines = r.episode("frame confirm, fault off")
     r.check(any("ACTIVE wait:timing confirmed by" in ln for ln in lines), "fault off: 'ACTIVE wait:timing confirmed by' line")
 
 
