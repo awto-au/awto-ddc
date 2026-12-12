@@ -4,6 +4,7 @@
 // Full-screen OSD screens: flash warning screen, boot splash, alert tone; run from the main loop (docs/games.md: the game screensavers are gone).
 // Starts: cold power-up (boot splash), DDC/CI VCP 0xEB (setting 121 screensaver_now), test cmd.
 // Stops: VCP 0xEB = 0; boot splash: a key, the console / a test command taking the OSD, ACTIVE, AWTO_SPLASH_MAX_MS.
+// Boot splash: setting boot_splash, default off (it delays ACTIVE, #475); on = one draw step per pass from SEARCH on.
 // A DDC/CI command does not end a "now" screen or the splash.
 
 // GENERATED-BEGIN awto_savers (fw/awto/savers.tsv; edit the TSV, not this block)
@@ -19,7 +20,7 @@
 #define AWTO_SAVER_WHY_NOW                      3
 #define AWTO_SAVER_WHY_BOOT                     4                   // boot splash (docs/flash-screen.md): the flash screen drawing, shown a step per main pass
 #define AWTO_SAVER_SPLASH_DONE                  0xFF                // s_ucMid: all draw steps done
-#define AWTO_SPLASH_MAX_MS                      3000UL              // hard cap: 4x the sim power-on -> ACTIVE (~0.75 s), = console hold AWTO_CON_HOLD_MS; expiry = splash closes
+#define AWTO_SPLASH_MAX_MS                      3000UL              // hard cap from the arming pass, = console hold AWTO_CON_HOLD_MS; expiry = splash closes
 #define AWTO_SAVER_ARG_START                    0x79                // sync line E9: value = what (run << 4 | why)
 #define AWTO_SAVER_ARG_STOP                     0x79                // same line as the start, value 0
 #define AWTO_SAVER_REQ_NONE                     0xFF
@@ -30,7 +31,8 @@ __xdata BYTE g_ucAwtoSaverRun;                                       // AWTO_SAV
 __xdata BYTE g_ucAwtoSaverWhy;
 static __xdata BYTE s_ucReq = AWTO_SAVER_REQ_NONE;                  // set by the DDC/CI apply, served by AwtoSaverPoll: a draw on the DDC handler's stack overflows IRAM and blocks DDC for its whole length
 static __xdata BYTE s_ucMid;                                        // splash: draw steps done
-static __xdata unsigned long s_ulSwap;                              // first pass done / run started
+static __xdata unsigned long s_ulSwap;                              // run started
+static __xdata BYTE s_ucBootSeen;                                   // first pass done (the boot splash check ran)
 
 void AwtoSaverKey(void)                                             // a front key ends the boot splash
 {
@@ -56,6 +58,7 @@ static void SaverDraw(BYTE ucRun)
         AwtoFlashScreen(2);
     }
     s_ulSwap = AwtoMs();
+    s_ucBootSeen = 1;
     s_ucMid = 1;
 }
 
@@ -96,19 +99,26 @@ void AwtoSaverStop(void)
     AwtoSyncPush(AWTO_SYNC_EV_ODEMO, AWTO_SAVER_ARG_STOP, 0);
 }
 
-void AwtoSaverPoll(void)                                            // main loop, once per pass
+void AwtoSaverPoll(void)                                            // main loop, once per pass; idle (splash off, no request) = byte compares only
 {
-    unsigned long ulNow = AwtoMs();
-    BYTE ucMode = SysModeGetModeState();
+    unsigned long ulNow;
+    BYTE ucMode;
 
-    if((s_ulSwap == 0) && (g_ucAwtoSaverRun == AWTO_SAVER_OFF) && (s_ucReq == AWTO_SAVER_REQ_NONE))   // first pass after power-on
+    if((s_ucReq == AWTO_SAVER_REQ_NONE) && (g_ucAwtoSaverWhy != AWTO_SAVER_WHY_BOOT) && (s_ucBootSeen != 0))
     {
+        return;
+    }
+    ulNow = AwtoMs();
+    ucMode = SysModeGetModeState();
+    if((s_ucBootSeen == 0) && (g_ucAwtoSaverRun == AWTO_SAVER_OFF) && (s_ucReq == AWTO_SAVER_REQ_NONE))   // first pass after power-on
+    {
+        s_ucBootSeen = 1;
         s_ulSwap = ulNow;
         if((AWTO_SET(BOOT_SPLASH) != 0) && (AwtoBootReason() == AWTO_BOOT_COLD))     // cold power-up only: a warm reset (ISP, watchdog) shows nothing
         {
             g_ucAwtoSaverRun = AWTO_SAVER_SPLASH;
             g_ucAwtoSaverWhy = AWTO_SAVER_WHY_BOOT;
-            s_ucMid = 0;                                            // drawn at the first pass in mode INITIAL: before it, the SDK's power-on OSD init would wipe it
+            s_ucMid = 0;                                            // drawn from mode SEARCH on: the SDK's INITIAL OSD init would wipe it, and INITIAL is the path to the picture
             AwtoSyncPush(AWTO_SYNC_EV_ODEMO, AWTO_SAVER_ARG_START, (BYTE)((AWTO_SAVER_SPLASH << AWTO_SAVER_RUN_SHIFT) | AWTO_SAVER_WHY_BOOT));
         }
         return;
@@ -148,13 +158,10 @@ void AwtoSaverPoll(void)                                            // main loop
         {
             AwtoSaverStop();
         }
-        else if((s_ucMid != AWTO_SAVER_SPLASH_DONE) && (ucMode == _MODE_STATUS_INITIAL))
+        else if((s_ucMid != AWTO_SAVER_SPLASH_DONE) && (ucMode != _MODE_STATUS_INITIAL) && (ucMode != _MODE_STATUS_POWER_OFF))
         {
-            for(s_ucMid = 0; AwtoFlashDraw(1, s_ucMid) == 0; s_ucMid++)     // all steps in one pass (Dan 2026-11-18: ACTIVE +54 ms accepted)
-            {
-            }
-            s_ucMid = AWTO_SAVER_SPLASH_DONE;
-            isr_g_stAwtoDiag.ucHold |= AWTO_HOLD_POPUP;             // the SDK's OSD resets (display setting, mode changes) cannot wipe it; Stop / the console release it
+            isr_g_stAwtoDiag.ucHold |= AWTO_HOLD_POPUP;             // from the first step: the SDK's OSD resets (display setting, mode changes) cannot wipe it; Stop / the console release it
+            s_ucMid = (AwtoFlashDraw(1, s_ucMid) == 0) ? (BYTE)(s_ucMid + 1) : AWTO_SAVER_SPLASH_DONE;    // one step per pass (#475)
         }
     }
 }

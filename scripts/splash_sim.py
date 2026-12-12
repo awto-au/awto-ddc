@@ -5,7 +5,7 @@ usage: splash_sim.py BIN MAP [--out DIR]
   - boot: splash starts at the first main pass (g_ucAwtoSaverRun = splash, Why = boot), is gone by the console; reports ACTIVE and first-OSD ms;
     compared with the same image at boot_splash = 0: ACTIVE / console cost <= COLD_COST_MS.
   - key: a front key during the splash ends it (run = off at once).
-  - off: boot_splash = 0 -> no splash start line.
+  - off: boot_splash = 0 (registry default) -> no splash start line.
   - frames: VCP 0xEB = 7 (preview) rendered upright and Rotate 180 (PNG), turned = upright turned; title must differ from the flash screen's.
 Log: ./tmp/logs/splash_sim.log
 """
@@ -52,8 +52,8 @@ def ns(a, bin_, map_, splash=True):
 def run_boot(a, bin_, map_, splash=True, key_at=None, shots=False, tag="boot", reason=None):
     """Boot to ACTIVE + 300 ms; returns times and the splash span (fw ms) from g_ucAwtoSaverRun / Why."""
     r = B.Run(ns(a, bin_, map_))
-    if not splash:
-        r.m.stub("set_get", lambda m_, q: {"val": 0} if (q["a1"] & 0xFF) == SET_ID_BOOT_SPLASH else None)
+    set_val = 1 if splash else 0                                # registry default is Off (Dan 2026-12-12): both cases forced
+    r.m.stub("set_get", lambda m_, q: {"val": set_val} if (q["a1"] & 0xFF) == SET_ID_BOOT_SPLASH else None)
     if reason is not None:
         r.m.stub("AwtoBootReason", lambda m_, q: {"val": reason})
     run, why = r.m.addr("g_ucAwtoSaverRun"), r.m.addr("g_ucAwtoSaverWhy")

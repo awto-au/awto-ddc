@@ -79,15 +79,17 @@ Status 2026-11-18. Seen on unit 3 (Dan: "looked great").
 
 ## Boot splash (Dan's idea: big Pac-Man at power-on)
 
-Status 2026-11-18, sim only (no hardware run).
+Status 2026-12-12: default Off (Dan 2026-12-12: no boot splash if it slows the time to live video); switchable, stored. Sim only (no hardware run).
 
 - Cold power-up only (Dan, 2026-11-18): `AwtoBootReason() == AWTO_BOOT_COLD`. Warm resets (host ISP 0xEE, watchdog bite, probe / hardware watchdog reset, any warm start) show nothing.
-- Registry `boot_splash` (id 122, bool, group osd, default On, no VCP code; menu OSD page / DDC paged pair 0xE0 / 0xE1). Off = no splash.
+- Registry `boot_splash` (id 122, bool, group osd, default Off, no VCP code; menu OSD page / DDC paged pair 0xE0 / 0xE1). Off = no splash, no OSD set-up; `AwtoSaverPoll` is byte compares per pass after one setting read in pass 1.
+  - A unit with a saved settings record keeps its stored value: set `boot_splash` 0 there.
 - Drawing: the flash screen's (red window, 36 x 36 px Pac-Man mouth open, rotate 180 turned) with the title row "AWTO" (second row of `g_aucFsTitle`, `gen_flash_screen.py` `TITLE_SPLASH`). `AwtoFlashDraw(ucSplash, ucStep)` = one step; `AwtoFlashScreen(1 | 2)` runs all steps (flash / preview).
 - Preview: DDC/CI VCP 0xEB = 7 ("Boot splash"); stays until VCP 0xEB = 0.
-- Start: first main pass (`AwtoSaverPoll`, `fw/test/saver.c`) arms it (run SPLASH / why BOOT, sync line E9 79); all draw steps run in the first pass in mode INITIAL.
-  - Earlier passes are mode POWER_OFF: the SDK's INITIAL OSD init wipes anything drawn there (white fill seen in the sim).
-  - A hold (`AWTO_HOLD_POPUP`) is set after the draw so SDK OSD resets cannot wipe it; Stop / the console release it.
+- Start: first main pass (`AwtoSaverPoll`, `fw/test/saver.c`) arms it (run SPLASH / why BOOT, sync line E9 79); one draw step per main pass from mode SEARCH on (#475).
+  - Not in POWER_OFF / INITIAL: the SDK's INITIAL OSD init wipes anything drawn there (white fill seen in the sim), and INITIAL is the path to the picture.
+  - With a signal, ACTIVE can come before the last step: the splash then ends half drawn or unseen; a no-signal boot shows it whole.
+  - A hold (`AWTO_HOLD_POPUP`) is set at the first step so SDK OSD resets cannot wipe it; Stop / the console release it.
 - Ends:
   - mode ACTIVE: `AwtoSaverStop` closes it (the console auto-open waits for the hold)
   - first front key (`AwtoSaverKey`); DDC/CI commands do not end it (the host talks at power-on)
@@ -95,13 +97,12 @@ Status 2026-11-18, sim only (no hardware run).
   - hard maximum `AWTO_SPLASH_MAX_MS` 3 s from the arming pass: ~4x power-on -> ACTIVE in the sim (0.75 s), = console hold `AWTO_CON_HOLD_MS`; expiry closes the OSD
 - Check: `scripts/splash_sim.py BIN MAP` (cold boot vs the same image at boot_splash = 0, key end, warm reset + watchdog bite show none, setting off, preview frames upright / Rotate 180 in `tmp/splash_sim/`).
 
-### Cold boot timeline (sim, `splash_sim.py`, unit-3 image, 1080p60, 2026-11-18, fw ms)
+### Cold boot timeline (sim, `splash_sim.py`, unit-3 image ed71b1c4, 1080p60, 2026-12-12, fw ms)
 
-- Main pass 1 at 162 (mode POWER_OFF); pass 2 at ~585 in mode INITIAL (pass 1 holds INITIAL: panel T1, HPD, link training, video 542).
-- 585: splash drawn (OSD on), visible until the display-setting panel cycle blanks the OSD (~750).
-- 780: ACTIVE; 816: console opens, splash released (823).
-- Cost against the same image at boot_splash = 0: ACTIVE +45 ms (780 vs 735), console +51 ms (accepted by Dan: the draw is ~45 ms of main-loop work in pass 2).
-- Black between the OSD blank (~750) and the console (~816).
+- Default Off: ACTIVE 460, console 473, first OSD = console (same as main ed71b1c4 with the setting off).
+- On, all steps in the INITIAL pass (main ed71b1c4): ACTIVE 468 (+8), console 478 (+5), OSD on 447 (before the picture).
+- On, one step per pass from SEARCH (this change): ACTIVE 467 (+7), console 477 (+4), OSD on 450.
+- On forces the text font load (`osd_tc_font_resident`), palette and OSD enable before the picture (boot audit #475 wants that deferred): reason for default Off.
 
 ## Open
 
