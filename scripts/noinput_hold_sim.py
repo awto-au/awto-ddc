@@ -101,7 +101,7 @@ def main() -> int:
     say(f"noinput_hold_sim {a.bin.name}: minute = {MIN_S:g} s, events E0 {EV_HOLD:02X} / {EV_END:02X}")
 
     if "zero" in only:
-        bus, evs, con, pwr = run(0)
+        bus, evs, con, _pwr = run(0)
         t = wait_until(bus, lambda: bus.mode_state() == MODE_PS, 10.0)
         h, e, rq = at(evs, EV_SEL, EV_HOLD), at(evs, EV_SEL, EV_END), at(evs, EV_SYSREQ, REQ_SAVING)
         check("zero: one hold start and one end line", len(h) == 1 and len(e) == 1, f"start {h} end {e}")
@@ -113,7 +113,7 @@ def main() -> int:
         bus.close()
 
     if "one" in only:
-        bus, evs, con, pwr = run(1)
+        bus, evs, con, _pwr = run(1)
         bus.wait(4.0)
         h = at(evs, EV_SEL, EV_HOLD)
         check("one: hold start line at the settled search", len(h) == 1 and bus.mode_state() == MODE_NOSIGNAL, f"start {h} mode {bus.mode_state()}")
@@ -133,7 +133,7 @@ def main() -> int:
         bus.close()
 
     if "signal" in only:
-        bus, evs, con, pwr = run(1)
+        bus, evs, con, _pwr = run(1)
         bus.wait(10.0)
         bus.hdmi.present = True
         t = wait_until(bus, lambda: bus.mode_state() == MODE_ACTIVE, 15.0)
@@ -147,7 +147,7 @@ def main() -> int:
         bus.close()
 
     if "key" in only:
-        bus, evs, con, pwr = run(1)
+        bus, evs, con, _pwr = run(1)
         h = at(evs, EV_SEL, EV_HOLD)
         bus.wait(40.0)
         t_key = bus.now()
