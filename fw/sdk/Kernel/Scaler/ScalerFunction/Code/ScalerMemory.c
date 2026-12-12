@@ -627,13 +627,13 @@ static void ScalerMemoryUpTail(void)
 }
 
 //--------------------------------------------------
-// Description  : #428 DC state for the DRAM log diagnostics: TMCTRL3 A, B and TMCTRL0 A low bytes (0 = PHY not set up)
+// Description  : #428 DC state for the DRAM log diagnostics: TMCTRL3 A (0 = PHY not set up), SM_STATUS A byte 0, SM_STATUS B byte 3
 //--------------------------------------------------
 void AwtoDdrSnap(BYTE __xdata *pucOut)
 {
     pucOut[0] = ScalerGetByte(DDR2_GET_REG(PA0_0C_DC_PHY_TMCTRL3_0, _DDR2_A));
-    pucOut[1] = ScalerGetByte(DDR2_GET_REG(PA0_0C_DC_PHY_TMCTRL3_0, _DDR2_B));
-    pucOut[2] = ScalerGetByte(DDR2_GET_REG(PA0_00_DC_PHY_TMCTRL0_0, _DDR2_A));
+    pucOut[1] = ScalerGetByte(DDR2_GET_REG(PA0_60_DC_PHY_SM_STATUS_0, _DDR2_A));
+    pucOut[2] = ScalerGetByte(DDR2_GET_REG(PA0_60_DC_PHY_SM_STATUS_0, _DDR2_B) + 3);
 }
 
 //--------------------------------------------------
