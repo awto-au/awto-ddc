@@ -32,3 +32,15 @@ def test_tsv_rows_over_default_have_reasons():
     for r in IM.load().values():
         assert not r["budget_us"] or r["reason"].strip()
         assert r["action"].strip(), r["key"]
+
+
+def test_site_key_file_is_relative_to_the_tree_root(tmp_path, monkeypatch):
+    """#482: --tree tmp/mainwt (relative or absolute) must give the same file key as the default tree"""
+    src = "tmp/sdcc-port/src/awto/x.c"
+    want = "awto/x.c"
+    assert IM.short(str(IM.ROOT / src)) == want
+    t = IM.ROOT / "tmp/mainwt"
+    assert IM.short(str(t / src), t) == want
+    assert IM.short("tmp/mainwt/" + src, Path("tmp/mainwt")) == want
+    assert IM.short("fw/awto/y.c", Path("tmp/mainwt")) == "fw/awto/y.c"
+    assert IM.short(str(t / "fw/awto/y.c"), t) == "fw/awto/y.c"

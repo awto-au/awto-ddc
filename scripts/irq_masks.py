@@ -66,6 +66,7 @@ class Model:
     def __init__(self, tree: Path, mapp: Path):
         import delay_inventory as DI
         self.DI = DI
+        self.tree = tree
         self.rows, self.fns, self.g = DI.build_rows(types.SimpleNamespace(build=str(tree), map=str(mapp)))
         self.clk = clocks(tree)
         self.wait = collections.defaultdict(dict)                      # function name -> {addr: us}
@@ -213,9 +214,16 @@ def c_function(file: str, line: int, fallback: str) -> str:
     return fallback
 
 
-def short(file: str) -> str:
-    r = os.path.relpath(file, ROOT) if file and os.path.isabs(file) else file
-    return r.replace("tmp/sdcc-port/src/", "")
+def short(file: str, tree: Path = ROOT) -> str:
+    """site-key file: relative to the tree root, never the cwd / --tree prefix (#482)"""
+    r = file
+    pre = str(tree).rstrip("/") + "/"
+    if file and not os.path.isabs(file) and file.startswith(pre) and str(tree) != str(ROOT):
+        r = file[len(pre):]
+    if file and os.path.isabs(file):
+        t = Path(tree).resolve()
+        r = os.path.relpath(file, t if Path(file).resolve().is_relative_to(t) else ROOT)
+    return r.split("tmp/sdcc-port/src/", 1)[-1] if "tmp/sdcc-port/src/" in r else r
 
 
 def find_sites(M: Model):
@@ -234,7 +242,7 @@ def find_sites(M: Model):
             if mp:
                 file, line, _ = stmt_at(f, a)
                 seq[("IP", "priority")] += 1
-                sites.append({"function": c_function(file, line, fn[1:]), "symbol": fn[1:], "file": short(file), "line": line, "addr": a, "bit": "IP", "kind": "priority " + mp.group(1),
+                sites.append({"function": c_function(file, line, fn[1:]), "symbol": fn[1:], "file": short(file, M.tree), "line": line, "addr": a, "bit": "IP", "kind": "priority " + mp.group(1),
                               "restore": "-", "static_us": 0.0, "waits": "", "loops": 0, "escape": "", "calls": [], "ord": seq[("IP", "priority")], "start": i, "end": i + 1, "nodes": set()})
             if not m and not bit:
                 mb = BYTEW.match(t)
@@ -254,7 +262,7 @@ def find_sites(M: Model):
                 calls = sorted({c[1:] for k in nodes if CALLS.match(f.ins[k][1]) for c in M.callee(CALLS.match(f.ins[k][1]).group(2))})
                 restore = "none (open)" if j is None else ("saved value" if MOVB.match(f.ins[j][1]) else "setb") + (" + escapes" if esc and j is not None else "")
                 seq[(bit, kind)] += 1
-                sites.append({"function": c_function(file, line, fn[1:]), "symbol": fn[1:], "file": short(file), "line": line, "addr": a, "bit": bit, "kind": kind,
+                sites.append({"function": c_function(file, line, fn[1:]), "symbol": fn[1:], "file": short(file, M.tree), "line": line, "addr": a, "bit": bit, "kind": kind,
                               "restore": restore, "static_us": us, "waits": ";".join(f"{w:.0f}us" for _, w in waits), "loops": loops, "escape": "yes" if esc else "",
                               "calls": calls, "ord": seq[(bit, kind)], "start": i, "end": j, "nodes": nodes})
             ms = SET.match(t)
