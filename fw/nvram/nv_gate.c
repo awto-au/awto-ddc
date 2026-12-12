@@ -217,6 +217,14 @@ void AwtoNvFlush(void)                              // UserInterfacePowerSwitch:
     AwtoNvWrite(AWTO_NV_WHY_POWER);
 }
 
+void AwtoNvResetFlush(void)                         // test cmd 0x4C / 0x4E (#486): a requested reset keeps a pending save; nothing dirty = no write
+{
+    if((g_stAwtoNv.ucMask & ~AWTO_NV_PANEL) != 0)
+    {
+        AwtoNvWrite(AWTO_NV_WHY_RESET);
+    }
+}
+
 __xdata BYTE g_ucAwtoFlashPrep;
 
 void AwtoNvFlashPrep(void)                          // host before ISP (#404): every pending item + panel time, LED, then done

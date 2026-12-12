@@ -242,6 +242,7 @@ def gates(b: Path, m: Path, ref, tree):
     mt = Path(m).read_text(errors="replace")
     if " _set_sdk_prepare" in mt:
         g["rgb"] = [*PY, f"{s}/rgb_controls_sim.py", b, m]
+        g["persist"] = [*PY, f"{s}/settings_persist_sim.py", b, m]     # #486: set -> save -> gate / test reset / prepare -> reboot keeps the values
     if " _menu_diag" in mt:                    # #67 images: menu walk + MCCS over the spare DDC engine
         # with video (osd_render session, 1080p60 ACTIVE): without it the main loop sits in the SDK's DP RX PHY CTS routine (sim: the
         # PHY registers read 0) and the mailbox goes silent after a few seconds (#88); earlier images only passed because the
