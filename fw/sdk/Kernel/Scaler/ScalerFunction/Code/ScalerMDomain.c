@@ -2006,10 +2006,10 @@ void AwtoSyncDisplay(void)
     WORD usLim;
     BYTE ucRule = 0;
 
-    AwtoSyncPush(AWTO_SYNC_EV_FBUF, g_ucAwtoFbRule | ((ucSdk != ucReg) ? 0x10 : 0), ucReg);
+    AwtoSyncPushOnce(AWTO_ONCE_FBUF, AWTO_SYNC_EV_FBUF, g_ucAwtoFbRule | ((ucSdk != ucReg) ? 0x10 : 0), ucReg);
     AwtoSyncPush(AWTO_SYNC_EV_MCFG, GET_MEMORY_SELECT() | (GET_MEMORY_CONFIG() << 4), GET_MEMORY_DATA_BIT());
-    AwtoSyncPush(AWTO_SYNC_EV_DVF, GET_MEMORY_DVF_SELECT(), g_usDVFreq);
-    AwtoSyncPush(AWTO_SYNC_EV_SCALE, (((GET_H_SCALE_UP() != 0) ? 1 : (GET_H_SCALE_DOWN() != 0) ? 2 : 0) * 3) +
+    AwtoSyncPushOnce(AWTO_ONCE_DVF, AWTO_SYNC_EV_DVF, GET_MEMORY_DVF_SELECT(), g_usDVFreq);
+    AwtoSyncPushOnce(AWTO_ONCE_SCALE, AWTO_SYNC_EV_SCALE, (((GET_H_SCALE_UP() != 0) ? 1 : (GET_H_SCALE_DOWN() != 0) ? 2 : 0) * 3) +
                  ((GET_V_SCALE_UP() != 0) ? 1 : (GET_V_SCALE_DOWN() != 0) ? 2 : 0),
                  ((DWORD)GET_MDOMAIN_OUTPUT_HWIDTH() << 16) | GET_MDOMAIN_OUTPUT_VHEIGHT());
     if(GET_MEMORY_CONFIG() == _MEMORY_WORK_MODE)

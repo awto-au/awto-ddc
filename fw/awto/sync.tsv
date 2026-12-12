@@ -23,6 +23,7 @@
 #   lim   value = width << 16 | limit -> "3840 of 4096 px"
 #   src   value = SDK source type -> "HDMI"           harg  arg in hex
 #   pc    value = cause << 24 | bank << 16 | PC -> "STALL, PC 0B:FFD0" (#29 boot reason)
+#   id    value as 8 hex digits (manifest image id, #497)
 #   ms    value in ms -> "12 ms" (#150)   n  value as a number (#150)   x  value in hex (#150)
 #   Texts may hold {NAME} or {NAME/DIV} = integer #define in RL6449_Project.h, resolved at generation and in the host copy.
 #   sys   arg = old << 4 | new state, value = why << 24 | ms in old -> "in OFF for 5230 ms -> INITIAL: POWER key"; why bit 7 =
@@ -195,7 +196,7 @@ C7	*	porthz3	refresh %	timing
 C8	*	portmhz3	pixel clock %	timing
 C9	*	porthz3	rate changed, set-up kept, from %	timing
 CA	01	ms	console open done after % ({AWTO_CON_STEPS} passes)	boot
-CA	02	x	boot after a flash:device manifest image id % is new; console held {AWTO_CON_FLASH_HOLD_MS/1000}s after the picture	boot
+CA	02	id	boot after a flash:device manifest image id % is new; console held {AWTO_CON_FLASH_HOLD_MS/1000}s after the picture	boot
 CA	*	-	console opened (sync log)	boot
 CB	*	port	cable plugged in:wake
 CC	*	port	EDID read while asleep:wake

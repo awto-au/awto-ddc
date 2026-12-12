@@ -179,9 +179,10 @@ def value(fmt: str, arg: int, v: int) -> str:
         return f"warning {v >> 16}ms, reset {v & 0xFFFF}ms"
     if fmt == "n":                                       # #150 collapsed repeats
         return str(v)
-    if fmt == "x":                                       # #150 wake-poll state (cable 2:0, EDID 5:3, AUX 6, DPCD 7, polls 23:8, TMDS 25:24)
-        return (f"0x{v:06X}: polls {(v >> 8) & 0xFFFF}, cable {v & 7:03b}, EDID {(v >> 3) & 7:03b}, AUX {(v >> 6) & 1}, "
-                f"DPCD D0 {(v >> 7) & 1}, TMDS D3D2 {(v >> 24) & 3:02b}")
+    if fmt == "id":                                      # #497 manifest image id
+        return f"{v:08X}"
+    if fmt == "x":                                       # #150 value in hex (firmware prints the low 3 bytes)
+        return f"{v:06X}"
     if fmt == "htime":                                   # #157 host unix s, arg = UTC offset (15 min, signed)
         return iso(v, arg - 256 if arg >= 128 else arg)
     if fmt == "sms":                                     # #157 signed ms

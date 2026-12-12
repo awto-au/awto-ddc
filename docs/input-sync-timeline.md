@@ -12,7 +12,7 @@ Issues: #78 (wake time), #139 (sync log), #239 (350.8 MHz boot), #256 / #147 / #
 | F2 | scan outcome (below) | port, ms in the scan call | `scan fail:CDR not locked at 1:10, retry 1:40 (D2, 3ms)` |
 | F3 | 0 | port left, ms on it | `search left the port:D3, 2012ms` |
 | F4 | link kind << 3 or colour space | bit depth | `format:HDMI 2.0 (1:40), RGB, 8 bit` |
-| F5 | frame buffer rule, +0x10 = SDK and register disagree | buffers the register holds | `frame buffers:SDK 1 (default); register says 1` |
+| F5 (once per boot, again on change, #497; F7, F8, C7, C8 too) | frame buffer rule, +0x10 = SDK and register disagree | buffers the register holds | `frame buffers:SDK 1 (default); register says 1` |
 | F6 | select / config | bits per pixel | `memory:work mode (FRC), frame sync frame buffer, 24 bit per pixel` |
 | F7 | SDK `_x_IVF` select | display rate, 0.1 Hz | `display frame rate:1 IVF, display = input rate, 60.0Hz` |
 | F8 | H * 3 + V scale (none / up / down) | display W x H | `scaling:H none, V none, display 3840x2160` |

@@ -1132,14 +1132,30 @@ void AwtoSyncTiming(void)                           // SysModeHandler: timing co
     AwtoSyncFormat(AwtoSdKind(ucPort));
 }
 
+typedef struct { DWORD ulVal; BYTE ucArg; } StructAwtoOnce;
+static __xdata StructAwtoOnce s_astAwtoOnce[AWTO_ONCE_N];   // last (arg, value) logged per once-per-boot event
+static __xdata BYTE s_ucAwtoOnceSeen;                       // bit n: slot n logged this boot
+
+void AwtoSyncPushOnce(BYTE ucSlot, BYTE ucId, BYTE ucArg, DWORD ulVal)  // #497: once per boot, again only when arg / value changes
+{
+    if(((s_ucAwtoOnceSeen & (1 << ucSlot)) != 0) && (s_astAwtoOnce[ucSlot].ucArg == ucArg) && (s_astAwtoOnce[ucSlot].ulVal == ulVal))
+    {
+        return;
+    }
+    s_ucAwtoOnceSeen |= (1 << ucSlot);
+    s_astAwtoOnce[ucSlot].ucArg = ucArg;
+    s_astAwtoOnce[ucSlot].ulVal = ulVal;
+    AwtoSyncPushL(ucId, ucArg, ulVal);
+}
+
 void AwtoSyncFreq(void)                             // SysModeHandler: display setting done; exact values (#34) when counted
 {
     BYTE ucPort = SysSourceGetInputPort();
 
     if(g_stAwtoFreq.ucValid != 0)
     {
-        AwtoSyncPush(AWTO_SYNC_EV_VFREQ, ucPort, g_stAwtoFreq.ulVFreqmHz);
-        AwtoSyncPush(AWTO_SYNC_EV_PCLK, ucPort, g_stAwtoFreq.ulPclkHz / 1000);
+        AwtoSyncPushOnce(AWTO_ONCE_VFREQ, AWTO_SYNC_EV_VFREQ, ucPort, g_stAwtoFreq.ulVFreqmHz);
+        AwtoSyncPushOnce(AWTO_ONCE_PCLK, AWTO_SYNC_EV_PCLK, ucPort, g_stAwtoFreq.ulPclkHz / 1000);
     }
 }
 
