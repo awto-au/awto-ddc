@@ -396,27 +396,6 @@ void AwtoPutPass(BYTE ucId, BYTE ucArg)
     }
 }
 
-void AwtoPutIniFlg(BYTE ucSeen)          // host copy: sync_log INI_FLAGS
-{
-    static const char __code *const __code tName[4] = {" source ", " mode ", " OSD ", " other "};
-    BYTE ucK;
-
-    for(ucK = 0; ucK < 4; ucK++)
-    {
-        if((ucSeen & ((BYTE)1 << ucK)) != 0)
-        {
-            AwtoPutStr(tName[ucK]);
-            AwtoPutNum((WORD)((BYTE)(s_ulAwtoLnV >> (24 - 8 * ucK))) << 2, 1);
-            AwtoPutStr("ms");
-            ucSeen &= ~((BYTE)1 << ucK);
-            if(ucSeen != 0)
-            {
-                AwtoPutChar(',');
-            }
-        }
-    }
-}
-
 void AwtoPutPart(BYTE ucMs)              // host copy: sync_log value() ms3
 {
     AwtoPutNum(ucMs, 1);

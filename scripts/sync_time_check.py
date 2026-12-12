@@ -48,7 +48,6 @@ def check(text: str) -> list[str]:
     epoch = 0                            # stamp of the episode start: a boot's is the reset (0)
     prev_sys = prev_pnl = 0
     scan_fw = timing_fw = None
-    slow: dict[str, tuple[int, str]] = {}   # state -> (longest slow-stage ms, stage)
 
     def say(r, stated, want, why):
         if stated is not None and abs(stated - want) > TOL:
@@ -60,7 +59,7 @@ def check(text: str) -> list[str]:
             continue
         if r["start"]:
             if t.startswith("boot:"):
-                anchor, epoch, prev_sys, prev_pnl, scan_fw, timing_fw, slow = {}, 0, 0, 0, None, None, {}
+                anchor, epoch, prev_sys, prev_pnl, scan_fw, timing_fw = {}, 0, 0, 0, None, None
                 if r["delta"] is not None and r["delta"] != fw:
                     bad.append(f"fw {fw}: boot row delta {r['delta']} ms, its stamp (ms from the reset) is {fw}")
             else:
@@ -98,14 +97,6 @@ def check(text: str) -> list[str]:
                 say(r, int(m[2]), timing_fw - epoch, "timing from the episode start")
         if m := re.search(r"\(fw \+(\d+) ms", t):
             say(r, int(m[1]), fw, "the host-time line states its own stamp")
-        m = re.match(r"^slow pass stage (.+?) took (\d+)ms in (.+?) \(#\d+\)$", t)
-        if m and int(m[2]) > slow.get(m[3], (0, ""))[0]:
-            slow[m[3]] = (int(m[2]), m[1])
-        m = re.match(r"^boot passes:(.+?) longest (\d+)ms in stage (.+)$", t)
-        if m and m[1] in slow:
-            ms, stage = slow[m[1]]
-            if int(m[2]) < ms or (stage == m[3] and int(m[2]) != ms):
-                bad.append(f"fw {fw}: '{t}' vs the slow line 'stage {stage} took {ms}ms in {m[1]}'")
     return bad
 
 

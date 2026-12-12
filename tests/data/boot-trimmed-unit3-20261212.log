@@ -1,0 +1,79 @@
+i2cbus: bus 18 ('AMDGPU DM aux hw bus 0'): pause after every message 0 ms (#406)
+i2cbus: bus 7 ('NVIDIA i2c adapter 1 at 1:00.0'): pause after every message 20 ms (#406)
+i2cbus: bus 8 ('NVIDIA i2c adapter 3 at 1:00.0'): pause after every message 20 ms (#406)
+i2cbus: bus 9 ('NVIDIA i2c adapter 4 at 1:00.0'): pause after every message 20 ms (#406)
+i2cbus: bus 10 ('NVIDIA i2c adapter 5 at 1:00.0'): pause after every message 20 ms (#406)
+i2cbus: bus 11 ('NVIDIA i2c adapter 6 at 1:00.0'): pause after every message 20 ms (#406)
+i2cbus: bus 14 ('AMDGPU DM i2c hw bus 0'): pause after every message 0 ms (#406)
+i2cbus: bus 15 ('AMDGPU DM i2c hw bus 1'): pause after every message 0 ms (#406)
+i2cbus: bus 16 ('AMDGPU DM i2c hw bus 2'): pause after every message 0 ms (#406)
+i2cbus: bus 17 ('AMDGPU DM i2c hw bus 3'): pause after every message 0 ms (#406)
+i2cbus: bus 19 ('AMDGPU DM aux hw bus 1'): pause after every message 0 ms (#406)
+i2cbus: bus 20 ('AMDGPU DM aux hw bus 2'): pause after every message 0 ms (#406)
+2026-12-12T22:36:00+11:00 bus 18: debug link ON (10 min), 0x35 up after 77 ms (1 probes)
+2026-12-12T22:36:00.109+11:00  INFO  [dev.py] run: /mnt/2tb/git/awto-ddc/.claude/worktrees/agent-a806038769fedaeb5/scripts/sync_log.py 18 --serial AWT26110003 --map /mnt/2tb/git/awto-ddc/tmp/flashed/images/727a4dc4aa9e/new497.map
+2026-12-12T22:36:00.165+11:00  i2cbus: bus 18 ('AMDGPU DM aux hw bus 0'): pause after every message 0 ms (#406)
+2026-12-12T22:36:03+11:00 host time: no sync since boot (scripts/host_time.py)
+2026-12-12T22:36:03+11:00 sync episode: power on, 70 lines
+2026-12-12T22:36:03+11:00   u00:00:00.042 + 42 ms:-- boot:warm reset (RAM canary kept), no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off) started --  [fw 42 ms, ring 42]
+2026-12-12T22:36:03+11:00   u00:00:00.043 +  1 ms:boot:main() entered  [fw 43 ms, ring 43]
+2026-12-12T22:36:03+11:00   u00:00:00.044 +  1 ms:power on  [fw 44 ms, ring 44]
+2026-12-12T22:36:03+11:00   u00:00:00.045 +  1 ms:MCU init:crystal clock, Timer2 1ms tick running 44ms after the reset, watchdog N = 8  [fw 45 ms, ring 45]
+2026-12-12T22:36:03+11:00   u00:00:00.045 +  0 ms:watchdog run-time:warning 45ms, reset 586ms  [fw 45 ms, ring 45]
+2026-12-12T22:36:03+11:00   u00:00:00.049 +  4 ms:panel:in OFF for 49ms->VDD:VDD on, T1 starts  [fw 49 ms, ring 49]
+2026-12-12T22:36:03+11:00   u00:00:00.083 + 34 ms:EDID load: took 0ms (HPD mask 6, bit0 = D1), channels on  [fw 83 ms, ring 83]
+2026-12-12T22:36:03+11:00   u00:00:00.089 +  6 ms:system:in RESET for 89ms->AC ON:system machine started; monitor off, inputs not searched  [fw 89 ms, ring 89]
+2026-12-12T22:36:03+11:00   u00:00:00.090 +  1 ms:system:power on by NVRAM power status at boot (accepted)  [fw 90 ms, ring 90]
+2026-12-12T22:36:03+11:00   u00:00:00.090 +  0 ms:HPD: D1 low, D2 high, D3 high  [fw 90 ms, ring 90]
+2026-12-12T22:36:03+11:00   u00:00:00.090 +  0 ms:cable pin: D1 high, D3 high  [fw 90 ms, ring 90]
+2026-12-12T22:36:03+11:00   u00:00:00.090 +  0 ms:boot:first main-loop pass  [fw 90 ms, ring 90]
+2026-12-12T22:36:03+11:00   u00:00:00.092 +  2 ms:audio off:AMP_MUTE P7.3 = 1, then amp P7.4 = 0  [fw 92 ms, ring 92]
+2026-12-12T22:36:03+11:00   u00:00:00.092 +  0 ms:system:in AC ON for 3ms->INITIAL:NVRAM power status at boot; scaler input side reset for a new search  [fw 92 ms, ring 92]
+2026-12-12T22:36:03+11:00   u00:00:00.096 +  4 ms:panel:in VDD for 47ms->HPD:T1 done, power on, eDP-1 PHY on  [fw 96 ms, ring 96]
+2026-12-12T22:36:03+11:00   u00:00:00.097 +  1 ms:picture rotated 180:stored, applies at the next display setting  [fw 97 ms, ring 97]
+2026-12-12T22:36:03+11:00   u00:00:00.101 +  4 ms:system:in INITIAL for 9ms->SEARCH:INITIAL done; searching for inputs  [fw 101 ms, ring 101]
+2026-12-12T22:36:03+11:00   u00:00:00.102 +  1 ms:search reached D1: predetect off, cable detected  [fw 102 ms, ring 102]
+2026-12-12T22:36:03+11:00   u00:00:00.204 +102 ms:panel:in HPD for 108ms->LINK:eDP-1 HPD high, link training  [fw 204 ms, ring 204]
+2026-12-12T22:36:03+11:00   u00:00:00.245 + 41 ms:panel:in LINK for 41ms->VIDEO:eDP-1 link trained in 20ms, stream on  [fw 245 ms, ring 245]
+2026-12-12T22:36:03+11:00   u00:00:00.245 +  0 ms:panel:backlight on at stream on, 196ms after power-up (min delay 120ms)  [fw 245 ms, ring 245]
+2026-12-12T22:36:03+11:00   u00:00:00.246 +  1 ms:slow pass stage panel tick took 42ms in SEARCH (#1)  [fw 246 ms, ring 246]
+2026-12-12T22:36:03+11:00   u00:00:00.252 +  6 ms:HPD: D1 high  [fw 252 ms, ring 252]
+2026-12-12T22:36:03+11:00   u00:00:00.393 +141 ms:D1 EDID read  [fw 393 ms, ring 393]
+2026-12-12T22:36:03+11:00   u00:00:00.550 +157 ms:D1 DP AUX seen  [fw 550 ms, ring 550]
+2026-12-12T22:36:03+11:00   u00:00:00.592 + 42 ms:D1 DP link down  [fw 592 ms, ring 592]
+2026-12-12T22:36:03+11:00   u00:00:00.661 + 69 ms:D1 DP link HBR2 x4 detected  [fw 661 ms, ring 661]
+2026-12-12T22:36:03+11:00   u00:00:00.661 +  0 ms:DP link trained:D1, 112ms after the loop first saw it training  [fw 661 ms, ring 661]
+2026-12-12T22:36:03+11:00   u00:00:00.661 +  0 ms:D1 search dwell re-armed, 559ms after reaching  [fw 661 ms, ring 661]
+2026-12-12T22:36:03+11:00   u00:00:00.905 +244 ms:scan ok:D1, 244ms  [fw 905 ms, ring 905]
+2026-12-12T22:36:03+11:00   u00:00:00.906 +  1 ms:input taken:D1 DP (auto search, the last used port answered)  [fw 906 ms, ring 906]
+2026-12-12T22:36:03+11:00   u00:00:00.970 + 64 ms:D1 timing 3840x2160  [fw 970 ms, ring 970]
+2026-12-12T22:36:03+11:00   u00:00:00.970 +  0 ms:format:DP, RGB, 8 bit  [fw 970 ms, ring 970]
+2026-12-12T22:36:03+11:00   u00:00:00.970 +  0 ms:stage:measure took 64ms  [fw 970 ms, ring 970]
+2026-12-12T22:36:03+11:00   u00:00:00.970 +  0 ms:slow pass stage machine work took 64ms in SEARCH (#2)  [fw 970 ms, ring 970]
+2026-12-12T22:36:03+11:00   u00:00:00.972 +  2 ms:system:in SEARCH for 871ms->DISPLAY SETTING:timing confirmed, supported; scaler timing set  [fw 972 ms, ring 972]
+2026-12-12T22:36:03+11:00   u00:00:00.979 +  7 ms:M-domain set-up:start  [fw 979 ms, ring 979]
+2026-12-12T22:36:03+11:00   u00:00:00.979 +  0 ms:memory select:frame-sync frame buffer (force 0)  [fw 979 ms, ring 979]
+2026-12-12T22:36:03+11:00   u00:00:01.013 + 34 ms:M-domain set-up:config done, waiting for IVS  [fw 1013 ms, ring 1013]
+2026-12-12T22:36:03+11:00   u00:00:01.037 + 24 ms:M-domain set-up:memory check (WD ctrl0 x 256 + status0 = 0)  [fw 1037 ms, ring 1037]
+2026-12-12T22:36:03+11:00   u00:00:01.037 +  0 ms:M-domain set-up ms:settings/IHV/format 1/0/0 | mem init/region wait/FIFO 0/23/1 | FRC/fine tune/spread 0/0/0 | double buffer:I-domain 0ms, D-domain 0ms later  [fw 1037 ms, ring 1037]
+2026-12-12T22:36:03+11:00   u00:00:01.037 +  0 ms:FRC control ms:IVS-DVS delay/rate compare/capture 1/7/1 | display/IVS wait/DEN start wait 0/0/0 | IVS wait/IEN wait/buffer DVS wait 0/0/0  [fw 1037 ms, ring 1037]
+2026-12-12T22:36:03+11:00   u00:00:01.037 +  0 ms:M-domain set-up:memory + timing gen check OK (WD ctrl0 x 256 + status0 = 0)  [fw 1037 ms, ring 1037]
+2026-12-12T22:36:03+11:00   u00:00:01.037 +  0 ms:stage:display setting took 64ms (M-domain, DCLK, scaling)  [fw 1037 ms, ring 1037]
+2026-12-12T22:36:03+11:00   u00:00:01.042 +  5 ms:stage:colour set-up took 5ms  [fw 1042 ms, ring 1042]
+2026-12-12T22:36:03+11:00   u00:00:01.042 +  0 ms:D1 refresh 59.934Hz | D1 pixel clock 593.349MHz  [fw 1042 ms, ring 1042]
+2026-12-12T22:36:03+11:00   u00:00:01.042 +  0 ms:frame buffers:SDK 1 (default); register says 1 | memory:work mode (FRC), frame sync frame buffer, 24 bit per pixel  [fw 1042 ms, ring 1042]
+2026-12-12T22:36:03+11:00   u00:00:01.042 +  0 ms:display frame rate:1 IVF, display = input rate, 60.0Hz | scaling:H up, V none, display 3840x2160 | FRC width:3840 of 5062 px (not limited)  [fw 1042 ms, ring 1042]
+2026-12-12T22:36:03+11:00   u00:00:01.042 +  0 ms:slow pass stage machine work took 69ms in DISPLAY SETTING (#3)  [fw 1042 ms, ring 1042]
+2026-12-12T22:36:03+11:00   u00:00:01.057 + 15 ms:system:in DISPLAY SETTING for 85ms->ACTIVE:display set, panel video ready; picture on screen  [fw 1057 ms, ring 1057]
+2026-12-12T22:36:03+11:00   u00:00:01.057 +  0 ms:sync DONE D1 DP, first try: link trained 112ms (3+ trainings), scan ok +905ms, timing +970ms, ACTIVE 1057ms  [fw 1057 ms, ring 1057]
+2026-12-12T22:36:03+11:00   u00:00:01.066 +  9 ms:OSD rotated 180 with the picture  [fw 1066 ms, ring 1066]
+2026-12-12T22:36:03+11:00   u00:00:01.071 +  5 ms:pop-up opened: information card  [fw 1071 ms, ring 1071]
+2026-12-12T22:36:03+11:00   u00:00:01.103 + 32 ms:slow pass stage OSD handler took 32ms in ACTIVE (#4)  [fw 1103 ms, ring 1103]
+2026-12-12T22:36:03+11:00   u00:00:01.104 +  1 ms:console opened (sync log)  [fw 1104 ms, ring 1104]
+2026-12-12T22:36:03+11:00   u00:00:01.155 + 51 ms:DCLK fine tune (frame buffer):measured 60ms after picture on, offset 2123 | check 31ms later:last line 3702 | buffer status 44544 (WD ctrl0 x 256 + status0)  [fw 1155 ms, ring 1155]
+2026-12-12T22:36:03+11:00   u00:00:01.160 +  5 ms:sync link D1 DP HBR2 x4: lanes CR 4/4, EQ 4/4, symbol lock 4/4, 102ms after ACTIVE  [fw 1160 ms, ring 1160]
+2026-12-12T22:36:03+11:00   u00:00:01.180 + 20 ms:CEC block on  [fw 1180 ms, ring 1180]
+2026-12-12T22:36:03+11:00   u00:00:02.425 + 1.2 s:D3 EDID read  [fw 2425 ms, ring 2425]
+2026-12-12T22:36:03.528+11:00  INFO  [dev.py] rc=0: sync_log.py
+2026-12-12T22:36:04+11:00 bus 18: debug link OFF attempt 1/3: sent; not confirmed in 748 ms (window 732 ms): 0x35 NAK, 0x37 ACK
+2026-12-12T22:36:04+11:00 bus 18: debug link OFF attempt 2/3: not sent (0x35 NAK: [Errno 121] Remote I/O error); confirmed 0x35 NAK + 0x37 ACK after 7 ms (758 ms in all)

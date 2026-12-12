@@ -378,7 +378,6 @@ AwtoLnPart:                                     // a joined line goes on here af
         case 33: AwtoPutVisit(puc[1]); break;                                                      // visit: search reached / left a port
         case 34: AwtoPutPass(puc[0], puc[1]); break;                                               // pass: main-loop stage timing (#311)
         case 35: AwtoPutPins(puc[6], puc[7]); break;                                               // pins: HPD / cable levels of one poll (#359)
-        case 37: AwtoPutIniFlg(puc[1]); break;                                                     // iniflg: INITIAL SDK flags (#359)
         case 38:                                                                                   // ms3: three parts' ms from bit 23, 255 = "255+" (#216)
             AwtoPutPart(puc[5]); AwtoPutChar('/'); AwtoPutPart(puc[6]); AwtoPutChar('/'); AwtoPutPart(puc[7]);
             break;

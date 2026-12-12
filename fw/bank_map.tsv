@@ -5,10 +5,9 @@
 #resid_end 0x890
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1468	11	0x404b	19
-const	_AwtoPutIniFlg_tName_10000_1565	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1464	11	0x404b	19
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1446	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1442	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -262,23 +261,19 @@ const	___str_log_fmt_62	7	0x54be	19
 const	___str_log_fmt_63	7	0x54d1	19
 const	___str_log_fmt_64	7	0x54e4	18
 const	___str_log_fmt_65	7	0x54f6	15
-const	___str_log_fmt_66	7	0x5505	14
+const	___str_log_fmt_66	7	0x72b4	45
 const	___str_log_fmt_67	7	0x1457	17
 const	___str_log_fmt_68	7	0x1468	14
 const	___str_log_fmt_69	7	0x1476	13
 const	___str_log_fmt_7	7	0x1483	21
 const	___str_log_fmt_70	7	0x1498	45
-const	___str_log_fmt_71	7	0x14c5	18
-const	___str_log_fmt_72	7	0x14d7	12
-const	___str_log_fmt_73	7	0x14e3	14
+const	___str_log_fmt_71	7	0x14c5	32
+const	___str_log_fmt_72	7	0x1547	30
+const	___str_log_fmt_73	7	0x1565	58
 const	___str_log_fmt_74	7	0x14f1	24
 const	___str_log_fmt_75	7	0x1509	32
 const	___str_log_fmt_76	7	0x1529	30
-const	___str_log_fmt_77	7	0x1547	58
-const	___str_log_fmt_78	7	0x1581	27
-const	___str_log_fmt_79	7	0x159c	19
 const	___str_log_fmt_8	7	0x15af	18
-const	___str_log_fmt_80	7	0x15c1	26
 const	___str_log_fmt_9	7	0x15db	15
 const	___str_selector_0	7	0x15ea	11
 const	___str_selector_1	7	0x15f5	12
@@ -324,7 +319,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1480	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1476	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -771,7 +766,7 @@ fn	_AwtoMonCacheOn	9	0x9224	15
 fn	_AwtoMonCnt	9	0x32e4	148
 fn	_AwtoMonMoved	9	0x68fc	74
 fn	_AwtoMonSample	9	0x6946	1691
-fn	_AwtoMparts	5	0x9266	420
+fn	_AwtoMparts	5	0xb456	992
 fn	_AwtoMs	C	0x1e54	127
 fn	_AwtoMsg0	9	0x4235	23
 fn	_AwtoMsgLoad	6	0xac54	20
@@ -829,7 +824,6 @@ fn	_AwtoPanelPinLog	2	0x9b4d	138
 fn	_AwtoPart3	5	0x474f	102
 fn	_AwtoPassEnd	0	0x8e48	148
 fn	_AwtoPassFm	5	0x85ca	211
-fn	_AwtoPassReport	5	0x75e6	206
 fn	_AwtoPassSlow	0	0x8edc	336
 fn	_AwtoPassStamp	C	0x1ed3	65
 fn	_AwtoPct	3	0x9a23	279
@@ -887,7 +881,6 @@ fn	_AwtoPutDelta	7	0xaaf6	438
 fn	_AwtoPutDpRate	7	0x6b69	112
 fn	_AwtoPutDpRateName	7	0x51f2	47
 fn	_AwtoPutHex2	7	0x6bd9	51
-fn	_AwtoPutIniFlg	7	0xa890	239
 fn	_AwtoPutInput	7	0x6c0c	183
 fn	_AwtoPutIso	7	0x6cc3	975
 fn	_AwtoPutKeyMsg	7	0x7092	85
@@ -995,14 +988,12 @@ fn	_AwtoSyncDetect	5	0x878f	1036
 fn	_AwtoSyncDisplay	5	0x1af2	483
 fn	_AwtoSyncDwell	0	0x9a4b	78
 fn	_AwtoSyncEdidLoad	5	0x0a67	138
-fn	_AwtoSyncEdidOn	0	0x9a99	49
 fn	_AwtoSyncFormat	0	0x486e	55
 fn	_AwtoSyncFreq	5	0x8c0c	132
 fn	_AwtoSyncFreqMove	5	0x51be	58
 fn	_AwtoSyncInit	5	0x8c90	235
-fn	_AwtoSyncInitial	5	0x8d7b	432
 fn	_AwtoSyncLine	7	0xaf73	4188
-fn	_AwtoSyncMark	2	0x9e56	53
+fn	_AwtoSyncMark	2	0xa001	74
 fn	_AwtoSyncName	7	0x986b	157
 fn	_AwtoSyncPoll	0	0x9aca	240
 fn	_AwtoSyncPushL	5	0xa3c0	1445
@@ -1015,7 +1006,6 @@ fn	_AwtoSyncSettle	5	0x3a85	38
 fn	_AwtoSyncStage	13	0x6e20	207
 fn	_AwtoSyncSw	5	0x95ef	153
 fn	_AwtoSyncT2Start	2	0x9e8b	374
-fn	_AwtoSyncTail	2	0xa001	116
 fn	_AwtoSyncTiming	0	0x9de7	145
 fn	_AwtoSyncTxt	10	0x6db3	308
 fn	_AwtoSyncVisit	0	0x9e78	219
@@ -2360,7 +2350,6 @@ fn	_SysMachineCheck	2	0x78e5	509
 fn	_SysMachineConfirm	2	0x5fa1	204
 fn	_SysMachineConfirmArm	2	0xaea8	162
 fn	_SysMachineFlagsClear	2	0x7ae2	63
-fn	_SysMachineFlagsHeld	2	0x7b21	73
 fn	_SysMachineFlashHeld	2	0x6f8c	100
 fn	_SysMachineGo	2	0x7b6a	447
 fn	_SysMachineHandler	6	0x860c	102
@@ -2502,7 +2491,7 @@ fn	_UserCommonInterfaceOsdActiveProc	6	0x9272	14
 fn	_UserCommonInterfaceOsdHandler	0	0x7309	21
 fn	_UserCommonInterfaceOsdPowerOnInitial	8	0x938b	18
 fn	_UserCommonInterfaceOsdResetProc	6	0x9280	76
-fn	_UserCommonInterfacePanelBlGo	2	0xb049	176
+fn	_UserCommonInterfacePanelBlGo	2	0xb19a	261
 fn	_UserCommonInterfacePanelBlStep	2	0x8e58	875
 fn	_UserCommonInterfacePanelBlkMark	2	0x91c3	56
 fn	_UserCommonInterfacePanelBlkRead	2	0x91fb	209
@@ -2579,7 +2568,7 @@ fn	_UserInterfacePowerSwitch	3	0x36f7	111
 fn	_UserInterfaceTimerEventProc	5	0x17a0	114
 fn	_UserInterfaceUncallFunction	6	0x47ec	9
 fn	_UserOsdHandler	5	0x15b2	82
-fn	_VfBoot	6	0xb87c	544
+fn	_VfBoot	6	0x1667	807
 fn	_VfCall	6	0xc360	27
 fn	_VfClockAdd	6	0x8544	92
 fn	_VfCopies	6	0xad04	31
@@ -2588,7 +2577,7 @@ fn	_VfCopyRecord_A	14	0x0457	461
 fn	_VfCopyRecord_B	13	0x0457	461
 fn	_VfCrcPage	6	0x228f	119
 fn	_VfCrcRead	6	0x26c3	123
-fn	_VfFail	6	0x3f2b	17
+fn	_VfFail	6	0x417d	17
 fn	_VfFeedEnd_A	14	0x0624	70
 fn	_VfFeedEnd_B	13	0x0624	70
 fn	_VfFeed_A	14	0x066a	36
@@ -2597,12 +2586,12 @@ fn	_VfFinish	6	0x0407	251
 fn	_VfFlashAt	6	0x0809	33
 fn	_VfFlashAt_A	14	0x068e	6
 fn	_VfFlashAt_B	13	0x068e	6
-fn	_VfFlashOff	6	0x417d	17
+fn	_VfFlashOff	6	0xa79c	17
 fn	_VfFlashOff_A	14	0x0694	8
 fn	_VfFlashOff_B	13	0x0694	8
 fn	_VfGap_A	14	0x069c	58
 fn	_VfGap_B	13	0x069c	58
-fn	_VfGuard	6	0xb307	314
+fn	_VfGuard	6	0x198e	314
 fn	_VfIssue_A	14	0x06d6	252
 fn	_VfIssue_B	13	0x06d6	252
 fn	_VfLedHold	6	0xa6a4	126
@@ -2613,10 +2602,10 @@ fn	_VfOk_A	14	0x07fe	209
 fn	_VfOk_B	13	0x07fe	209
 fn	_VfOrient_A	14	0x08cf	95
 fn	_VfOrient_B	13	0x08cf	95
-fn	_VfPass	6	0x8695	410
-fn	_VfPreReport	6	0x1667	415
-fn	_VfReadSr	6	0xa79c	26
-fn	_VfRec	6	0xa864	41
+fn	_VfPass	6	0xb307	410
+fn	_VfPreReport	6	0xb87c	415
+fn	_VfReadSr	6	0xa864	26
+fn	_VfRec	6	0xa87e	41
 fn	_VfReg_A	14	0x092e	18
 fn	_VfReg_B	13	0x092e	18
 fn	_VfRun_A	14	0x0940	428
@@ -2624,18 +2613,18 @@ fn	_VfRun_B	13	0x0940	428
 fn	_VfSectorScan	6	0x0d95	162
 fn	_VfSectorScan_A	14	0x0aec	137
 fn	_VfSectorScan_B	13	0x0aec	137
-fn	_VfStepArm	6	0x1806	427
-fn	_VfStepEngine	6	0xb441	172
+fn	_VfStepArm	6	0x8695	427
+fn	_VfStepEngine	6	0x802f	172
 fn	_VfStepEntry	6	0xbe38	510
-fn	_VfStepErase	6	0x882f	369
-fn	_VfStepHdr	6	0xc036	690
-fn	_VfStepOrient	6	0xa88d	28
-fn	_VfStepPage	6	0xcee4	355
-fn	_VfStepProg	6	0xd047	492
-fn	_VfStepVerify	6	0x802f	172
+fn	_VfStepErase	6	0xc036	369
+fn	_VfStepHdr	6	0xcee4	690
+fn	_VfStepOrient	6	0x80db	28
+fn	_VfStepPage	6	0x8840	355
+fn	_VfStepProg	6	0xd196	492
+fn	_VfStepVerify	6	0xba1b	172
 fn	_VfTake_A	14	0x0b75	132
 fn	_VfTake_B	13	0x0b75	132
-fn	_VfWrReport	6	0x19b1	281
+fn	_VfWrReport	6	0xc1a7	281
 fn	_VfuAddr_A	14	0x0bf9	16
 fn	_VfuAddr_B	13	0x0bf9	16
 fn	_VfuEntry_A	14	0x0c09	168
@@ -2646,7 +2635,7 @@ fn	_VfuGo_A	14	0x0cc4	25
 fn	_VfuGo_B	13	0x0cc4	25
 fn	_VfuHalt_A	14	0x0cdd	58
 fn	_VfuHalt_B	13	0x0cdd	58
-fn	_VfuLed	6	0x80db	28
+fn	_VfuLed	6	0xbac7	28
 fn	_VfuNum_A	14	0x0d17	132
 fn	_VfuNum_B	13	0x0d17	132
 fn	_VfuPage_A	14	0x0d9b	240
@@ -3471,7 +3460,6 @@ stub	2__AwtoDpTwoFramesMs	2	0xaea0	8
 stub	2__AwtoFastScalerStatus	2	0xa35f	8
 stub	2__AwtoFlashOpenBoot	2	0x70d8	8
 stub	2__AwtoSyncBegin	2	0xa377	8
-stub	2__AwtoSyncInitial	2	0xa37f	8
 stub	2__AwtoSyncPushL	2	0x0000	8
 stub	2__AwtoSyncPushW	2	0x0008	8
 stub	2__AwtoSyncSw	2	0xa38f	8
@@ -3800,6 +3788,7 @@ stub	6__AwtoSyncBegin	6	0xac97	8
 stub	6__AwtoSyncDisplay	6	0x40f2	8
 stub	6__AwtoSyncFreq	6	0xac9f	8
 stub	6__AwtoSyncPoll	6	0xaca7	8
+stub	6__AwtoSyncPushL	6	0x3f2b	8
 stub	6__AwtoSyncPushW	6	0xacaf	8
 stub	6__AwtoSyncTiming	6	0xacb7	8
 stub	6__AwtoTmdsHpd	6	0x1216	8

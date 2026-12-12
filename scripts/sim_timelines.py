@@ -21,7 +21,7 @@ from _repo import ROOT
 LOG = ROOT / "tmp/logs/sim_timelines.log"
 SIMS = ("boot_sim", "wake_sim", "sync_sim", "key_sim_test")
 LINE = re.compile(r"^\s*(\d+):(.*)$")
-TEXT_MASK = re.compile(r"^(watchdog run-time:|MCU init:crystal clock, watchdog N).*")      # texts #162 step 1 made live: compare by prefix
+TEXT_MASK = re.compile(r"^(watchdog run-time:|MCU init:crystal clock, Timer2).*")      # texts #162 step 1 made live: compare by prefix
 SIM_LIMIT_S = 300          # one sim: gates run each in 5-25 s; 12x margin, expiry = FAIL
 # old | #162 s3b texts (stage / mode / pin-edge lines folded into the machine lines): either side of an A/B
 MILESTONES = (("panel VDD on", r"panel VDD switched on|^panel:in OFF for .*->VDD:"), ("first main-loop pass", r"first main-loop pass"),

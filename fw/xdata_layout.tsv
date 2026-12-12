@@ -137,12 +137,12 @@ hostnote	0xe580	0	214
 sync	0xe780	37	773
 ScalerCommonDebug	0xe780	810	363
 awto_settings_settings	0xe780	1173	327
-video_flash	0xe780	1500	291
+con_text	0xe780	1500	158
 swlog	0xe780	1791	278
 video_flash_buf	0xe780	2069	256
 inputs	0xe780	2325	232
 SysPower	0xe780	2557	5
-con_text	0xe780	2755	158
+video_flash	0xe780	2562	292
 fastsw	0xe780	2913	157
 keytest	0xe780	3070	154
 ScalerMDomain	0xe780	3224	137

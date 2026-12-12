@@ -96,12 +96,8 @@ def test_visit_reached_and_left():
 def test_gap_rows_decode():
     line = S.line(ROWS, (0xF3, 0x80 | 3, 500, 6 << 16), 0)
     assert line == "  500:search reached D3: predetect on, cable detected"
-    assert S.line(ROWS, (0x94, 1, 640, (37 << 16) | 36), 0).endswith(" IVS at 36ms, panel ready 37ms")     # raw tsv: {NAME} unresolved
     assert S.line(ROWS, (0x94, 0x11, 690, (88 << 16) | 89), 0) == \
         "  690:ACTIVE frame confirm EXPIRED:IVS seen, no fresh measure in 89ms (limit 88ms), back to search"     # #467
-    assert S.line(ROWS, (0x93, 0x0F, 400, 0x09090909), 0).endswith(":INITIAL:SDK flags set until: source 36ms, mode 36ms, OSD 36ms, other 36ms")
-    assert S.line(ROWS, (0x93, 0x04, 400, 120 << 8), 0).endswith(":INITIAL:SDK flags set until: OSD 480ms")
-    assert S.line(ROWS, (0x93, 0, 166, (68 << 16) | 36), 0).endswith(":INITIAL:first exit check at 36ms, longest gap between checks 68ms")
     assert S.line(ROWS, (0x95, 5, 900, 4025), 0).startswith("  900:D2 search dwell re-armed")
 
 
@@ -111,15 +107,14 @@ def test_pins_row_decode():
     assert S.line(ROWS, (0xFA, 5, 55, (7 << 8) | 6), 0).endswith(":HPD: D1 low, D2 high, D3 high")
     assert S.line(ROWS, (0xFA, 5, 548, (1 << 8) | 7), 0).endswith(":HPD: D1 high")
     assert S.line(ROWS, (0xFA, 0x10, 56, (3 << 8) | 3), 0).endswith(":cable pin: D1 high, D2 high")
-    assert S.line(ROWS, (0xFA, 3, 48, 6 << 16), 0).endswith(":EDID load: took 0ms (HPD mask 6)")
+    assert S.line(ROWS, (0xFA, 3, 48, 6 << 16), 0).endswith(":EDID load: took 0ms (HPD mask 6, bit0 = D1), channels on")
 
 def test_pass_rows_decode():
     """#311 main-loop stage timing: slow stage line (96) and boot passes line (97); names / words from RL6449_Project.h AWTO_PSTG_NAMES"""
     names = S.pass_names()[0]
-    osd, sub = names.index("OSD handler"), names.index("console: panel tick (open)")
+    osd = names.index("OSD handler")
     initial = 2                                                    # AWTO_SYS_INITIAL
     assert S.line(ROWS, (0x96, osd, 500, (initial << 24) | (4 << 16) | 214), 0) == "  500:slow pass stage OSD handler took 214ms in INITIAL (#4)"
-    assert S.line(ROWS, (0x97, sub, 700, (initial << 24) | 268), 0) == "  700:boot passes:INITIAL longest 268ms in stage console: panel tick (open)"
 
 
 def test_pass_stage_ids_match_names():

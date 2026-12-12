@@ -261,7 +261,6 @@ void AwtoPutCec(void);
 void AwtoPutMon(BYTE ucArg);
 void AwtoPutSdone(BYTE ucArg);
 void AwtoPutPass(BYTE ucId, BYTE ucArg);
-void AwtoPutIniFlg(BYTE ucSeen);
 void AwtoPutPart(BYTE ucMs);
 void AwtoPutPins(BYTE ucCh, BYTE ucLv);
 void AwtoPutVisit(BYTE ucArg);

@@ -24,5 +24,10 @@ void AwtoLedSet(unsigned char ucMode, unsigned char ucState)
     }
     isr_g_ucAwtoLedMode = ucMode;                   // AWTO_LED_FLASH (prepare 0x71, #404): off through the ISP halt
     g_ucAwtoLedPins = MCU_FFE3_PORT3_PIN_REG;
+    if((ucMode == AWTO_LED_ON) && (ucState == AWTO_SYS_AC_ON))
+    {
+        AwtoSwRec(AWTO_SW_EV_LED, ucMode);          // boot LED on: no line, the MCU init line covers it (#497)
+        return;
+    }
     AWTO_PNL_LOG(AWTO_SW_EV_LED, ucMode, ucState);      // "LED: <mode> (<state>)" (sync.tsv 1C)
 }

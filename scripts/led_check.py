@@ -57,7 +57,7 @@ def judge_lines(lines, check):
     trans = [(i, m.group(1), m.group(2)) for i, x in enumerate(lines) if (m := re.search(r"system:in (.+?) for \d+ms->(.+?):", x))]
     leds = {i: (m.group(1), m.group(2)) for i, x in enumerate(lines) if (m := re.search(r"\bLED:(.+?) \((.+?)\)$", x))}
     check(bool(leds), f"LED lines logged ({len(leds)})")
-    led, bad, named = None, [], []
+    led, bad, named = "on", [], []                                    # the boot LED-on line is not logged (#497)
     for i in sorted(k for k in leds if not trans or k < trans[0][0]):
         led = leds[i][0]                                               # boot: before the first transition line
     for k, (i, a, b) in enumerate(trans):

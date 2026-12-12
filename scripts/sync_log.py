@@ -136,9 +136,6 @@ def sync_visit(a: int, v: int) -> str:
     return out + (", dwell re-armed" if a & 8 else "")
 
 
-INI_FLAGS = ("source", "mode", "OSD", "other")        # SDK change flags of the INITIAL exit check (fw/log/sync.c AwtoSyncInitial)
-
-
 def value(fmt: str, arg: int, v: int) -> str:
     if fmt == "vport":
         return "auto" if (v & 0xFF) == 0xFF else f"D{(v & 0xFF) - D0}"
@@ -159,8 +156,6 @@ def value(fmt: str, arg: int, v: int) -> str:
         return SRC.get(v, str(v))
     if fmt == "visit":
         return sync_visit(arg, v)
-    if fmt == "iniflg":                                  # #359 arg = flags seen, value = ms / 4 per flag from bit 31 (console AwtoPutIniFlg)
-        return ",".join(f" {w} {((v >> (24 - 8 * k)) & 0xFF) << 2}ms" for k, w in enumerate(INI_FLAGS) if (arg >> k) & 1)
     if fmt == "ms3":                                     # #216 three parts' ms from bit 23, 255 = "255+" (console AwtoPutPart)
         return "/".join(f"{b}+" if b == 255 else str(b) for b in ((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF))
     if fmt == "pins":                                    # #359 value = changed mask << 8 | levels: "D1 low, D2 high" (console AwtoPutPins)
@@ -771,7 +766,7 @@ def episodes(rows: list[dict]) -> list[list[dict]]:
     return out
 
 
-T2_START = re.compile(r"^Timer2 1ms tick running, (\d+)ms after the reset")    # sync.tsv D2 02: the Timer2 start, this many ms after the reset
+T2_START = re.compile(r"^MCU init:crystal clock, Timer2 1ms tick running (\d+)ms after the reset")    # sync.tsv D2 01: the Timer2 start, this many ms after the reset
 
 
 def is_boot(ep: list[dict]) -> bool:
@@ -791,7 +786,6 @@ STAGE_ROWS = (
     ("measure", r"^stage:measure took (\d+)ms"),
     ("display setting", r"^stage:display setting took (\d+)ms"),
     ("colour", r"^stage:colour set-up took (\d+)ms"),
-    ("ACTIVE wait tail", r"^ACTIVE wait:(?:timer|timing confirmed by \S+ IVS at) (\d+)ms"),     # SDK timer / frame confirm (#467)
     ("backlight on", r"^panel:backlight on\b(?:.*?(\d+)ms after power-up)?"),
     ("stream on", r"^panel:in \S+ for (\d+)ms->VIDEO:.*stream on"),
 )
@@ -817,14 +811,17 @@ def boot_stages(ep: list[dict]) -> dict:
         k, m = find(pat)
         if k is not None:
             out[name] = (t[k], int(m[1]) if m.lastindex and m[1] else None)
-    k1, m1 = find(HPD_HIGH)
-    if k1 is not None:
-        k2, _ = find(DP_TRAINED.format(m1[1]), k1)
-        if k2 is not None:
-            out["HPD -> link trained"] = (t[k2], t[k2] - t[k1])
+    for k1 in range(len(ep)):                            # a pins row lists several ports: the first one with a later DP trained row
+        for port in re.findall(r"\bD(\d) high", ep[k1]["text"]) if re.match(r"^HPD: ", ep[k1]["text"]) and t[k1] is not None else []:
+            k2, _ = find(DP_TRAINED.format(port), k1)
+            if k2 is not None and "HPD -> link trained" not in out:
+                out["HPD -> link trained"] = (t[k2], t[k2] - t[k1])
     k, _ = find(PICTURE)
     if k is not None:
         out["picture (ACTIVE)"] = (t[k], t[k])
+        prev = [t[j] for j in range(k) if t[j] is not None and re.match(r"^stage:", ep[j]["text"])]
+        if prev:                                         # the ACTIVE wait line is gone (#497): last stage row -> ACTIVE
+            out["ACTIVE wait tail"] = (t[k], t[k] - prev[-1])
     return out
 
 

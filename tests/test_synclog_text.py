@@ -1,5 +1,5 @@
 """Printed sync log text back to rows (#468): sync_log.text_rows / --stages, ontime_matrix.parse, sync_bench.parse.
-Fixture: tests/data/synclog-vf-update-unit3.log (unit 3, fffc5346, `dev.py synclog` 2026-12-12, trimmed)."""
+Fixture: tests/data/boot-trimmed-unit3-20261212.log (unit 3, 9132067a+ (#497), `dev.py synclog` 2026-12-12)."""
 import subprocess
 import sys
 from pathlib import Path
@@ -10,18 +10,18 @@ import ontime_matrix as O
 import sync_bench as B
 import sync_log as S
 
-FIX = ROOT / "tests/data/synclog-vf-update-unit3.log"
+FIX = ROOT / "tests/data/boot-trimmed-unit3-20261212.log"
 TEXT = FIX.read_text()
 ROWS = S.load_rows(ROOT / "fw/awto/sync.tsv")
 
 
 def test_text_rows_fixture():
     rows = S.text_rows(TEXT)
-    assert rows[0]["start"] and rows[0]["text"].startswith("boot:warm reset") and rows[0]["fw"] == 167
-    assert rows[0]["real"] == "10:01:53.126"
+    assert rows[0]["start"] and rows[0]["text"].startswith("boot:warm reset") and rows[0]["fw"] == 42
+    assert rows[0]["real"] == "u00:00:00.042"
     assert not any("dev.py" in r["text"] or r["text"].startswith("host time:") for r in rows)
     last = rows[-1]
-    assert last["fw"] == 22097 and last["text"].startswith("pop-up closed")      # "+10.9 s" delta column
+    assert last["fw"] == 2425 and last["text"].startswith("D3 EDID read")      # "+1.2 s" delta column
     assert not any("[fw" in r["text"] for r in rows)
 
 
@@ -38,23 +38,23 @@ def test_text_rows_plain_colour_uptime_and_unknown_fw():
 def test_ontime_parse_current_format():
     r = O.parse(TEXT)
     assert (r["active"], r["init"], r["reached"], r["scan_ok"], r["timing"], r["disp"], r["tail"], r["link"]) == \
-        (1443, 70, 368, 1131, 1195, 97, 133, "ok")
-    assert "DISPLAY SETTING/machine work=121" in r["slow"]
+        (1057, 9, 102, 905, 970, 64, 15, "ok")
+    assert "DISPLAY SETTING/machine work=69" in r["slow"]
 
 
 def test_sync_bench_parse_current_format():
     r = B.parse(TEXT)
     assert (r["first"], r["edid"], r["scan"], r["scan_start"], r["measure"], r["display"], r["colour"], r["picture"]) == \
-        (169, 621, 247, 884, 62, 97, 7, 1442)
-    assert r["to_picture"] == 1273
+        (43, 393, 244, 661, 64, 64, 5, 1057)
+    assert r["to_picture"] == 1014
 
 
 def test_boot_stages_fixture():
     (boot,) = S.log_boots(TEXT)
     st = S.boot_stages(boot)
-    assert st == {"pre-Timer2": (171, 171), "INITIAL": (366, 70), "HPD -> link trained": (886, 401), "scan": (1131, 247),
-                  "measure": (1197, 62), "display setting": (1301, 97), "colour": (1308, 7), "ACTIVE wait tail": (1443, 133),
-                  "backlight on": (480, 295), "stream on": (480, 61), "picture (ACTIVE)": (1442, 1442)}
+    assert st == {"pre-Timer2": (44, 44), "INITIAL": (101, 9), "HPD -> link trained": (661, 409), "scan": (905, 244), "measure": (970, 64),
+                  "display setting": (1037, 64), "colour": (1042, 5), "ACTIVE wait tail": (1057, 15), "backlight on": (245, 196),
+                  "stream on": (245, 41), "picture (ACTIVE)": (1057, 1057)}
 
 
 def test_same_boot_read_twice_counts_once():
@@ -63,25 +63,24 @@ def test_same_boot_read_twice_counts_once():
 
 
 def test_stages_median_over_boots():
-    other = TEXT.replace("scan ok:D1, 247ms  [fw 1131 ms", "scan ok:D1, 301ms  [fw 1185 ms").replace("10:01:5", "10:11:5")
-    third = TEXT.replace("scan ok:D1, 247ms  [fw 1131 ms", "scan ok:D1, 260ms  [fw 1144 ms").replace("10:01:5", "10:21:5")
+    other = TEXT.replace("scan ok:D1, 244ms  [fw 905 ms", "scan ok:D1, 301ms  [fw 962 ms")
+    third = TEXT.replace("scan ok:D1, 244ms  [fw 905 ms", "scan ok:D1, 260ms  [fw 921 ms")
     boots = S.log_boots(TEXT + other + third)
     assert len(boots) == 3
     row = next(ln for ln in S.stages_table(boots) if ln.startswith("scan "))
-    assert row.split() == ["scan", "1144", "247", "301", "260", "260", "247", "301"]
+    assert row.split() == ["scan", "921", "244", "301", "260", "260", "244", "301"]
 
 
 def test_stage_patterns_match_decoder_lines():
     """each stage pattern against the decoder's own line from fw/awto/sync.tsv: a text change there fails here"""
     INITIAL, SEARCH, DISP, ACTIVE = 2, 3, 4, 5
     port_d1 = S.D0 + 1
-    cases = {S.T2_START.pattern: (0xD2, 0x02, 171),
+    cases = {S.T2_START.pattern: (0xD2, 0x01, 8 << 16 | 171),
              dict(S.STAGE_ROWS)["INITIAL"]: (0x13, INITIAL << 4 | SEARCH, 70),
              dict(S.STAGE_ROWS)["scan"]: (0xF2, 0x01, port_d1 << 16 | 247),
              dict(S.STAGE_ROWS)["measure"]: (0xF1, 0x01, 62),
              dict(S.STAGE_ROWS)["display setting"]: (0xF1, 0x02, 97),
              dict(S.STAGE_ROWS)["colour"]: (0xF1, 0x03, 7),
-             dict(S.STAGE_ROWS)["ACTIVE wait tail"]: (0x94, 0x01, 134 << 16 | 133),
              dict(S.STAGE_ROWS)["backlight on"]: (0x11, 0xE6, 120 << 16 | 295),
              dict(S.STAGE_ROWS)["stream on"]: (0x11, 0x34, 29 << 16 | 61),
              S.HPD_HIGH: (0xFA, 0x05, 1 << 8 | 1),
@@ -93,14 +92,13 @@ def test_stage_patterns_match_decoder_lines():
         assert re.search(pat, text), (pat, text)
 
 
-def test_active_tail_frame_confirm_line():
-    """#467: the tail stage also ends at the frame-confirm line (image tsv: {AWTO_ACT_CONFIRM_IVS} resolved)"""
-    import re
-    t = "ACTIVE wait:timing confirmed by 2 IVS at 36ms, panel ready 37ms"
-    assert re.search(dict(S.STAGE_ROWS)["ACTIVE wait tail"], t).group(1) == "36"
-
-
 def test_stages_cli_offline():
     r = subprocess.run([sys.executable, str(ROOT / "scripts/sync_log.py"), "--stages", str(FIX)], capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr
     assert "HPD -> link trained" in r.stdout and "1 boot(s)" in r.stdout
+
+
+def test_every_boot_stage_found_in_trimmed_boot():
+    """#497: the trimmed boot log (zero-information lines gone) still has a row for every stage of sync_log --stages"""
+    (boot,) = S.log_boots(TEXT)
+    assert [n for n in S.STAGE_ORDER if n not in S.boot_stages(boot)] == []
