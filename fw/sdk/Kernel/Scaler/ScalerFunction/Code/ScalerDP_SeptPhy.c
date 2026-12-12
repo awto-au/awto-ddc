@@ -518,15 +518,15 @@ void ScalerDpHotPlugHandler(void)
 
 #if(_D1_DP_EXIST == _ON)
 //--------------------------------------------------
-// Description  : Boot D1 HPD high (#446): now, or once the pin has been low AWTO_DP_LONG_HPD_MS (#193) through the SDK event
+// Description  : Boot D1 HPD high (#446): now, or once the pin has been low AWTO_DP_BOOT_HPD_MS through the SDK event
 // Input Value  : usLowMs = ms the pin has been low so far (reset -> now; AWTO_DP_LOW_SINCE_OFF = since power-off)
 // Output Value : None
 //--------------------------------------------------
 void ScalerDpRx1BootHpd(WORD usLowMs)
 {
-    if(usLowMs < AWTO_DP_LONG_HPD_MS)
+    if(usLowMs < AWTO_DP_BOOT_HPD_MS)
     {
-        ScalerTimerReactiveTimerEvent(AWTO_DP_LONG_HPD_MS - usLowMs, _SCALER_TIMER_EVENT_DP_RX1_HOTPLUG_ASSERTED);
+        ScalerTimerReactiveTimerEvent(AWTO_DP_BOOT_HPD_MS - usLowMs, _SCALER_TIMER_EVENT_DP_RX1_HOTPLUG_ASSERTED);
         return;
     }
     ScalerDpRx1SetHotPlugEvent(_DP_HPD_ASSERTED);
