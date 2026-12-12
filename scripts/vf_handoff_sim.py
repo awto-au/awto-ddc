@@ -132,6 +132,18 @@ def main() -> int:
     check(all(r2.fl.mem[s * F.SECTOR:(s + 1) * F.SECTOR] == new[s * F.SECTOR:(s + 1) * F.SECTOR] for s in secs),
           "flash == NEW in every changed sector")
     check(m2 is not None and m2.image_id == FM.image_id(shared), "device manifest = NEW's (shared image), valid", why)
+    check(any("writer copies:3" in ln for ln in ln2) and not any("MIXED" in ln or "another build" in ln for ln in ln2),
+          "boot after run 2 (good install): descriptor check, both copies ok, no MIXED (#466)", str([ln for ln in ln2 if "copies" in ln]))
+
+    # ---- #466: an ordinary warm reset after the install: no writer copy check at all
+    n0 = set(r2.sys_lines())
+    r0 = r2.resets()
+    r2.chip.reset(r2.m)
+    r2.wait_boot(r0)
+    new3 = r2.sys_lines(n0)
+    say(f"[plain warm reset after the install] {len(new3)} new lines; copies lines {[ln for ln in new3 if 'writer copies' in ln]}")
+    check(r2.resets() == r0 + 1 and not any("writer copies" in ln for ln in new3) and r2.m.rd(r2.m.addr("g_ucAwtoMixedBank"))[0] == 0,
+          "ordinary boot: no writer copy check, no MIXED (#466)")
     say(f"{'PASS' if not fails else 'FAIL'}: {fails} failed check(s)")
     return 1 if fails else 0
 

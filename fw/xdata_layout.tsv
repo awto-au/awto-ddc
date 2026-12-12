@@ -1,7 +1,6 @@
 # module	hole	offset	slot   (scripts/xdata_layout.py; one fixed XDATA slot per module, fw/xdata_layout.tsv)
 keytest	0xd700	0	154
 ScalerPLL	0xd700	154	110
-video_flash_bc	0xd700	264	23
 awto_settings_menu	0xd700	289	134
 awto_osd_ui	0xd700	423	125
 text_layer	0xd700	548	72
@@ -130,6 +129,7 @@ console	0xe380	181	68
 fastsw	0xe580	0	171
 sync	0xe780	37	772
 ScalerCommonDebug	0xe780	809	363
+wdt	0xe780	1172	31
 con_text	0xe780	1239	158
 console_log	0xe780	1397	60
 selector	0xe780	1457	36
@@ -144,7 +144,6 @@ video_flash_buf	0xe780	2443	256
 inputs	0xe780	2699	232
 hostnote	0xe780	2931	198
 ScalerDPRx1_SeptPhy	0xe780	3129	48
-wdt	0xe780	3177	30
 freq	0xe780	3207	41
 awto_osd_font	0xe780	3248	43
 RL6449_Series_DPRx1	0xe780	3299	92
