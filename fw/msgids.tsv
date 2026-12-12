@@ -6,7 +6,7 @@
 01ce	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1875	_LAST_LINE_TARGET too close to DHtotal boundary !!! Double check _LAST_LINE_TARGET.	1
 01d3	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Scaling.c:612	DDEN Period	1
 01db	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5744	Get Color Space YUV444	0
-01fa	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:961	7. DP Long HPD	0
+01fa	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:982	7. DP Long HPD	0
 021f	System	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:641	_DHTotal_over_panel	1
 021f	System	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:657	_DHTotal_over_panel	1
 024a	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Rotation.c:67	R_IV	1
@@ -41,8 +41,8 @@
 1446	Analog	Kernel/User Common Function/Code/UserCommonNVRamSystem.c:1482	4. Match presetmode	0
 1446	Analog	Kernel/User Common Function/Code/UserCommonNVRamSystem.c:943	4. Match presetmode	0
 14da	Audio	Kernel/System/Code/SysAudio.c:388	Audio Dac Depop	0
-1502	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:480	_D1_HOT_PLUG_HIGH after Xms	0
-1502	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:488	_D1_HOT_PLUG_HIGH after Xms	0
+1502	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:483	_D1_HOT_PLUG_HIGH after Xms	0
+1502	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:491	_D1_HOT_PLUG_HIGH after Xms	0
 1584	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1443	_COLORIMETRY_RAW	0
 1589	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3986	7. TMDS Lane2 LE Max	0
 15a0	Scaler	Kernel/User Common Function/Code/UserCommonInterface.c:4408	MBR: Kernel Adjusted Backlight Mode	0
@@ -61,13 +61,13 @@
 1b73	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5958	Get Colorimetry INTO_DEFAULT	0
 1b73	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6032	Get Colorimetry INTO_DEFAULT	0
 1b73	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6063	Get Colorimetry INTO_DEFAULT	0
-1e70	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:794	7. Low Power Event	1
-1e70	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:839	7. Low Power Event	1
-1e70	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:882	7. Low Power Event	1
+1e70	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:815	7. Low Power Event	1
+1e70	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:860	7. Low Power Event	1
+1e70	Digital	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:903	7. Low Power Event	1
 1e7e	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6264	YCC Quantization Range Changed	0
 1ee3	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:450	CEC: Unexpected RX condition.....	0
-1fcf	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:439	_D0_HOT_PLUG_HIGH after Xms	0
-1fcf	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:447	_D0_HOT_PLUG_HIGH after Xms	0
+1fcf	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:442	_D0_HOT_PLUG_HIGH after Xms	0
+1fcf	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:450	_D0_HOT_PLUG_HIGH after Xms	0
 21c6	FS	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:1942	InputRegionCount	1
 223d	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1488	_COLORIMETRY_EXT_YCC_ADOBEYCC601	0
 2269	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5915	Get Colorimetry Extended	0
@@ -92,7 +92,7 @@
 2b0b	Rx1	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_DPRx1.c:2175	modified M code	0
 2b7e	Rx2	Kernel/Scaler/ScalerFunction/Code/ScalerTMDSRx2_SeptPhy.c:856	7. PowerSaving D2 DDC	0
 2bc8	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio_SeptPhy.c:540	False : D3 Audio Packet	0
-2d7e	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:952	7. DP HDCP Long HPD	0
+2d7e	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:973	7. DP HDCP Long HPD	0
 2dc9	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1851	VSC change: Color Space, _COLOR_SPACE_YCBCR422	0
 2de2	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Rotation.c:68	R-OH	1
 2df4	FRC	Kernel/Scaler/ScalerFunction/Code/ScalerMemory.c:804	FrameTrack-DVT-Error	1
@@ -135,7 +135,7 @@
 3a26	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4588	Pixel Repetition Info Changed	0
 3aab	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Scaling.c:588	ulHSDSpace	1
 3b83	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3384	4. reset Icp	0
-3b9b	Mst	Kernel/System/Code/SysPower.c:1249	SysPower Check Fake Saving	0
+3b9b	Mst	Kernel/System/Code/SysPower.c:1250	SysPower Check Fake Saving	0
 3bef	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:988	Error4-input faster/slower mis-match: DHF'	1
 3bef	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:999	Error4-input faster/slower mis-match: DHF'	1
 3c14	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:586	Digital check V height fail	1
@@ -250,9 +250,9 @@
 7152	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1186	WARNING: Transient Dvtotal is out of spec!!!	1
 71ba	Audio	Kernel/System/Code/SysAudio.c:290	Audio Dac Switch Output	0
 71bc	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4400	DFE Abnormal 	0
-71d7	System	Kernel/System/Code/SysDP.c:166	HPD - High Event	1
-71d7	System	Kernel/System/Code/SysDP.c:255	HPD - High Event	1
-71d7	System	Kernel/System/Code/SysDP.c:380	HPD - High Event	1
+71d7	System	Kernel/System/Code/SysDP.c:169	HPD - High Event	1
+71d7	System	Kernel/System/Code/SysDP.c:258	HPD - High Event	1
+71d7	System	Kernel/System/Code/SysDP.c:383	HPD - High Event	1
 72e0	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1943	== DISP_CHECK_END ==	1
 7317	System	Kernel/System/Code/SysJudge.c:946	Input Timing HWidth	1
 73d1	Analog	User/RTD Series/RTD2014Function/Code/RTD2014UserInterface.c:3085	Detected by Special Case to 640x480-60	0
@@ -311,7 +311,7 @@
 8adb	Scaler	Kernel/System/Code/SysMode.c:715	DRR Get IVF from user define	0
 8b05	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3397	4. VCO is not band10, reset Icp	0
 8b29	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1523	_COLORIMETRY_EXT_RGB_SCRGB	0
-8b60	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1022	7. DP Long HPD	0
+8b60	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1043	7. DP Long HPD	0
 8b92	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1473	_COLORIMETRY_EXT_YCC_XVYCC601	0
 8db7	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5767	Get Pixel Repetition 2	0
 8dec	Scaler	User/RTD Series/RTD2014Function/Code/RTD2014UserInterface.c:2204	MBR: ucBacklightPos	0
@@ -341,7 +341,7 @@
 9a80	Scaler	Kernel/User Common Function/Code/UserCommonInterface.c:4470	MBR: Step Change Count	0
 9a8d	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:891	Current Link Clk	0
 9a8d	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:2934	Current Link Clk	0
-9b2d	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1035	7. DP Margin Link Long HPD	0
+9b2d	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1056	7. DP Margin Link Long HPD	0
 9bce	System	Kernel/User Common Function/Code/UserCommonInterface.c:3896	OSD -- Pin Assignment E Support On/Off Switch	1
 9c3c	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1118	VSC DB17	0
 9cfb	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:4151	2nd PE Loop	0
@@ -350,7 +350,7 @@
 9f3a	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1322	_COLOR_SPACE_YCBCR422	0
 9f50	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1716	Misc change: Ext Colorimetry	0
 a10f	Scaler	User/RTD Series/RTD2014Function/Code/RTD2014UserInterface.c:1591	D Clock Exceed Panel Supported Range	0
-a14d	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:394	_D0_HOT_PLUG_LOW	0
+a14d	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:397	_D0_HOT_PLUG_LOW	0
 a15a	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio_SeptPhy.c:930	HDMI Audio Test On	0
 a1c7	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6294	RGB Quantization Range Changed	0
 a2d1	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1833	VSC change: Color Space, _COLOR_SPACE_RGB	0
@@ -384,7 +384,7 @@ ad5e	FS	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:2204	New offset	1
 ad5e	FS	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:2213	New offset	1
 ad5e	FS	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:2220	New offset	1
 ad9b	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1912	OD Efficiency(%)	1
-ae31	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1013	7. DP HDCP Long HPD	0
+ae31	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1034	7. DP HDCP Long HPD	0
 ae56	System	Kernel/User Common Function/Code/UserCommonInterface.c:3628	DP Clone Mode Switch	1
 ae5c	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:2730	R Channel CDR Unstable	0
 ae5c	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:2746	R Channel CDR Unstable	0
@@ -398,7 +398,7 @@ b1ec	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerAudio.c:304	Fs = 192kHz	0
 b209	Scaler	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6684	Warning :  VGA DDC wait SCL idle timeout	0
 b236	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:1088	_D1_HOT_PLUG_LOW	0
 b236	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:1099	_D1_HOT_PLUG_LOW	0
-b236	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:408	_D1_HOT_PLUG_LOW	0
+b236	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:411	_D1_HOT_PLUG_LOW	0
 b243	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3282	Deep Color Charge Pump icp =	0
 b2f0	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1860	VSC change: Color Space, _COLOR_SPACE_YCBCR420	0
 b327	Measure	Kernel/Scaler/ScalerFunction/Code/ScalerMeasure.c:246	VGA off-line double check fail	1
@@ -421,7 +421,7 @@ b7e4	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Rotation.c:64	R_T
 b852	Audio	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:1742	00. DP Power Saving Audio : Idle Pattern Case	0
 b8be	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6147	Get RGB RESERVED RANGE	0
 b959	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:2645	###Origin usVTotal###	0
-b98f	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1268	DP Rx0 MST reset	0
+b98f	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1289	DP Rx0 MST reset	0
 b9a4	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:713	CEC TX FAKE Line Error Happened Orz.........	0
 ba10	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1349	_COLOR_DEPTH	0
 ba6b	Measure	Kernel/Scaler/ScalerFunction/Code/ScalerMeasure.c:208	VGA active count difference fail	1
@@ -502,11 +502,11 @@ d8a7	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:937	7. Fram
 d9b0	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1458	DVS	1
 daab	System	Kernel/System/Code/SysJudge.c:943	Input Timing HFreq	1
 dae5	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerIDomain.c:179	9. Set Capture usHWidth	0
-db47	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1278	DP Rx1 MST reset	0
+db47	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1299	DP Rx1 MST reset	0
 db5c	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1926	FRC Efficiency(%)	1
 db62	System	Kernel/System/Code/SysJudge.c:949	Input Timing VTotal	1
 dc32	System	Kernel/System/Code/SysSource.c:3862	0. Cable Status Chanaged A1	1
-dce6	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:979	7. DP Margin Link Long HPD	0
+dce6	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1000	7. DP Margin Link Long HPD	0
 dd13	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3985	7. TMDS Lane1 LE Max	0
 de0b	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:3370	7. DP Rebuild PHY	0
 de27	Audio	Kernel/System/Code/SysAudio.c:408	Audio Dac Ready	0
@@ -587,9 +587,9 @@ f7f3	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:1046	Flag Clear
 f841	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3980	9. Freq Check Pass => Pixel Clock	0
 f868	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:986	Error2-input faster/slower mis-match: DDEN	1
 f868	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:997	Error2-input faster/slower mis-match: DDEN	1
-f8c0	System	Kernel/System/Code/SysDP.c:208	HPD - Low	1
-f8c0	System	Kernel/System/Code/SysDP.c:292	HPD - Low	1
-f8c0	System	Kernel/System/Code/SysDP.c:422	HPD - Low	1
+f8c0	System	Kernel/System/Code/SysDP.c:211	HPD - Low	1
+f8c0	System	Kernel/System/Code/SysDP.c:295	HPD - Low	1
+f8c0	System	Kernel/System/Code/SysDP.c:425	HPD - Low	1
 f97d	System	Kernel/System/Code/SysSource.c:2922	7. Bingo Next Port!!!!!!!	1
 fabd	Scaler	Kernel/System/Code/SysMode.c:722	DRR not Get IVF	0
 fafe	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1691	Misc change: Color Depth	0

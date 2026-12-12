@@ -2074,6 +2074,7 @@ extern void AwtoBootConsole(void);
 #define AWTO_TMDS_STUCK_N                                       3       // one search round ~180 ms: pulse ~0.55 s into a stuck link
 #define AWTO_TMDS_HPD_MAX                                       2
 #define AWTO_TMDS_HPD_LOW_MS                                    110     // HDMI 1.4b: a source reads HPD low >= 100 ms as unplug
+#define AWTO_DP_LOW_SINCE_OFF                                   0xFFFF  // ScalerDpRx1BootHpd: cold boot, D1 HPD low since power-off (#446)
 #define AWTO_SW_EV_HPD_RECOVER                                  0xB0    // arg = port pulled low
 #define AWTO_SW_EV_HPD_RECOVER_UP                               0xB1    // arg = port high again (AWTO_TMDS_HPD_LOW_MS later, no wait)
 #if(_AWTO_TMDS_HPD_RECOVER == _ON)

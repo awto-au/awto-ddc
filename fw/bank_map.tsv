@@ -1724,6 +1724,7 @@ fn	_ScalerDpRx1AuxIntInitial	2	0x06f2	129
 fn	_ScalerDpRx1AuxPowerOnInitial	2	0x0773	265
 fn	_ScalerDpRx1AuxSet	2	0x5f0a	120
 fn	_ScalerDpRx1BeforeHpdToggleProc	0	0x42c2	227
+fn	_ScalerDpRx1BootHpd	0	0x7cf0	41
 fn	_ScalerDpRx1CDRCheck	4	0x6c88	166
 fn	_ScalerDpRx1ChangeDpcdVersion	2	0x087c	1152
 fn	_ScalerDpRx1ChangeHdcpDpcdCapability	2	0x5f82	31
@@ -2332,9 +2333,10 @@ fn	_SysAudioMuteProc	6	0x85bb	71
 fn	_SysAudioPowerProc	2	0x77e2	137
 fn	_SysCecHandler	8	0x9231	224
 fn	_SysColorHandler	0	0x521f	9
+fn	_SysDpBootHpd	0	0x3f2b	126
 fn	_SysDpCableDetection	0	0x5228	116
 fn	_SysDpCableStatus	0	0x529c	26
-fn	_SysDpDcOffHPDToggleProc	2	0x786b	22
+fn	_SysDpDcOffHPDToggleProc	2	0x606d	33
 fn	_SysDpJudgeHPDToggle	0	0x52b6	69
 fn	_SysDpRxHandler	0	0x52fb	66
 fn	_SysDpSourceKeepDetectingCheck	6	0x8602	10
@@ -2867,6 +2869,7 @@ fn	_vf_ladder_B	13	0x1759	158
 fn	_vf_record_A	14	0x17f7	377
 fn	_vf_record_B	13	0x17f7	377
 fn	_vo_at	11	0x8554	38
+stub	0__AwtoBootReason	0	0xa08a	8
 stub	0__AwtoConBusy	0	0xa212	8
 stub	0__AwtoConMode	0	0x3ed3	8
 stub	0__AwtoConStepRun	0	0xa21a	8
@@ -3485,7 +3488,6 @@ stub	2__ScalerGlobalOsdInitial	2	0xa277	8
 stub	2__ScalerGlobalResetProc	2	0xa27f	8
 stub	2__ScalerMDomainDisplayTimingGenCheck	2	0xa287	8
 stub	2__ScalerMDomainMemoryCheck	2	0xa1a7	8
-stub	2__ScalerMcuDdcRamEnable	2	0xa1af	8
 stub	2__ScalerMcuSetISPChannel	2	0xa1b7	8
 stub	2__ScalerMeasureInterlaceCheck	2	0xa1bf	8
 stub	2__ScalerMeasureTimingChange	2	0xa28f	8
@@ -3501,6 +3503,7 @@ stub	2__ScalerTimerWDInitial	2	0xa397	8
 stub	2__SysAudioGetAudioState	2	0xa29f	8
 stub	2__SysAudioInitial	2	0xa2a7	8
 stub	2__SysAudioMuteProc	2	0xa2af	8
+stub	2__SysDpBootHpd	2	0x70d8	8
 stub	2__SysMachineRequest	2	0xa2b7	8
 stub	2__SysModeSetFreeRun	2	0xa2bf	8
 stub	2__SysPowerInitial	2	0xa2c7	8
@@ -3653,10 +3656,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x3aab	8
-stub	5__AwtoVfPoll	5	0x94af	8
-stub	5__AwtoVfStart	5	0x47d4	8
-stub	5__AwtoVfWriteStart	5	0x51f8	8
+stub	5__AwtoVfArm	5	0x94af	8
+stub	5__AwtoVfPoll	5	0x47d4	8
+stub	5__AwtoVfStart	5	0x51f8	8
+stub	5__AwtoVfWriteStart	5	0xa3b1	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8
@@ -3670,6 +3673,7 @@ stub	5__ScalerDpGetLinkRate	5	0xa0b1	8
 stub	5__ScalerDpInitial	5	0xa0b9	8
 stub	5__ScalerGlobalIRQControl	5	0xa0c1	8
 stub	5__ScalerLDOPowerControl	5	0xa051	8
+stub	5__ScalerMcuDdcRamEnable	5	0x3aab	8
 stub	5__ScalerMemoryPowerControl	5	0xa0c9	8
 stub	5__ScalerOsdDrawWindow	5	0xa031	8
 stub	5__ScalerOsdWriteAllByte	5	0xa041	8
