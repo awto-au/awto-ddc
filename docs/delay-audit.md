@@ -26,6 +26,7 @@
 - `ScalerTimerDelayXms`, `ScalerTimerPollingFlagProc`, `ScalerTimerWaitForEvent`, timer events, panel T1..T6, backlight, saver frame schedules, key / sound / pump timing count Timer2 ms (`AwtoMs()` deadlines): same wall time at every clock by construction. [emu] Timer2 ms per wall ms 1.00020 (350.8), 0.99996 (175.4), 0.99976 (87.7) in a 2 s steady window.
 - Clock switches lose Timer2 time (24 changes in the panel scenario, about 4 ms each on the 7 MHz crystal step): whole-scenario Timer2 / wall = 0.995 [emu]; not a wait error.
 - Delay = spec - 10 % rows (panel T-values etc.): `docs/delays.md`; unchanged.
+- ACTIVE frame confirm limit (#467, `SysMachineConfirmArm`, `AwtoMs()` deadline; the inventory does not list it): waits for `AWTO_ACT_CONFIRM_IVS` (1) IVS edge at the measured rate, then one pass that pops a fresh off-line measure. Worst case = 1 frame (edge up to a frame after the arm) + 2 passes (edge seen; fresh pop) at `AWTO_PSTG_SLOW_MS` (20 ms, a longer pass logs its own slow-pass line); limit = 1.25 x that: 71 ms at 60 Hz, 75 at 50, 102 at 24. Expiry: 94 10 / 11 line (elapsed + limit), then the judge's reset to search (why 2F). No measured rate: limit 0. Replaces the SDK `_WAIT_TIME_TO_ACTIVE_*` timer (100 ms, no spec), removed.
 
 ## Findings and open decisions (2026-11-18/19)
 - Decision: delays are build-time constants from `AWTO_CLOCK_MHZ` (above); boot-time calibration deleted. Freed: code -1135 B, XDATA -2 B (map before / after).

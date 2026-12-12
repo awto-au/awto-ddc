@@ -321,16 +321,12 @@ void SysModeResetState(BYTE ucResetTarget)
             // Clear M Domain Ready Flag
             CLR_MODE_DISPLAY_SETTING_READY();
 
-            // Clear No Wait For Active Flag
-            CLR_MODE_NO_WAIT_FOR_ACTIVE();
-
             // Clear Mode Active Ready Flag
             CLR_MODE_ACTIVE_READY();
 
             SysModeSetFreeRun();
 
             AwtoSwEvent(AWTO_SW_EV_PROBE, 5);
-            ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_ACTIVE_STATE);
             ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_NOSIGNAL_STATE);
             ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_NOSUPPORT_STATE);
 
@@ -347,9 +343,6 @@ void SysModeResetState(BYTE ucResetTarget)
 
             // Clear M Domain Ready Flag
             CLR_MODE_DISPLAY_SETTING_READY();
-
-            // Set No Wait For Active Flag
-            SET_MODE_NO_WAIT_FOR_ACTIVE();
 
             // Clear Mode Active Ready Flag
             CLR_MODE_ACTIVE_READY();
@@ -389,13 +382,9 @@ void SysModeResetState(BYTE ucResetTarget)
             // Clear M Domain Ready Flag
             CLR_MODE_DISPLAY_SETTING_READY();
 
-            // Clear No Wait For Active Flag
-            CLR_MODE_NO_WAIT_FOR_ACTIVE();
-
             // Clear Mode Active Ready Flag
             CLR_MODE_ACTIVE_READY();
 
-            ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_ACTIVE_STATE);
             ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_NOSIGNAL_STATE);
             ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_NOSUPPORT_STATE);
 
@@ -417,14 +406,8 @@ void SysModeResetState(BYTE ucResetTarget)
             // Clear M Domain Ready Flag
             CLR_MODE_DISPLAY_SETTING_READY();
 
-            // Clear No Wait For Active Flag
-            CLR_MODE_NO_WAIT_FOR_ACTIVE();
-
             // Clear Mode Active Ready Flag
             CLR_MODE_ACTIVE_READY();
-
-            // Judge Reset Process
-            ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_ACTIVE_STATE);
 
             break;
 

@@ -81,7 +81,7 @@ def test_stage_patterns_match_decoder_lines():
              dict(S.STAGE_ROWS)["measure"]: (0xF1, 0x01, 62),
              dict(S.STAGE_ROWS)["display setting"]: (0xF1, 0x02, 97),
              dict(S.STAGE_ROWS)["colour"]: (0xF1, 0x03, 7),
-             dict(S.STAGE_ROWS)["ACTIVE wait tail"]: (0x94, 0x00, 134 << 16 | 133),
+             dict(S.STAGE_ROWS)["ACTIVE wait tail"]: (0x94, 0x01, 134 << 16 | 133),
              dict(S.STAGE_ROWS)["backlight on"]: (0x11, 0xE6, 120 << 16 | 295),
              dict(S.STAGE_ROWS)["stream on"]: (0x11, 0x34, 29 << 16 | 61),
              S.HPD_HIGH: (0xFA, 0x05, 1 << 8 | 1),

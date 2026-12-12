@@ -75,7 +75,7 @@ No timeout expired in either stage (0 `EXPIRED` lines in 10 boots); the 100 ms b
 | what | ms | kind | note |
 |---|---|---|---|
 | colour set-up (`UserCommonInterfaceAdjustColorP...` DEN_STOP 9..14, `UserAdjustContrast` DEN_STOP 15..16) | 30..32 (`stage:colour set-up`) | 2 frame waits | SDK colour path: candidate (issue) |
-| SDK ACTIVE timer | 100..115 ms, `ACTIVE wait:timer` | timer | #467: replaced by a frame confirm (`ACTIVE wait:timing confirmed by 2 IVS`); the timer stays as the fallback. The picture did wait for it: the background is forced until the first ACTIVE work, and the panel-ready check runs only after the timer |
+| ACTIVE frame confirm | `ACTIVE wait:timing confirmed by 1 IVS` | 1 IVS + a fresh measure | #467: the SDK 100 ms timer is removed; expiry = back to search, never ACTIVE unconfirmed. The picture waited for the old timer (background forced until the first ACTIVE work; panel-ready check only after it) |
 | panel video ready | 115 ms | panel T-chain | not shortened (panel sequence timings are out of scope) |
 | backlight on | eDP stream on, >= 120 ms from power-up | registry 127 minimum + stream on (Dan 2026-11-27) | camera-measured, docs/camera-lcd-timing.md |
 
@@ -95,6 +95,6 @@ No timeout expired in either stage (0 `EXPIRED` lines in 10 boots); the 100 ms b
 - FRC waits on unit 3 (3 IVS before FRC enable, 2 IVS single-frame-buffer, DVS waits, rotation reset 2 IVS, fine tune 2 DVS): no status bit proven, only the SDK count; measurement plan in #314.
 - Colour set-up 2 DEN_STOP (31 ms) and the interlace check 2 IVS: #314.
 - Auto-function pops (3 pairs of IVS): a done-bit poll would save ~half a frame each; regdb name + bound needed (#314).
-- ACTIVE tail 100 ms SDK timer: frame confirm since #467 (the timer is the fallback); panel video ready 115 ms, backlight at eDP stream on with `backlight_on_delay` 120 ms minimum (registry 127, Dan 2026-11-27), panel T1..T6: not touched (spec / by design).
+- ACTIVE tail: frame confirm since #467 (SDK timer removed); panel video ready 115 ms, backlight at eDP stream on with `backlight_on_delay` 120 ms minimum (registry 127, Dan 2026-11-27), panel T1..T6: not touched (spec / by design).
 - TMDS scan waits (DelayXms 6 / 2, video detect 45 + 20 ms polls, format detect 130 ms poll exits at 30..33 ms): scan, outside this task; the 46 + 21 ms EXPIRED video-detect polls are the first scan failing right after reset.
 - Unit 1 DDC/CI sleep trigger does not work (ddcutil sees no monitor on bus 18), so unit 1 was measured with ISP resets only.

@@ -815,7 +815,7 @@ STAGE_ROWS = (
     ("measure", r"^stage:measure took (\d+)ms"),
     ("display setting", r"^stage:display setting took (\d+)ms"),
     ("colour", r"^stage:colour set-up took (\d+)ms"),
-    ("ACTIVE wait tail", r"^ACTIVE wait:(?:timer|timing confirmed by \d+ IVS at) (\d+)ms"),     # SDK timer / frame confirm (#467)
+    ("ACTIVE wait tail", r"^ACTIVE wait:(?:timer|timing confirmed by \S+ IVS at) (\d+)ms"),     # SDK timer / frame confirm (#467)
     ("backlight on", r"^panel:backlight on\b(?:.*?(\d+)ms after power-up)?"),
     ("stream on", r"^panel:in \S+ for (\d+)ms->VIDEO:.*stream on"),
 )

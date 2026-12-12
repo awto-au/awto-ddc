@@ -2343,7 +2343,6 @@ fn	_SysDpSourceKeepDetectingCheck	6	0x8602	10
 fn	_SysEXINT0	C	0x14ac	137
 fn	_SysEXINT1	C	0x1535	112
 fn	_SysJudgeCheckStatus	2	0x7881	19
-fn	_SysJudgeGetActiveWaitTime	2	0x7894	81
 fn	_SysMachineCheck	2	0x78e5	509
 fn	_SysMachineConfirm	2	0x5fa1	204
 fn	_SysMachineConfirmArm	2	0xaea8	162
@@ -2905,7 +2904,6 @@ stub	0__AwtoSyncPushL	0	0xa112	8
 stub	0__AwtoSyncPushW	0	0xa2fa	8
 stub	0__AwtoSyncRow	0	0xa2d2	8
 stub	0__AwtoSyncSettle	0	0xa2f2	8
-stub	0__AwtoSyncTail	0	0xa2da	8
 stub	0__AwtoTmdsMemNote	0	0xa02a	8
 stub	0__AwtoTrimTask	0	0x3f23	8
 stub	0__AwtoWdtShow	0	0xa2ea	8

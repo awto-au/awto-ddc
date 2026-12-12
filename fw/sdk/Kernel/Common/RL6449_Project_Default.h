@@ -1059,24 +1059,7 @@
 // System Judge //
 //////////////////
 
-//-------------------------------------------------
-// System Display Setting Check Time Option
-//-------------------------------------------------
-#ifndef _WAIT_TIME_TO_ACTIVE_VGA
-#define _WAIT_TIME_TO_ACTIVE_VGA                                SEC(0.05)
-#endif
-
-#ifndef _WAIT_TIME_TO_ACTIVE_DVI
-#define _WAIT_TIME_TO_ACTIVE_DVI                                SEC(0.1)
-#endif
-
-#ifndef _WAIT_TIME_TO_ACTIVE_HDMI
-#define _WAIT_TIME_TO_ACTIVE_HDMI                               SEC(0.1)
-#endif
-
-#ifndef _WAIT_TIME_TO_ACTIVE_DP
-#define _WAIT_TIME_TO_ACTIVE_DP                                 SEC(0.1)
-#endif
+// #467: no ACTIVE wait time; SysJudge.c frame confirm (AWTO_ACT_CONFIRM_IVS)
 
 //--------------------------------------------------
 // System Support Timing Option
