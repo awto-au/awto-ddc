@@ -124,3 +124,7 @@ Existing sync lines stay (C1 / C6 / C2 / F0..F4 / FC / system machine); the new 
 
 ## DRAM log (#284 / #291: history in the DDR)
 - `_AWTO_DRAM_LOG` (default ON): ring = 32-line XDATA tail + DDR ring (docs/dram-log-design.md). Collapse, episodes, console and host decoders unchanged (`AwtoSyncAt`, `sync_log.read_ring` version 4).
+- Host read of the tail is not atomic (24-byte chunks over the debug link): `read_ring` re-reads the header after the tail and repeats the read (up to `RING_READ_TRIES` 6) when seq, head or wr + pend moved (#504).
+  - Else lines pushed during the read sit in slots the stale header maps to older positions: newer lines print before older ones, others vanish (`reset --synclog` reads mid-boot, right after the MCU reset).
+  - Still changing after every try: rows kept as read, `sync_log.py` exit code 4 (`RC_TORN`); `--json` saves nothing (the saver reads again); `dev.py` `_flash_synclog` re-reads (2 reads) and warns.
+  - `--dram` is not affected (DDR entries are written once, by index).

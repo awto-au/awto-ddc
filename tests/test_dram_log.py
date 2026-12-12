@@ -136,6 +136,49 @@ def test_read_ring_v4_without_a_ddr_reader_leaves_older_lines_unwritten():
     assert S.read_ring.dram_missing == 8
 
 
+def _tail_img(n: int, d: Ddr) -> bytes:
+    """firmware state with n lines written (line a = arg a), all in the DDR, the newest 32 in the tail"""
+    fill(d, n)
+    tail = {a % S.V4_TAIL: bytes([1, a & 0xFF, 0, 1, 0, 0, 0, a]) for a in range(max(0, n - S.V4_TAIL), n)}
+    return xdata_v4(seq=n, ep=0, head=n, pend=0, wr=n, tail=tail)
+
+
+def test_tail_pushed_during_the_read_is_read_again_in_order():
+    """#504: header read at 50 lines, tail chunks read after the firmware pushed 12 more: the stale header over newer slots
+    printed the newer lines before the older ones and lost lines. A header re-read after the tail catches it; the read repeats."""
+    d = Ddr()
+    img50 = _tail_img(50, d)
+    img62 = _tail_img(62, d)
+    reads = iter([img62, img50[:S.V4_HDR] + img62[S.V4_HDR:], img62[:S.V4_HDR], img62, img62[:S.V4_HDR]])
+    S.DDR_UNIT = d
+    try:
+        raw = S.read_ring(lambda a, n: next(reads)[:n], 0)
+    finally:
+        S.DDR_UNIT = None
+    h, _ = S.decode(raw, S.load_rows(ROOT / "fw/awto/sync.tsv"), whole=True)
+    assert not S.read_ring.torn
+    assert [e[1] for e in h["events"]] == [a & 0xFF for a in range(62)]
+
+
+def test_tail_still_changing_after_every_try_is_kept_and_flagged():
+    d = Ddr()
+    img50 = _tail_img(50, d)
+    img62 = _tail_img(62, d)
+    stale = img50[:S.V4_HDR] + img62[S.V4_HDR:]
+    calls = []
+
+    def rd(a, n):
+        calls.append(n)
+        return (stale if n > S.V4_HDR else img62[:S.V4_HDR])[:n]
+    S.DDR_UNIT = d
+    try:
+        raw = S.read_ring(rd, 0)
+    finally:
+        S.DDR_UNIT = None
+    assert S.read_ring.torn and raw is not None             # no line dropped, the caller is told
+    assert len(calls) == 1 + 2 * S.RING_READ_TRIES          # bounded: the ring header, then tail + header per try
+
+
 def test_saver_appends_by_absolute_index(tmp_path):
     s = U.Store("T1", tmp_path)
 
