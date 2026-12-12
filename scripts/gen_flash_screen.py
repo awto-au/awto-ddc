@@ -44,7 +44,7 @@ MOUTH_DEG = 38                          # half angle of the open mouth, mouth to
 
 def font_ids() -> dict[str, int]:
     """The text font's char -> font glyph id, from font_data.inc: the same table the firmware's osd_font_glyph reads."""
-    body = re.search(r"font_ids\[\d+\] = \{(.*?)\};", FONT_INC.read_text(), re.S).group(1)
+    body = re.search(r"font_ids\[\d+\] = \{(.*?)\};", FONT_INC.read_text(), re.DOTALL).group(1)
     return {ast.literal_eval(ch): int(n) for n, ch in re.findall(r"(\d+),\s*/\* (.+?) \*/", body)}
 
 

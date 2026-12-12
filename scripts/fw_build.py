@@ -177,7 +177,7 @@ def split_xseg(asm_dir: Path, compact: bool = False):
     xis = sum(area_sizes(r).get("XISEG", 0) for r in rels)
     reserved = [(hs[0][0], hs[0][0] + LIB_XSEG_MARGIN)] + ([(hs[0][1] - xis, hs[0][1])] if xis else [])
     old = XL.load(ROOT / XLAYOUT)
-    import vf_writer as VW                                   # the writer's XDATA never under the page engine's window (#427)
+    import vf_writer as VW  # the writer's XDATA never under the page engine's window (#427)
     rows, info = XL.place(old, sizes, hs, reserved, compact=compact, avoid={m: [VW.PROG_WIN] for m in VW.WINDOW_FREE})
     if len({(XL.PREFIX + m)[:XL.MAPW] for m in rows}) != len(rows):
         sys.exit("xdata layout: two module names share their first 29 characters (the map cuts area names to 32)")

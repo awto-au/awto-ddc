@@ -60,5 +60,6 @@ def test_explicit_alert_ignores_mute(monkeypatch, tmp_path):
     assert A.alert(5) is True and tone_calls(c)
 
 
-def test_auto_call_sites_pass_auto():
-    assert '"--wait", "--auto"' in (ROOT / "dev.py").read_text()
+def test_flash_alert_ignores_mute():
+    # Dan 2026-12-02 (5cda0eda): the flash tone always plays, so dev.py must not pass --auto
+    assert '"--auto"' not in (ROOT / "dev.py").read_text()

@@ -121,31 +121,32 @@ def pattern_probe(d, connector: str) -> int:
     if FT.FIFO.exists():
         FT.FIFO.unlink()
     import subprocess
-    proc = subprocess.Popen(["/usr/bin/python3", str(ROOT / "scripts/host_pattern.py"), "--connector", connector, "--fifo", str(FT.FIFO),
-                             "--initial", PATTERN], stdout=open(ROOT / "tmp/logs/host_pattern.out", "w"), stderr=subprocess.STDOUT)
-    try:
-        t = time.monotonic()
-        while time.monotonic() - t < PATTERN_DRAW_S:
-            pass
-        FT.pattern_cmd(" ".join(["solid"] + PATTERN.split()[1:]))   # host_pattern logs fullscreen / monitor on a command
-        regs("SDK mode")
-        n0 = lines(d, "SDK mode")
-        dcr(d, "SDK mode")
-        FT.cmd(d.io, 0x19)                               # AWTO_TC_MEM_FLASH: frame buffer, rotation off
-        t = time.monotonic()
-        while time.monotonic() - t < MODE_WAIT_S and FT.prd(d.io, FT.P5_AC) != 0x01:
-            pass
-        t = time.monotonic()
-        while time.monotonic() - t < CAPTURE_WAIT_S:
-            pass
-        regs("flash-frame")
-        n1 = lines(d, "flash-frame")
-        dcr(d, "flash-frame")
-        FT.cmd(d.io, FT.TC_SDK)
-        T.log(f"pattern probe: non-zero bursts SDK mode {n0}/6, flash-frame mode {n1}/6 (0 = the capture writes no picture)")
-    finally:
-        FT.pattern_cmd("quit")
-        proc.wait(timeout=3)
+    with open(ROOT / "tmp/logs/host_pattern.out", "w") as out:
+        proc = subprocess.Popen(["/usr/bin/python3", str(ROOT / "scripts/host_pattern.py"), "--connector", connector, "--fifo", str(FT.FIFO),
+                                 "--initial", PATTERN], stdout=out, stderr=subprocess.STDOUT)
+        try:
+            t = time.monotonic()
+            while time.monotonic() - t < PATTERN_DRAW_S:
+                pass
+            FT.pattern_cmd(" ".join(["solid"] + PATTERN.split()[1:]))   # host_pattern logs fullscreen / monitor on a command
+            regs("SDK mode")
+            n0 = lines(d, "SDK mode")
+            dcr(d, "SDK mode")
+            FT.cmd(d.io, 0x19)                               # AWTO_TC_MEM_FLASH: frame buffer, rotation off
+            t = time.monotonic()
+            while time.monotonic() - t < MODE_WAIT_S and FT.prd(d.io, FT.P5_AC) != 0x01:
+                pass
+            t = time.monotonic()
+            while time.monotonic() - t < CAPTURE_WAIT_S:
+                pass
+            regs("flash-frame")
+            n1 = lines(d, "flash-frame")
+            dcr(d, "flash-frame")
+            FT.cmd(d.io, FT.TC_SDK)
+            T.log(f"pattern probe: non-zero bursts SDK mode {n0}/6, flash-frame mode {n1}/6 (0 = the capture writes no picture)")
+        finally:
+            FT.pattern_cmd("quit")
+            proc.wait(timeout=3)
     return 0
 
 

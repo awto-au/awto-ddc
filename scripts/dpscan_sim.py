@@ -124,20 +124,17 @@ def main() -> int:
             m_.wr(lt, bytes([LT_PASS]))
             state["in"] = m_.wall_ms
             state["clk"] = m_.p.clk
-        return None
 
     def judge_in(m_, r):
         if state["in"] is not None:
             calls.append((state["in"], m_.wall_ms - state["in"]))
             clks.append(m_.p.clk - state["clk"])
             state["in"] = None
-        return None
 
     def wait_in(name):
         def f(m_, r):
             if state["in"] is not None:
                 waits.append((m_.wall_ms, name, r["a1"] & 0xFFFF))
-            return None
         return f
 
     m.stub("ScalerDpScanInputPort", scan_in)
@@ -145,7 +142,6 @@ def main() -> int:
     m.stub("SysSourceJudge", judge_in)
     for n in ("ScalerTimerDelayXms", "ScalerTimerPollingFlagProc"):
         m.stub(n, wait_in(n))
-    src = m.addr("g_ucSearchIndex")
     done = 0
     while done < a.instr:
         m.run(1_000_000)

@@ -18,7 +18,7 @@ from _log import log_line as _log_line
 from _repo import ROOT
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import chip_mem as CM  # noqa: E402
+import chip_mem as CM
 
 LOG = ROOT / "tmp/logs/wait_log.log"
 N = 64                      # AWTO_WAIT_N

@@ -1,7 +1,6 @@
 """Every unit EDID is RGB only (#435): no YCbCr bit a host could pick, checksums valid, host guard agrees."""
-import pytest
-
 import host_pixel_format as H
+import pytest
 from make_edid import build
 
 
