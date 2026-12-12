@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1467	11	0x404b	18
-const	_AwtoPutIniFlg_tName_10000_1564	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1468	11	0x404b	19
+const	_AwtoPutIniFlg_tName_10000_1565	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1445	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1446	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -324,7 +324,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1479	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1480	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -615,6 +615,7 @@ fn	_AwtoDdrNoteRead	5	0x03eb	44
 fn	_AwtoDdrNoteWrite	5	0x0af1	238
 fn	_AwtoDdrReadSpin	5	0x04d4	38
 fn	_AwtoDdrReadWait	5	0x04fa	120
+fn	_AwtoDdrSnap	1	0x60d7	114
 fn	_AwtoDdrUnwedge	5	0x0bdf	64
 fn	_AwtoDeadPortPoll	3	0x8c06	280
 fn	_AwtoDelayCnt	C	0x1d81	8
@@ -3647,6 +3648,7 @@ stub	5__AwtoConLogSync	5	0xa239	8
 stub	5__AwtoConLost	5	0xa241	8
 stub	5__AwtoConMode	5	0x6e56	8
 stub	5__AwtoDbgLinkSet	5	0xa2a9	8
+stub	5__AwtoDdrSnap	5	0x66ea	8
 stub	5__AwtoDemoOpen	5	0xa301	8
 stub	5__AwtoDiagConsole	5	0xa249	8
 stub	5__AwtoFlashDraw	5	0xa2b9	8
@@ -3691,10 +3693,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x66ea	8
-stub	5__AwtoVfPoll	5	0x79c4	8
-stub	5__AwtoVfStart	5	0x79cc	8
-stub	5__AwtoVfWriteStart	5	0x50e5	8
+stub	5__AwtoVfArm	5	0x79c4	8
+stub	5__AwtoVfPoll	5	0x79cc	8
+stub	5__AwtoVfStart	5	0x50e5	8
+stub	5__AwtoVfWriteStart	5	0x50ed	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8
