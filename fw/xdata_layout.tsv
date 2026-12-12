@@ -23,7 +23,6 @@ diag	0xd700	1652	55
 awto_settings_vcp	0xd700	1707	52
 delaycal	0xd700	1759	51
 awto_arith_arith	0xd700	1810	50
-ScalerDPRx1_SeptPhy	0xd700	1860	48
 ScalerSync	0xd700	1908	48
 awto_osd_font	0xd700	1956	43
 monitor	0xd700	1999	43
@@ -135,6 +134,7 @@ __ovl	0xe380	157	1
 flash_screen	0xe380	158	1
 info_card	0xe380	159	1
 osd_rot	0xe380	160	1
+ScalerDPRx1_SeptPhy	0xe380	161	60
 sync	0xe780	37	807
 ScalerCommonDebug	0xe780	844	363
 awto_settings_settings	0xe780	1207	327

@@ -22,6 +22,11 @@ void AwtoDpFrameClear(void)                     // scan failed / HPD toggled: th
     s_usAwtoDpFrameMs = 0;
 }
 
+unsigned char AwtoDpFrameKnown(void)            // a plausible measured period is held
+{
+    return (s_usAwtoDpFrameMs >= AWTO_DP_FRAME_MIN_MS) && (s_usAwtoDpFrameMs <= _DP_ONE_FRAME_TIME_MAX);
+}
+
 unsigned int AwtoDpOneFrameMs(void)             // 1 frame, never above the SDK's 23 Hz worst case
 {
     return AwtoDpMeasured();

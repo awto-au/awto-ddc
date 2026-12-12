@@ -1128,6 +1128,8 @@ extern void AwtoDpFrameSet(unsigned long ulVBs2BsCount);
 extern unsigned int AwtoDpTwoFramesMs(void);
 extern unsigned int AwtoDpOneFrameMs(void);
 extern void AwtoDpFrameClear(void);
+extern unsigned char AwtoDpFrameKnown(void);
+#define AWTO_DP_FRAME_KNOWN()                                   AwtoDpFrameKnown()
 #define AWTO_DP_TWO_FRAMES()                                    AwtoDpTwoFramesMs()
 #define AWTO_DP_ONE_FRAME()                                     AwtoDpOneFrameMs()
 #define AWTO_DP_FRAME_SET(n)                                    AwtoDpFrameSet(n)
@@ -1137,6 +1139,7 @@ extern void AwtoDpFrameClear(void);
 #define AWTO_DP_ONE_FRAME()                                     _DP_ONE_FRAME_TIME_MAX
 #define AWTO_DP_FRAME_SET(n)
 #define AWTO_DP_FRAME_CLEAR()
+#define AWTO_DP_FRAME_KNOWN()                                   1
 #endif
 // #438 DP Rx1 scan = state machine, one step per main-loop pass (ScalerDPRx1_SeptPhy.c). One MN_MEAS window (frames N, N + 1)
 // feeds display format, interlace check and stream clock (one block, B858..B85C, regdb).
@@ -1840,10 +1843,13 @@ extern void AwtoSyncFreq(void);
 #define AWTO_PH_OSD                                             2       // after ACTIVE: first OSD work / info card draw / console open
 #define AWTO_PH_CEC                                             3       // ScalerCecInitial / function on / block on
 #define AWTO_PH_DSTART                                          4       // before the M-domain set-up: variables / I-domain capture / D-domain capture
-#define AWTO_PH_N                                               5       // ids 1..4
+#define AWTO_PH_SCAN_A                                          5       // DP scan (#499, AwtoDpScanLog, every found source, not lapped): ms settle / MN meas / meas 2 / display format
+#define AWTO_PH_SCAN_B                                          6       // ms stream clock 1 / stream clock 2 / vblank / FIFO
+#define AWTO_PH_N                                               5       // lap arrays: ids 1..4
 extern void AwtoLapStart(unsigned char ucPh);
 extern void AwtoLap(unsigned char ucPh, unsigned char ucPart);
 extern void AwtoPhasePush(unsigned char ucPh);
+extern void AwtoDpScanLog(unsigned char __xdata *pucSub);
 extern void AwtoSyncPushOnce(unsigned char ucSlot, unsigned char ucId, unsigned char ucArg, unsigned long ulVal);
 extern void AwtoSyncFreqMove(unsigned long ulOldmHz);
 // Input-sync timeline (docs/input-sync-timeline.md, sync.tsv rows F0..FC): one line per stage / decision, durations in the value
