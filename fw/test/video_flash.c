@@ -880,6 +880,9 @@ static void VfStepEngine(void)                          // the whole write phase
     g_stAwtoVfw.ucHdrRec = s_ucVfHdrRec;
     g_stAwtoVfw.usNsec = s_usVfNsec;
     AwtoConVfRow();                                     // progress row for the copy (console bank: every bank is intact here)
+#if(_AWTO_DRAM_LOG == _ON)
+    AwtoDlFlush(AWTO_SYNC_TAIL);                        // the run ends in a reset: pending lines to the DDR now, else they fill the next boot's tail (#428)
+#endif
     AwtoFlashWrBegin();                                 // in-spec SPI clock for SE / WRSR / byte programs (bank 12)
     w = VfCall(VFW_OP_RUN);
     AwtoFlashWrEnd();

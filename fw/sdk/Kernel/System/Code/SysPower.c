@@ -41,6 +41,7 @@
 //****************************************************************************
 volatile StructPowerInfoType isr_g_stPowerInfo;
 static __xdata BYTE s_ucAcOnNoCut;              // #478: SysPowerInitial left the groups powered (boot target NORMAL)
+static __xdata BYTE s_ucMemEarly;               // #428: memory powered up in SysPowerInitial (boot target NORMAL); the AC_ON_TO_NORMAL switch skips its ON
 static __xdata BYTE s_ucIoscTrimmed;            // SysPowerIoscTrim done this boot (cleared with the chip reset in SysPowerInitial)
 
 //****************************************************************************
@@ -102,6 +103,15 @@ void SysPowerInitial(void)
     // Initial LDO Voltage Output
     AWTO_BPROF(0x36);
     ScalerLDOPowerControl(_POWER_STATUS_AC_ON);
+
+#if(_MEMORY_TYPE_CONFIG != _NO_MEMORY)
+    // #428: the DC serves the MCU log port only some ms after the PHY set-up: start it here, before the EDID load, not at the first system pass
+    if(UserCommonNVRamGetSystemData(_MONITOR_POWER_STATUS) == _ON)
+    {
+        ScalerMemoryPowerControl(_ON);
+        s_ucMemEarly = 1;
+    }
+#endif
 
     ///////////////////
     // Load EDID     //
@@ -258,7 +268,10 @@ void SysPowerInitial(void)
     //////////////////////
 
 #if(_MEMORY_TYPE_CONFIG != _NO_MEMORY)
-    ScalerMemoryPowerControl(_OFF);
+    if(s_ucMemEarly == 0)
+    {
+        ScalerMemoryPowerControl(_OFF);
+    }
 
 #if((_DDR1_PHASE_CALIBRATION == _ON) || (_SDRAM_PHASE_CALIBRATION == _ON))
     CLR_FIRST_AUTOK_STATUS();
@@ -309,6 +322,7 @@ void SysPowerSwitch(EnumPowerAction enumSwitch)
     if(enumSwitch != _POWER_ACTION_AC_ON_TO_NORMAL)
     {
         s_ucAcOnNoCut = 0;                      // #478: any other first switch cuts / restores as the SDK does
+        s_ucMemEarly = 0;
     }
     if((enumSwitch == _POWER_ACTION_NORMAL_TO_PS) || (enumSwitch == _POWER_ACTION_NORMAL_TO_OFF) || (enumSwitch == _POWER_ACTION_AC_ON_TO_OFF))
     {
@@ -616,7 +630,11 @@ void SysPowerSwitch(EnumPowerAction enumSwitch)
 #endif
 #if(_MEMORY_TYPE_CONFIG != _NO_MEMORY)
             {
-                ScalerMemoryPowerControl(_ON);
+                if(s_ucMemEarly == 0)
+                {
+                    ScalerMemoryPowerControl(_ON);
+                }
+                s_ucMemEarly = 0;
             }
 #endif
             // Clear Source Ready Flag
