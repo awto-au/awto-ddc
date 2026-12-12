@@ -802,7 +802,6 @@ void SysPowerIoscTrim(void)
     if(s_ucIoscTrimmed == 0)
     {
         s_ucIoscTrimmed = 1;
-        AWTO_BPROF(0x36);
         ScalerIOSCTrimming();
     }
 #endif
