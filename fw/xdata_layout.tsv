@@ -60,6 +60,7 @@ RTD2014OsdFunc	0xd700	2758	9
 cec_msg	0xd700	2767	9
 RL6449_Series_Scaling	0xd700	2776	8
 ScalerDP_SeptPhy	0xd700	2784	8
+saver	0xd700	2792	8
 ScalerDisplay	0xd700	2800	7
 awto_reg_burst	0xd700	2807	7
 OsdChange2BitColor	0xd700	2814	6
@@ -126,12 +127,10 @@ osd_rot	0xe380	43	1
 ScalerMDomain	0xe380	44	137
 console	0xe380	181	68
 fastsw	0xe580	0	171
-sync	0xe780	37	773
-ScalerCommonDebug	0xe780	810	363
-SysJudge	0xe780	1173	18
-saver	0xe780	1191	9
+sync	0xe780	37	772
+ScalerCommonDebug	0xe780	809	363
+console_log	0xe780	1172	64
 con_text	0xe780	1239	158
-console_log	0xe780	1397	60
 selector	0xe780	1457	36
 log_fmt	0xe780	1493	18
 osd_cards	0xe780	1511	8
@@ -148,3 +147,4 @@ wdt	0xe780	3177	30
 freq	0xe780	3207	41
 awto_osd_font	0xe780	3248	43
 RL6449_Series_DPRx1	0xe780	3299	92
+SysJudge	0xe780	3391	13

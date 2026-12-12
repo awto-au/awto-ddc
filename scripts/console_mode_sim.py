@@ -4,9 +4,9 @@
 usage: console_mode_sim.py BIN MAP
   Until signal: the console that opened itself is up at ACTIVE, closes AWTO_CON_HOLD_MS after it (ring event E0 0C once);
                 a key (UP) closes it at once, event E0 0B, nothing else happens (no menu, no backlight bar).
-  Always: still open long after the hold, no close event.   Off: never opens.
+  Always: still open long after the hold, no close event; test cmd 0x27 closes it, logged E0 0F (#472).   Off: never opens.
   After sync: no console open / step / open event before ACTIVE; open after it, still open past the Until hold, closes
-              AWTO_CON_AFTER_HOLD_MS after ACTIVE (E0 0E once); UP closes it at once (E0 0B). No signal: never opens (Until does).
+              AWTO_CON_AFTER_HOLD_MS after ACTIVE (E0 0E once); UP closes it at once (E0 0B). No signal: opens at the settled episode, as Until signal.
 Exit 1 on any failed check. Log: ./tmp/logs/console_mode_sim.log
 """
 import argparse
@@ -25,8 +25,9 @@ OFF, UNTIL, ALWAYS, AFTER = 0, 1, 2, 3
 EV_CONSOLE = 0xCA                         # AWTO_SYNC_EV_CONSOLE: the console opened by itself
 SYNC_OPEN_REQ = 10                        # StAwtoSync.ucOpenReq offset (RL6449_Project.h)
 SETTLED_S = 4.0                           # no-signal episode settled (Until signal control opens ~2.8 s), before power saving
-NOSIG_S = 12.0                            # no-signal boot watched this long: Until signal opens at the settled no-signal (control)
-EV_SEL, EV_CON_KEY, EV_CON_DONE, EV_CON_AFTER = 0xE0, 0x0B, 0x0C, 0x0E
+NOSIG_S = 12.0                            # late signal: ACTIVE within this
+EV_SEL, EV_CON_KEY, EV_CON_DONE, EV_CON_AFTER, EV_CON_HOST = 0xE0, 0x0B, 0x0C, 0x0E, 0x0F
+DIAG, TESTCMD_OFF, CMD_CLEAR = 0xF6D0, 0x28, 0x27   # isr_g_stAwtoDiag.ucTestCmd; 0x27 = clear (dbg_link.py CMD_CLEAR)
 A0, IDLE = 0xFF09, 0xF8                   # key ADC cells (deadport_sim.py)
 KEY_UP = (A0, 0x38)
 STEP_S = 0.1                              # poll step for the ACTIVE edge: the hold is 3 s, so 0.1 s resolves it
@@ -43,6 +44,11 @@ def const(name: str) -> int:
 
 HOLD_S = const("AWTO_CON_HOLD_MS") / 1000.0
 AFTER_S = const("AWTO_CON_AFTER_HOLD_MS") / 1000.0
+
+
+def test_cmd(bus, c: int):
+    bus.m.wr(DIAG + TESTCMD_OFF, bytes([c]))       # as the debug-link write (dbg_link.py); the main loop takes it next pass
+    bus.wait(0.5)
 
 
 def main() -> int:
@@ -141,6 +147,10 @@ def main() -> int:
         check("always: no close event", not [ev for ev, _ in evs if ev in (EV_CON_KEY, EV_CON_DONE)])
         tap(KEY_UP)
         check("always: a key does not close it", is_open())
+        n0 = len(evs)
+        test_cmd(bus, CMD_CLEAR)
+        check("host clear: test cmd 0x27 closed the console", not is_open())
+        check("host clear: the close is logged once (E0 0F, #472)", [ev for ev, _ in evs[n0:]] == [EV_CON_HOST], f"events {evs[n0:]}")
 
     bus, evs, is_open, tap, active_at = run(OFF)
     t_act = active_at()
@@ -176,26 +186,23 @@ def main() -> int:
         check("after key: UP closed the console at once", not is_open(), f"events {evs}")
         check("after key: event 'closed by a key'", [ev for ev, _ in evs if ev in (EV_CON_KEY, EV_CON_DONE, EV_CON_AFTER)] == [EV_CON_KEY], f"events {evs}")
 
-    for mode, name in ((UNTIL, "until"), (AFTER, "after")):
+    for mode, name in ((UNTIL, "until"), (AFTER, "after")):      # no signal: both show the console at the settled episode (Dan 2026-12-12)
         bus, evs, is_open, tap, active_at = run(mode, signal=False)
         seen = []
-        if mode == AFTER:
-            active_at(limit_s=SETTLED_S, seen=seen)
-            req = bus.m.rd(bus.addr("g_stAwtoSync") + SYNC_OPEN_REQ)[0]
-            check("no signal after: settled, no open request pending (loop stays paced)", req == 0, f"mode {bus.mode_state()}, ucOpenReq {req}")
-        if mode == AFTER:
-            bus.hdmi.present = True                     # the source comes back in the settled no-signal episode
-            t_act = active_at(limit_s=NOSIG_S)
-            bus.wait(1.0)
-            check("late signal after: ACTIVE, then the console opens (re-armed)", t_act is not None and is_open(),
-                  f"ACTIVE {t_act}, mode {bus.mode_state()}, events {evs}")
-            continue
-        t_act = active_at(limit_s=NOSIG_S, seen=seen)
+        t_act = active_at(limit_s=SETTLED_S, seen=seen)
         check(f"no signal {name}: never ACTIVE", t_act is None, f"mode {bus.mode_state()}")
-        if mode == UNTIL:
-            check("no signal until: console opened (control)", bool(seen), f"events {evs}")
-        else:
-            check("no signal after: console never opened", not seen and not [ev for ev, _ in evs if ev == EV_CONSOLE], f"open at {seen[:5]}, events {evs}")
+        check(f"no signal {name}: console opened at the settled episode", bool(seen), f"events {evs}")
+        req = bus.m.rd(bus.addr("g_stAwtoSync") + SYNC_OPEN_REQ)[0]
+        check(f"no signal {name}: no open request pending (loop stays paced)", req == 0, f"ucOpenReq {req}")
+        if mode == AFTER:
+            bus.hdmi.present = True                     # the source comes back: the console stays, closes its hold after ACTIVE
+            t_act = active_at(limit_s=NOSIG_S)
+            check("late signal after: ACTIVE, console still open", t_act is not None and is_open(), f"ACTIVE {t_act}, events {evs}")
+            if t_act is not None:
+                bus.wait(AFTER_S + 1.0)
+                shut = [t for ev, t in evs if ev == EV_CON_AFTER]
+                check("late signal after: closed once, its hold after ACTIVE", not is_open() and len(shut) == 1 and AFTER_S - 0.1 <= shut[0] - t_act <= AFTER_S + 1.0,
+                      f"ACTIVE {t_act:.2f}, events {evs}")
 
     say(f"{'FAIL' if fails else 'PASS'} console_mode_sim {a.bin.name}: {len(fails)} failed")
     return 1 if fails else 0

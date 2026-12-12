@@ -113,6 +113,9 @@ static __xdata BYTE s_ucLnWaitSeq;              // newest line the live draw wai
 static __xdata WORD s_usLnHid;                  // console backfill: lines between the episode start row drawn first and the backfill
 static __xdata BYTE s_ucLnLaps;                 // its AwtoSyncAt laps (g_ucAwtoAtLaps while that row draws)
 static __xdata BYTE s_ucLnJumpSeq;              // the backfill's first line (after that start row)
+static __xdata BYTE s_ucConWrapI;               // != 0: a wrapped line's second row is due, its first row's characters (#463)
+static __xdata BYTE s_ucConWrapJ;               // its last joined line (s_ucLnJ of the first row)
+#define AWTO_CON_CELLS_PASS AWTO_T_MAXCOLS      // console cells per main-loop pass (#463): one row or one roll + title
 
 static void AwtoPutReal(void)                   // 13 cells: ' ' + host clock "HH:MM:SS.mmm", or 'u' + uptime of the line's boot
 {
@@ -210,7 +213,8 @@ static BYTE AwtoLnJoins(BYTE __xdata *puc, BYTE ucSeq)
 {
     BYTE __xdata *pucN;
 
-    if((s_ucLnJoinOk == 0) || (s_ucLnWide == 0) || (AWTO_SYNC_NEXT(ucSeq) == g_stAwtoSync.ucSeq) || (AWTO_LN_LEADS(puc[0], puc[1]) == 0))
+    if((s_ucLnJoinOk == 0) || (s_ucLnWide == 0) || (AWTO_SYNC_NEXT(ucSeq) == g_stAwtoSync.ucSeq) || (AWTO_LN_LEADS(puc[0], puc[1]) == 0) ||
+       ((s_ucConWrapI != 0) && (ucSeq == s_ucConWrapJ)))   // a wrapped line's second row: the joins of its first row, no newer line
     {
         return 0;
     }
@@ -428,8 +432,29 @@ static __xdata BYTE s_ucLogFull;                // 0 = first lap: rows below the
 
 static __xdata BYTE s_ucConSyncSeq;             // #139: sync ring seq the log has shown up to
 
+// #463 per-pass cell budget: a step (map roll + title, one log row) draws only if its cells fit what this pass has left;
+// the first step of a pass always draws. Pass = the diag heartbeat (one count per main-loop pass).
+static __xdata BYTE s_ucConPass;                // heartbeat low byte the budget belongs to
+static __xdata BYTE s_ucConCells;               // cells left this pass
+
+static bit AwtoConSpend(BYTE ucN)               // 1 = ucN cells taken from this pass's budget; 0 = next pass
+{
+    if(s_ucConPass != (BYTE)isr_g_stAwtoDiag.usHeartbeat)
+    {
+        s_ucConPass = (BYTE)isr_g_stAwtoDiag.usHeartbeat;
+        s_ucConCells = AWTO_CON_CELLS_PASS;
+    }
+    else if(ucN > s_ucConCells)
+    {
+        return 0;
+    }
+    s_ucConCells = (ucN >= s_ucConCells) ? 0 : (BYTE)(s_ucConCells - ucN);
+    return 1;
+}
+
 void AwtoConLogInit(void)
 {
+    s_ucConWrapI = 0;
     s_ucLogHead = 0;
     s_ucLogFull = 0;
     s_ucPanelCol = AWTO_LOG_COL;
@@ -473,7 +498,7 @@ void AwtoConLogInit(void)
     }
 #endif
     s_ucConT0Ok = 0;
-    AwtoConLogSync();
+    AwtoConSpend(AWTO_CON_CELLS_PASS);          // the open drew the title + header: the backfill starts next pass
 }
 
 static void AwtoConLogStart(void)               // next log row: compose with AwtoPut*, then AwtoConLogEnd
@@ -491,6 +516,7 @@ static void AwtoConLogStart(void)               // next log row: compose with Aw
 // #416: the flash-in-video writer copy writes "flash write: sector k / n" into the next main-page log row while EA = 0 (no console
 // code runs then): its OSD address, cell bytes and glyphs are latched here, before the write phase. Console closed / row off view: off.
 extern WORD osd_tc_cells_at(BYTE ucRow, BYTE ucCell, BYTE ucN, BYTE ucStyle, BYTE __xdata *pucOut);
+static void AwtoConLogPast(void);
 static const __code char tAwtoVfPgText[] = VFW_PG_TEXT;
 static const __code char tAwtoVfPgDig[] = "0123456789/ ";
 void AwtoConVfRow(void)
@@ -504,6 +530,14 @@ void AwtoConVfRow(void)
     if(d_s_ucConOpen != AWTO_CON_MAIN)
     {
         return;
+    }
+    if(s_ucConWrapI != 0)                       // a wrapped line's second row not drawn yet: its row is the writer's
+    {
+        s_ucLnJ = s_ucConWrapJ;
+        AwtoConLogPast();
+        s_ucConWrapI = 0;
+        s_ucLogHead++;
+        ucRow++;
     }
     if((ucRow >= s_ucConFirst + AWTO_VIEW_ROWS) || (ucRow >= AWTO_CON_ROWS))  // next row off view / past the map: the last row in view instead
     {
@@ -526,50 +560,43 @@ void AwtoConVfRow(void)
     g_stAwtoVfw.ucPgOn = 1;
 }
 
-// Main page: 1 = the next log row is in view (rolled up one row if it was below); 0 = map end, full redraw requested.
-static bit AwtoConLogRoom(void)
+// Main page: 1 = log row s_ucLogHead + ucDown is in view (rolled up one row if it was below); 0 = not this pass (budget) or
+// map end (s_ucConRedraw: full redraw requested).
+static bit AwtoConLogRoom(BYTE ucDown)
 {
-    if((d_s_ucConOpen != AWTO_CON_MAIN) || (AWTO_LOG_ROW0 + s_ucLogHead < s_ucConFirst + AWTO_VIEW_ROWS))
+    if((d_s_ucConOpen != AWTO_CON_MAIN) || (AWTO_LOG_ROW0 + s_ucLogHead + ucDown < s_ucConFirst + AWTO_VIEW_ROWS))
     {
         return 1;
     }
-    if((AWTO_LOG_ROW0 + s_ucLogHead < AWTO_CON_ROWS) && (osd_tc_scroll(s_ucConFirst + 1) != s_ucConFirst))
+    if(AWTO_LOG_ROW0 + s_ucLogHead + ucDown < AWTO_CON_ROWS)
     {
-        s_ucConFirst++;
-        AwtoConTitleBar();                      // title over the new top row (its log line scrolls off)
-        return 1;
+        if(AwtoConSpend(AWTO_T_MAXCOLS) == 0)
+        {
+            return 0;
+        }
+        if(osd_tc_scroll(s_ucConFirst + 1) != s_ucConFirst)
+        {
+            s_ucConFirst++;
+            AwtoConTitleBar();                  // title over the new top row (its log line scrolls off)
+            return 1;
+        }
     }
     s_ucConRedraw = 1;                          // roll-up limit (map rows, 12-bit base): redraw from the ring
     return 0;
 }
 
-// Main-page log line wider than a row (s_bAwtoOver): the row is drawn up to its last space, the line composed again with that
-// part dropped and the rest continued on the next row at the text column. Two rows at most (gen_awto_sync.py checks the
-// texts). No locals: under AwtoConLogSync (deep DATA path), the second AwtoSyncLine is one level down only.
+// Main-page log line wider than a row (s_bAwtoOver): the row is drawn up to its last space (fw/osd/conwrap.c); a later pass
+// (#463 budget) composes the line again with s_ucConWrapI characters dropped, the rest on the next row at the text column
+// (AwtoConWrapRest). Two rows at most (gen_awto_sync.py checks the texts).
 static void AwtoConWrapLine(void)
 {
     s_bAwtoWrap = 0;
     s_bAwtoOver = 0;
-    if(AWTO_LOG_ROW0 + s_ucLogHead + 1 >= s_ucConFirst + AWTO_VIEW_ROWS)
-    {
-        if((AWTO_LOG_ROW0 + s_ucLogHead + 1 >= AWTO_CON_ROWS) || (osd_tc_scroll(s_ucConFirst + 1) == s_ucConFirst))
-        {
-            s_ucConRedraw = 1;                  // map end: the row is clipped until the redraw (next pass) shows the line
-            return;
-        }
-        s_ucConFirst++;                         // title bar redrawn by AwtoConLogEnd (the row buffer is in use here)
-    }
-    // s_ucLogI = characters to drop on the second pass (free: tail lines never wrap); the break itself: fw/osd/conwrap.c
-    AwtoTextAt(s_ucPanelRow, s_ucPanelCol, s_pcAwtoRow, AwtoConWrapBreak(s_pcAwtoRow, d_s_ucAwtoLen, AWTO_LOG_TXT0, &s_ucLogI), s_ucLnStyle);
-    for(d_s_ucAwtoLen = 0; d_s_ucAwtoLen < AWTO_LOG_TXT0; d_s_ucAwtoLen++)
-    {
-        s_pcAwtoRow[d_s_ucAwtoLen] = ' ';
-    }
-    s_ucPanelRow++;
-    s_bAwtoSkip = 1;
-    AwtoSyncLine(s_ucConSyncSeq);
-    s_bAwtoSkip = 0;
-    s_bAwtoOver = 1;                            // AwtoConLogSync: one wrapped line per call (each costs two compositions)
+    AwtoTextAt(s_ucPanelRow, s_ucPanelCol, s_pcAwtoRow, AwtoConWrapBreak(s_pcAwtoRow, d_s_ucAwtoLen, AWTO_LOG_TXT0, &s_ucConWrapI), s_ucLnStyle);
+    s_ucConWrapJ = s_ucLnJ;
+    s_ucLnJoinOk = 0;
+    g_ucAwtoAtLaps = 0;
+    AwtoRowStart();
 }
 
 static void AwtoConLogEnd(void)
@@ -580,11 +607,7 @@ static void AwtoConLogEnd(void)
         AwtoTextLine(0, s_ucLnStyle);
         if(s_ucPanelRow != AWTO_LOG_ROW0 + s_ucLogHead)
         {
-            s_ucLogHead++;
-            if(s_ucPanelRow + 1 == s_ucConFirst + AWTO_VIEW_ROWS)
-            {
-                AwtoConTitleBar();              // AwtoConWrapLine may have rolled the map up under the title
-            }
+            s_ucLogHead++;                      // a wrapped line's second row (AwtoConWrapRest)
         }
         s_ucLogHead++;
         return;
@@ -634,11 +657,73 @@ static void AwtoConLogTail(void)
 }
 
 #define AWTO_LOG_EV(s)      (AwtoSyncAt(s)[0])
+static void AwtoConLogPast(void)                // the ring past the row's line (+ its joined lines) / from the start row to the backfill
+{
+    s_ucLnJoinOk = 0;
+    s_ucConSyncSeq = (s_usLnHid != 0) ? s_ucLnJumpSeq : AWTO_SYNC_NEXT(s_ucLnJ);
+    s_usLnHid = 0;
+    g_ucAwtoAtLaps = 0;
+}
+
+static void AwtoConLogNext(void)                // after a row's compose: past its lines, the host-time tail, draw
+{
+    AwtoConLogPast();
+    if((s_ucConSyncSeq != g_stAwtoSync.ucSeq) && (AWTO_LOG_EV(s_ucConSyncSeq) == AWTO_SYNC_EV_HOSTFW) &&
+       (AWTO_LOG_EV(AWTO_SYNC_BACK(s_ucConSyncSeq, 1)) == AWTO_SYNC_EV_HOST))
+    {
+        AwtoConLogTail();
+    }
+    AwtoConLogEnd();
+    s_bAwtoOver = 0;
+}
+
+// Second row of a wrapped line (AwtoConWrapLine), a later pass: the line composed again, its first row's characters dropped.
+// No locals: under AwtoConLogSync (deep DATA path).
+static void AwtoConWrapRest(void)
+{
+    if(AwtoConLogRoom(1) == 0)
+    {
+        if(s_ucConRedraw != 0)                  // map end: the redraw shows the line
+        {
+            s_ucLnJ = s_ucConWrapJ;
+            AwtoConLogPast();
+            s_ucConWrapI = 0;
+            s_ucLogHead++;
+        }
+        return;
+    }
+    if(AwtoConSpend(AWTO_LOG_W_MAIN) == 0)
+    {
+        return;
+    }
+    AWTO_WDT_FEED(AWTO_WDT_S_CONLINE);
+    AwtoConLogStart();
+    s_bAwtoWrap = 0;
+    s_ucPanelRow++;
+    AwtoPutCol(AWTO_LOG_TXT0);
+    g_ucAwtoAtLaps = (s_usLnHid != 0) ? s_ucLnLaps : 0;
+    s_ucLnJoinOk = 1;
+    s_ucLogI = s_ucConWrapI;
+    s_bAwtoSkip = 1;
+    AwtoSyncLine(s_ucConSyncSeq);
+    s_bAwtoSkip = 0;
+    s_ucConWrapI = 0;                           // after the compose: AwtoLnJoins stops at s_ucConWrapJ while it is set
+    AwtoConLogNext();
+}
+
 void AwtoConLogSync(void)                       // #139: new sync ring lines, one log row each (same decoder as the selector)
 {
     if((AWTO_CON_LIVE() == _FALSE) || (g_ucAwtoMapBTo != 0))
     {
         return;                                 // #162 s3: a fast switch's frame checks first; a map B card draw (#357): the OSD poll draws the lines after
+    }
+    if(s_ucConWrapI != 0)
+    {
+        if((d_s_ucConOpen == AWTO_CON_MAIN) && (AwtoConLost() == 0))
+        {
+            AwtoConWrapRest();
+        }
+        return;
     }
     while((s_ucConSyncSeq != g_stAwtoSync.ucSeq) && (AWTO_LOG_EV(s_ucConSyncSeq) == 0))
     {
@@ -654,9 +739,9 @@ void AwtoConLogSync(void)                       // #139: new sync ring lines, on
         {
             return;                             // its fw line is pushed next (AwtoHtSync): both on one row then
         }
-        if(AwtoConLogRoom() == 0)
+        if(AwtoConLogRoom(0) == 0)
         {
-            return;                             // the redraw backfills it
+            return;                             // next pass (budget) / the redraw backfills it
         }
         g_ucAwtoAtLaps = (s_usLnHid != 0) ? s_ucLnLaps : 0;     // the start row drawn first may be past a seq wrap
         s_ucLnJoinOk = 1;
@@ -671,30 +756,29 @@ void AwtoConLogSync(void)                       // #139: new sync ring lines, on
             g_ucAwtoAtLaps = 0;
             return;
         }
-        AWTO_WDT_FEED(AWTO_WDT_S_CONLINE);      // bounded: <= AWTO_SYNC_N lines (a map-full redraw backfills AWTO_LOG_REDRAW_N in one pass)
+        if(AwtoConSpend(AWTO_LOG_W_MAIN) == 0)
+        {
+            s_ucLnJoinOk = 0;
+            g_ucAwtoAtLaps = 0;
+            return;                             // the map roll took this pass's budget
+        }
+        AWTO_WDT_FEED(AWTO_WDT_S_CONLINE);      // bounded: one row per call
         AwtoConLogStart();
         AwtoSyncLine(s_ucConSyncSeq);
         if(s_bAwtoOver != 0)
         {
-            AwtoConWrapLine();
+            AwtoConWrapLine();                  // first row now, the rest on a later pass
+            return;
         }
-        s_ucLnJoinOk = 0;
-        s_ucConSyncSeq = (s_usLnHid != 0) ? s_ucLnJumpSeq : AWTO_SYNC_NEXT(s_ucLnJ);    // past the joined lines / from the start row to the backfill
-        s_usLnHid = 0;
-        g_ucAwtoAtLaps = 0;
-        if((s_ucConSyncSeq != g_stAwtoSync.ucSeq) && (AWTO_LOG_EV(s_ucConSyncSeq) == AWTO_SYNC_EV_HOSTFW) &&
-           (AWTO_LOG_EV(AWTO_SYNC_BACK(s_ucConSyncSeq, 1)) == AWTO_SYNC_EV_HOST))
-        {
-            AwtoConLogTail();
-        }
-        AwtoConLogEnd();
-        s_bAwtoOver = 0;
+        AwtoConLogNext();
     }
 }
 
-unsigned char AwtoConBusy(void)                 // loop pacing: the open log has lines it can draw now (one per pass); an idle open console sleeps
+unsigned char AwtoConBusy(void)                 // loop pacing: the open log has rows it can draw (one step per pass); an idle open console sleeps
 {
-    return (d_s_ucConOpen == AWTO_CON_MAIN) && (s_ucConSyncSeq != g_stAwtoSync.ucSeq) && (AWTO_CON_LIVE() != _FALSE) && (AwtoConLost() == 0) && (AwtoConLogRoom() != 0);
+    return (d_s_ucConOpen == AWTO_CON_MAIN) && ((s_ucConSyncSeq != g_stAwtoSync.ucSeq) || (s_ucConWrapI != 0)) && (AWTO_CON_LIVE() != _FALSE) &&
+           (AwtoConLost() == 0) && (((s_ucConPass == (BYTE)isr_g_stAwtoDiag.usHeartbeat) && (s_ucConCells < AWTO_LOG_W_MAIN)) ||
+           (AwtoConLogRoom(s_ucConWrapI != 0) != 0));
 }
 
 #endif//#if(_OSD_TYPE == _REALTEK_2014_OSD)

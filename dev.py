@@ -1875,7 +1875,8 @@ def _video_flash_run(n: str, u: dict, extra: list[str], isp_verify: bool) -> int
         return rc
     if extra[:1] == ["image"]:
         _flash_prepare(u, int(b), fwmap[1])       # every image run ends in a self-reset (#434)
-    rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra)
+    rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *fwmap, *extra,
+                 keep_console=extra[:1] == ["image"])   # #472: an image run ends in a self-reset; its boot's console (post-flash hold) stays
     if rc and (why := _host_off(u)):
         log(f"video-flash rc={rc}{why}", "WARN")
     if rc == 0 and whole:                         # #434: any verified whole-image run goes in the flash record
@@ -1903,7 +1904,7 @@ def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: 
     for k in (1, 2):
         mp = fwmap if k == 1 else ["--map", str(newmap)]
         rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *mp, "--map-after", str(newmap),
-                     *rest, "--run", str(k))
+                     *rest, "--run", str(k), keep_console=True)    # #472: the run's self-reset boot keeps its post-flash console
         if rc:
             if why := _host_off(u):
                 log(f"video-flash run {k} rc={rc}{why}", "WARN")

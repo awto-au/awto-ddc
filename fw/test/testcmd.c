@@ -3542,6 +3542,11 @@ void AwtoDiagTestCmd(void)
     {
         unsigned char ucWas = isr_g_stAwtoDiag.ucHold;
 
+        if(g_stAwtoGpio.ucOpen != 0)              // a console page is open
+        {
+            AwtoSyncPush(AWTO_SYNC_EV_SEL, AWTO_SEL_EV_CON_HOST, 0xFF);     // #472: a close always logs
+            g_ucAwtoPostFlash = 0;                      // the post-flash hold ends with the console it kept (as a key)
+        }
         AwtoDiagConsole(0);
 
         isr_g_stAwtoDiag.ucHold = 0;                     // first: OsdDispDisableOsd is blocked while a hold is set

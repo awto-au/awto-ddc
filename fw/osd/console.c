@@ -577,7 +577,6 @@ void AwtoProbeScroll(BYTE ucReset)
 // console_mode (id 110: Off / Until signal / Always / After sync, #218, #464); g_ucAwtoSyncCon = 0 also stops it (test harness, fw_sim osd_render.Session).
 __xdata BYTE g_ucAwtoSyncCon = 1;
 __xdata BYTE g_ucAwtoConAuto;                   // the console open now opened itself (not UP+DOWN / test cmd): SOURCE passes (#132)
-__xdata BYTE g_ucAwtoConAfterWait;
 
 BYTE AwtoConMode(void)                          // after a flash Off acts as Until signal: the log shows AWTO_CON_FLASH_HOLD_MS (Dan 2026-12-09)
 {
@@ -613,13 +612,6 @@ static void AwtoSyncConPoll(void)
     if(g_stAwtoSync.ucDone == 0)
     {
         return;                                 // every episode ends in one of the settled modes (search time-outs)
-    }
-    if((g_stAwtoSync.ucOpenReq != AWTO_SYNC_OPEN_KEY) && (AwtoConMode() == AWTO_CON_MODE_AFTER) && (AWTO_CON_AFTER_NOSIG_OPEN == 0) &&
-       (SysModeGetModeState() != _MODE_STATUS_ACTIVE))
-    {
-        g_stAwtoSync.ucOpenReq = 0;             // #464 After sync: nothing drawn before the picture; ACTIVE re-arms the
-        g_ucAwtoConAfterWait = 1;               // request (AWTO_CON_AFTER_REARM): no pending request meanwhile, the loop stays paced
-        return;
     }
     if((d_s_ucConOpen != 0) && (AwtoConLost() == 0))
     {

@@ -1438,13 +1438,13 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_CON_MODE_OFF                                       0       // registry console_mode (id 110): never opens by itself
 #define AWTO_CON_MODE_UNTIL                                     1       // opens, closes AWTO_CON_HOLD_MS after ACTIVE; no picture keeps it open
 #define AWTO_CON_MODE_ALWAYS                                    2       // stays open
-#define AWTO_CON_MODE_AFTER                                     3       // default (#464): no OSD during bring-up; at ACTIVE the whole log, closes AWTO_CON_AFTER_HOLD_MS later
+#define AWTO_CON_MODE_AFTER                                     3       // default (#464): no OSD during bring-up; opens at the settled episode as Until signal, closes AWTO_CON_AFTER_HOLD_MS after ACTIVE
 #define AWTO_CON_HOLD_MS                                        3000    // Dan 2026-11-15 (#218): last lines of the episode readable before it closes
 #define AWTO_CON_AFTER_HOLD_MS                                  10000   // Dan 2026-12-12 (#464): After sync log up this long after ACTIVE (his decision, no datasheet)
-#define AWTO_CON_AFTER_NOSIG_OPEN                               0       // #464 After sync, episode settles with no picture: 0 = draw nothing (wait for ACTIVE), 1 = open as Until signal
 #define AWTO_CON_FLASH_HOLD_MS                                  30000   // Dan 2026-12-09: after a flash the log stays readable 30 s (his decision, no datasheet)
 #define AWTO_SEL_EV_CON_FLASH                                   0x0D    // AWTO_CON_FLASH_HOLD_MS after the picture came on the boot after a flash: closed itself
 #define AWTO_SEL_EV_CON_AFTER                                   0x0E    // AWTO_CON_AFTER_HOLD_MS after the picture came (After sync, #464): closed itself
+#define AWTO_SEL_EV_CON_HOST                                    0x0F    // test cmd 0x27 (host clear) closed the console (#472)
 #define AWTO_SYNC_EV_WAKE_OFF                                   0xCF    // arg = trigger + 1, value = port: wake suppressed
 #define AWTO_SYNC_EV_BOOT                                       0xD0    // arg = AWTO_BOOT_* (first line of the power-on episode)
 #define AWTO_SYNC_EV_STAGE                                      0xD1    // arg = diag stage 1..8
@@ -2029,8 +2029,6 @@ extern unsigned char AwtoPortSearchSkip(unsigned char ucPort);   // 1 = the auto
 extern __xdata unsigned char g_ucAwtoConAuto;  // the open console opened itself: SOURCE closes it for the selector (#132)
 extern __xdata unsigned char g_ucAwtoSyncCon;  // 0 = no console auto-open (sim / tests); the setting is registry sync_console
 #define AWTO_SYNC_OPEN_KEY                                      2       // ucOpenReq: UP+DOWN in power saving (#132): opens once awake, whatever the setting
-extern __xdata unsigned char g_ucAwtoConAfterWait; // #464 After sync: episode settled with no picture, the console waits for ACTIVE (no pending request: paced)
-#define AWTO_CON_AFTER_REARM(m)                                 { if(((m) == _MODE_STATUS_ACTIVE) && (g_ucAwtoConAfterWait != 0)) { g_ucAwtoConAfterWait = 0; g_stAwtoSync.ucOpenReq = 1; } }
 extern void AwtoOsdSyncPoll(void);
 extern void AwtoConLogSync(void);
 extern __xdata unsigned char g_ucAwtoConStep;   // stepped boot console open (fw/osd/console.c): 0 idle, else the next step
