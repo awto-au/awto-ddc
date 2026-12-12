@@ -78,6 +78,8 @@ Existing sync lines stay (C1 / C6 / C2 / F0..F4 / FC / system machine); the new 
   - wrap row: 13 spaces, 7 spaces, `:-- relative time reset: counter wrap --`; the next row has a blank delta and real time.
   - joined row: texts after ` | ` (a text may hold ` | ` itself: `run << 4 | why`); the D8 `(fw +N ms, ...)` line follows the D7 `host time` text after one space (console `AwtoConLogTail`).
   - read back by `sync_log.text_rows` only (#468): `ontime_matrix`, `sync_bench`, `synclog --stages [LOG]` (boot stages from the MCU reset, median / min / max over the boots; flash / video-flash save one log per install: `tmp/logs/units/<serial>-boot-*.log`).
+  - Rows only some boots have: `TMDS stable` (HDMI), `console closed` (hold end; took = hold length from the picture row, #501). After a flash the save waits for the post-flash hold's close row (`sync_log.hold_wait_s`, `dev._flash_synclog_hold`), one re-read.
+  - A lost INITIAL line (#503): its end is derived from the `in SEARCH for N ms` row, length shown `-`, and a `line lost` note follows the table; every other stage stays.
 - 16-bit deltas: a version 3 delta is used only between full times it lands on exactly (C0 / D8 anchors, now); otherwise the wrap row (Dan 2026-11-27). Every version 4 (DRAM log) line has its 32-bit ms.
 - Joined rows (`AWTO_LN_PAIR`, host `JOIN_PAIRS`): a listed next line within `AWTO_LN_JOIN_MS` (3 ms: pushes of one call) shares the row after ` | `; the live draw leaves a newest group leader for one call (the next push or the OSD poll), no time wait.
   - monitor heartbeat rows (not an ADC move): `monitor: IOSC 2001 | 300/s gap 12.6ms | free 301/s busy 39% worst 1.937ms | up 1150s stk D4`;

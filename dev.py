@@ -1194,9 +1194,29 @@ def _flash_synclog(u: dict) -> None:
     if not out.exists():
         log(f"flash: boot sync log read failed (rc {rc}, tmp/logs/sync_log.log); the flash stands", "WARN")
         return
+    _flash_synclog_hold(u, b, rec, out)
     log(f"flash: boot sync log saved: {out}" + ("" if "sync DONE" in out.read_text() else " (no sync DONE row yet: picture not up)"))
     _py("sync_log.py", "--stages", out)
     _py("sync_log.py", "--check-times", out)       # #494: a stated duration that disagrees with its stamps is printed (never fails the flash)
+
+
+# the 30 s console hold of a boot after a flash closes with a log row (E0 0D): read again once it is due (#501).
+# Wait = hold left by the ring's newest row; + read slack for the ring read (2 s: ~1 s per read, unit 3 2026-12-13); one retry
+FLASH_HOLD_READ_SLACK_S = 2.0
+
+
+def _flash_synclog_hold(u: dict, b: int, rec: dict, out: Path) -> None:
+    import sync_log
+    for _k in range(2):
+        wait = sync_log.hold_wait_s(out.read_text())
+        if wait is None:
+            return
+        log(f"flash: console hold closes in {wait:.0f} s; sync log read again then (#501)")
+        time.sleep(wait + FLASH_HOLD_READ_SLACK_S)
+        if _dbg_py(b, "sync_log.py", b, "--serial", u["serial"], "--map", rec["map"], "--save", out, keep_console=True):
+            return
+    if sync_log.hold_wait_s(out.read_text()) is not None:
+        log(f"flash: console hold close row not in the saved log {out}", "WARN")
 
 
 def _flash_warn(bus: int, running: str | None) -> None:

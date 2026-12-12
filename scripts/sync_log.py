@@ -792,11 +792,17 @@ STAGE_ROWS = (
     ("colour", r"^stage:colour set-up took (\d+)ms"),
     ("backlight on", r"^panel:backlight on\b(?:.*?(\d+)ms after power-up)?"),
     ("stream on", r"^panel:in \S+ for (\d+)ms->VIDEO:.*stream on"),
+    ("TMDS stable", r"^D\d TMDS clock stable"),                          # HDMI boots only (sync.tsv FA 13); no own length
+    ("console closed", r"^console .*closed .*after the picture came"),    # E0 0C/0D/0E: at = hold end, took = hold length (#501)
 )
+OPTIONAL_STAGES = ("TMDS stable", "console closed")                       # not in every boot: a row only when some boot has it
+# a lost INITIAL line (#503): SEARCH starts when INITIAL ends, so "in SEARCH for Nms->" at T puts the INITIAL end at T - N
+INITIAL_END_FROM_SEARCH = r"^system:in SEARCH for (\d+)ms->"
 HPD_HIGH, DP_TRAINED = r"^HPD: .*\bD(\d) high", r"^DP link trained:D{}\b"
 PICTURE = r"^system:in .* for \d+ms->ACTIVE:"
 STAGE_ORDER = ("pre-Timer2", "INITIAL", "HPD -> link trained", "scan", "measure", "display setting", "colour", "ACTIVE wait tail",
                "backlight on", "stream on", "picture (ACTIVE)")
+TABLE_ORDER = (*STAGE_ORDER[:-1], "TMDS stable", STAGE_ORDER[-1], "console closed")
 
 
 def boot_stages(ep: list[dict]) -> dict:
@@ -815,6 +821,11 @@ def boot_stages(ep: list[dict]) -> dict:
         k, m = find(pat)
         if k is not None:
             out[name] = (t[k], int(m[1]) if m.lastindex and m[1] else None)
+    if "INITIAL" not in out:                             # line lost (#503): keep every other stage, derive the end from the SEARCH row
+        k, m = find(INITIAL_END_FROM_SEARCH)
+        if k is not None:
+            out["INITIAL"] = (t[k] - int(m[1]), None)
+        out["_lost"] = ["INITIAL"] if k is None else ["INITIAL (end derived from the SEARCH row, length unknown)"]
     for k1 in range(len(ep)):                            # a pins row lists several ports: the first one with a later DP trained row
         for port in re.findall(r"\bD(\d) high", ep[k1]["text"]) if re.match(r"^HPD: ", ep[k1]["text"]) and t[k1] is not None else []:
             k2, _ = find(DP_TRAINED.format(port), k1)
@@ -823,6 +834,8 @@ def boot_stages(ep: list[dict]) -> dict:
     k, _ = find(PICTURE)
     if k is not None:
         out["picture (ACTIVE)"] = (t[k], t[k])
+        if "console closed" in out:                      # hold length = close row - picture row (its own text states only the limit)
+            out["console closed"] = (out["console closed"][0], out["console closed"][0] - t[k])
         prev = [t[j] for j in range(k) if t[j] is not None and re.match(r"^stage:", ep[j]["text"])]
         if prev:                                         # the ACTIVE wait line is gone (#497): last stage row -> ACTIVE
             out["ACTIVE wait tail"] = (t[k], t[k] - prev[-1])
@@ -842,6 +855,24 @@ def log_boots(text: str) -> list[list[dict]]:
     return out
 
 
+HOLD_SET = re.compile(r"^boot after a flash.*console held (\d+)s after the picture")      # sync.tsv CA 02
+HOLD_CLOSED = re.compile(r"^console .*closed ")                                              # sync.tsv E0 0A..0F
+
+
+def hold_wait_s(text: str) -> float | None:
+    """#501: seconds until the newest boot's post-flash console hold closes, by the newest row's fw ms; None = no hold set, or its close
+    row is already in the text (nothing to wait for)"""
+    ep = next((e for e in reversed(episodes(text_rows(text))) if is_boot(e)), None)
+    if not ep:
+        return None
+    hold = next((int(m[1]) for r in ep if (m := HOLD_SET.match(r["text"]))), None)
+    pic = next((r["fw"] for r in ep if r["fw"] is not None and re.match(PICTURE, r["text"])), None)
+    now = max((r["fw"] for r in ep if r["fw"] is not None), default=None)
+    if hold is None or pic is None or now is None or any(HOLD_CLOSED.match(r["text"]) for r in ep):
+        return None
+    return max(0.0, pic / 1000 + hold - now / 1000)
+
+
 def _num(x) -> str:
     return "-" if x is None else f"{x:g}" if isinstance(x, float) else str(x)
 
@@ -854,13 +885,17 @@ def stages_table(boots: list[list[dict]]) -> list[str]:
     w = max([9, *map(len, heads)])
     out = [f"boot stages, ms: at = stage end from the MCU reset (median), took per boot (column = boot time), then over {len(boots)} boot(s)",
            f"{'stage':<20}{'at':>6}  " + "".join(f"{h:>{w}}" for h in heads) + f"{'median':>8}{'min':>6}{'max':>6}"]
-    for name in STAGE_ORDER:
+    for name in TABLE_ORDER:
+        if name in OPTIONAL_STAGES and not any(name in s for s in st):
+            continue
         took = [s[name][1] if name in s else None for s in st]
         at = [s[name][0] for s in st if name in s and s[name][0] is not None]
         have = [x for x in took if x is not None]
         stat = [statistics.median(have), min(have), max(have)] if have else [None] * 3
         out.append(f"{name:<20}{_num(statistics.median(at) if at else None):>6}  " + "".join(f"{_num(x):>{w}}" for x in took)
                    + f"{_num(stat[0]):>8}{_num(stat[1]):>6}{_num(stat[2]):>6}")
+    for h, s in zip(heads, st):
+        out += [f"line lost, boot {h}: {x}" for x in s.get("_lost", [])]
     return out
 
 
