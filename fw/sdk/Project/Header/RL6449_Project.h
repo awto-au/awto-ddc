@@ -152,6 +152,7 @@ extern unsigned char AwtoNvPendingColor(unsigned char ucType); // pending User g
 extern void AwtoNvService(void);                                // AwtoSetLoop: the flush gate
 extern void AwtoNvFlush(void);                                  // power-off / saving entry: write all dirty items now
 extern void AwtoNvFlashPrep(void);                              // test cmd AWTO_TC_FLASH_PREP: save all now, LED 'flash in progress', g_ucAwtoFlashPrep++
+extern void AwtoNvResetFlush(void);                             // test cmd 0x4C / 0x4E: dirty items now (none = no write), then the hang (#486)
 extern __xdata unsigned char g_ucAwtoFlashPrep;                 // prepare-for-flash runs completed (the host waits for a change)
 extern void AwtoNvCommitSel(void);                              // source selector choice: input saved at the gate, card
 #define AWTO_NV_SYS                                             0x01
@@ -184,6 +185,7 @@ extern void AwtoNvCommitSel(void);                              // source select
 #define AWTO_NV_WHY_SNAP                                        6       // a second BriCon / ColorProc item while one waited
 #define AWTO_NV_WHY_DDC                                         7       // DDC/CI save current settings (MCCS 0x0C, VCP 0xE3 = 2)
 #define AWTO_NV_WHY_FLASH                                       8       // prepare for flash (AWTO_TC_FLASH_PREP): every dirty item and panel time (#404)
+#define AWTO_NV_WHY_RESET                                       9       // test cmd 0x4C / 0x4E reset: dirty items before the hang (#486)
 // Flush result line (AWTO_SYNC_EV_NV, arg AWTO_NV_LOG_ARG(why), fmt nvw): value = deltas across the flush, saturating
 // [31:27] items written by group (AWTO_NV_LOG_G_*) | [26:25] erases | [24:19] programs | [18:9] bytes | [8:0] ms (AwtoMs tick)
 #define AWTO_NV_LOG_ARG(why)                                    (0x10 + (why))

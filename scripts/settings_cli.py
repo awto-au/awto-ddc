@@ -367,7 +367,8 @@ def run(a, bus, sim) -> int:
         say("all settings to defaults (VCP 0xE3 = 3)")
     elif a.cmd == "save":
         box.call(2, CMD, 2)
-        say("settings save requested (VCP 0xE3 = 2; deferred until the NVRAM gate opens)")
+        say("settings save requested (VCP 0xE3 = 2; deferred until the NVRAM gate opens: 10 s without DDC/CI traffic; "
+            "dev.py reset / osd wdt-bite write it first, #486)")
     return 0
 
 
