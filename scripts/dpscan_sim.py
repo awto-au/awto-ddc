@@ -203,7 +203,7 @@ def main() -> int:
         dp_at = [t for t, v in outcomes if v == SOURCE_DP]
         if dp_at:
             say(f"  measure stage: source found {dp_at[0]:.1f} -> DISPLAY SETTING {found[0]:.1f} = {found[0] - dp_at[0]:.1f} ms")
-    say(f"  g_ucAwtoMeasPre {pre[0] if pre else None} (#436: 1 = measure armed in the scan and used, 0 none, 2 stale, 3 auto not done)")
+    say(f"  g_ucAwtoMeasPre {pre[0] if pre else None} (#436: 1 = measure armed in the scan and used, 4 used after a poll, 0 none, 2 stale, 3 auto not done)")
     for n, h in meas.items():
         say(f"  {n} {h.hex() if h else None}")
     for n, (k, t, mx) in fstats.items():
