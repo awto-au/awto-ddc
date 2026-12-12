@@ -71,7 +71,7 @@ def main() -> int:
     ct = T.BY_NAME["contrast"]
     cv = 41 if box.rows([idx["contrast"]])[idx["contrast"]] != 41 else 42
     step("VCP 0x12 set contrast (vcp_set, the DDC/CI path)", lambda: box.call(2, ct["vcp"], cv))
-    seq5, vals = step("poll after the VCP set", lambda: C.read_changes(box, seq4))
+    _seq5, vals = step("poll after the VCP set", lambda: C.read_changes(box, seq4))
     check(vals == {idx["contrast"]: cv}, f"VCP-path change seen: {vals}")
     say(f"VERDICT {'OK' if not fails else 'FAIL ' + '; '.join(fails)}; counts {counts}")
     return 1 if fails else 0

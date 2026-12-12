@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _log import log_line
 from _repo import ROOT
 
 LOG = ROOT / "tmp" / "logs" / "nvidia_stall_probe.log"
@@ -38,11 +39,7 @@ KIND_PLAN = {"w1": [bytes([0])], "r128": [128], "r255": [255], "idx128": [bytes(
 
 
 def log(msg: str) -> None:
-    line = f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {msg}"
-    print(line, flush=True)
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    with LOG.open("a") as f:
-        f.write(line + "\n")
+    log_line(msg, LOG)
 
 
 # ---- samplers ---------------------------------------------------------------------------------------------

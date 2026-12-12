@@ -31,7 +31,7 @@ def log(msg: str) -> None:
 
 
 def git(*a: str, cwd=ROOT) -> str:
-    r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, check=False)
+    r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, check=False)  # rc ignored: callers treat empty stdout as no data
     return r.stdout
 
 
@@ -81,7 +81,7 @@ def review(ref: str, base: str) -> dict:
 
 def prs() -> dict[str, int]:
     r = subprocess.run(["gh", "pr", "list", "--repo", "awto-au/awto-ddc", "--state", "open",
-                        "--json", "number,headRefName"], capture_output=True, text=True, check=False)
+                        "--json", "number,headRefName"], capture_output=True, text=True, check=False)  # rc ignored: gh missing/unauthenticated = no PRs shown
     return {p["headRefName"]: p["number"] for p in json.loads(r.stdout or "[]")}
 
 

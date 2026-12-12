@@ -12,6 +12,12 @@ import flash_screen as FS
 import gen_flash_screen as L
 
 
+@pytest.fixture(autouse=True)
+def _text_on(monkeypatch):
+    # rtd_flash_image.project_s sets FS.TEXT globally; another test's short run must not leak in
+    monkeypatch.setattr(FS, "TEXT", True)
+
+
 def c_define(name: str, text: str | None = None) -> int:
     src = text if text is not None else (ROOT / "fw/test/flash_screen.c").read_text()
     m = re.search(rf"#define\s+{name}\s+(\S+)", src)

@@ -202,7 +202,7 @@ def test_port_poll_limit_counts_polls_started_after_it_and_a_taken_flag_is_read_
 
 # --- #391: reads that overlap firmware port A ops / header rewrites
 
-AT = dt.datetime(2026, 12, 9, 12, 0, tzinfo=dt.timezone.utc)
+AT = dt.datetime(2026, 12, 9, 12, 0, tzinfo=dt.UTC)
 ROWS = S.load_rows(ROOT / "fw/awto/sync.tsv")
 
 

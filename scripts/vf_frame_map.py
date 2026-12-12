@@ -9,7 +9,6 @@ are tinted and labelled, the rest is the flat filler. Log: tmp/logs/vf_frame_map
 import argparse
 import os
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -17,19 +16,16 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(os.environ.get("AWTO_DDC_REPO") or Path(__file__).resolve().parent.parent)
 sys.path.insert(0, str(ROOT / "scripts"))
-import video_flash_encode as E  # noqa: E402
-import video_flash_fmt as F  # noqa: E402
+import video_flash_encode as E
+import video_flash_fmt as F
+from _log import log_line
 
 LOG = ROOT / "tmp/logs/vf_frame_map.log"
 TINTS = [(230, 60, 60), (240, 160, 40), (220, 220, 50), (70, 200, 80), (60, 170, 230), (110, 90, 230), (220, 80, 200)]
 
 
 def say(s: str) -> None:
-    line = f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {s}"
-    print(line, flush=True)
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    with LOG.open("a") as f:
-        f.write(line + "\n")
+    log_line(s, LOG)
 
 
 def copy_mask(p: E.Plan, body_sym: int) -> np.ndarray:

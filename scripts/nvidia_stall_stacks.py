@@ -15,6 +15,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _log import log_line
+
 ROOT = Path(os.environ.get("AWTO_DDC_REPO") or Path(__file__).resolve().parent.parent)
 LOG = ROOT / "tmp/logs/nvidia_stall_stacks.log"
 SAMPLE_S = 0.020          # stack sample period: shorter than one I2C message (~21 ms)
@@ -22,11 +25,7 @@ NV_MARK = ("nvidia", "nv_", "rm_", "os_acquire", "rwsem", "down_", "mutex", "nvk
 
 
 def log(msg: str) -> None:
-    line = f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {msg}"
-    print(line, flush=True)
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    with LOG.open("a") as f:
-        f.write(line + "\n")
+    log_line(msg, LOG)
 
 
 def read(p: Path) -> str:
@@ -58,6 +57,8 @@ def run(secs: float, kind: str) -> int:
     probe = subprocess.run(["/usr/bin/python3", str(ROOT / "scripts/nvidia_stall_probe.py"), "yield", "--ms", "0",
                             "--secs", str(secs), "--kind", kind], capture_output=True, text=True, check=False)
     sampler.wait()
+    if probe.returncode:
+        log(f"probe exited rc {probe.returncode}")
     log("probe: " + " | ".join(probe.stdout.strip().splitlines()[-4:]))
     rows = json.loads(out.read_text())
     blocked = [r for r in rows if r["state"] == "D" or any(m in " ".join(r["stack"]) for m in NV_MARK)]
