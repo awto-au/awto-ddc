@@ -119,7 +119,7 @@ static const struct setting __code tab[SET_COUNT] = {
     {115, 2, 0, 13, 0x81, 0, 32767, 1, 0, 0x00, 30, 1795u, 0xFFFFu},  /* panel_hours */
     {116, 2, 0, 13, 0x81, 0, 59, 1, 0, 0x00, 30, 1807u, 0xFFFFu},  /* panel_min */
     {121, 1, 0,  8, 0x02, 0, 7, 1, 0, 0xEB, 28, 1821u, 0x072Du},  /* screensaver_now */
-    {122, 0, 0,  8, 0x03, 0, 1, 1, 1, 0x00, 0, 1919u, 0xFFFFu},  /* boot_splash */
+    {122, 0, 0,  8, 0x03, 0, 1, 1, 0, 0x00, 0, 1919u, 0xFFFFu},  /* boot_splash */
     {123, 0, 0, 11, 0x03, 0, 1, 1, 0, 0x00, 0, 1931u, 0xFFFFu},  /* key_click */
     {124, 0, 0, 10, 0x03, 0, 1, 1, 1, 0x00, 0, 1941u, 0xFFFFu},  /* monitor */
     {125, 0, 0,  6, 0x03, 0, 1, 1, 1, 0x00, 0, 1956u, 0xFFFFu},  /* cec_en */

@@ -84,7 +84,7 @@ Never write bare "vendor": say which one.
   - Sim renders: `scripts/card_shot.py --only info,console_info [--input dp]` (DP-1 source: `fw_sim_dp.session_dp`). Goldens paint out sync time + firmware (`osd_golden.py` VARY).
   - Console open (e.g. `console_mode` Always): the card is suppressed (`pop-up suppressed: the console is open ...`). Card in its own OSD window next to the console: in progress (Dan 2026-11-27, #357).
 - OSD fit check (#357): static `scripts/osd_fit.py` + `fw/osd/osd_fit.tsv` (build step + gate `osdfit`); sim gate `osdfitsim` (extensive); firmware guard `AwtoFitCheck` logs `OSD text row cut: N cell(s) over its box`. Log panes (selector, GPIO page) are exempt (`AWTO_FIT_OFF`); wrapping them like the main console: decided (Dan 2026-11-27, #357), not built.
-- Boot splash: registry `boot_splash` (default On): big Pac-Man (flash screen drawing, title AWTO) on a cold power-up only, drawn in the first INITIAL main pass until ACTIVE / key / console / 3 s: [flash-screen.md](flash-screen.md) "Boot splash".
+- Boot splash: registry `boot_splash` (default Off since 2026-12-12: it delays ACTIVE): big Pac-Man (flash screen drawing, title AWTO) on a cold power-up only, drawn in the first INITIAL main pass until ACTIVE / key / console / 3 s: [flash-screen.md](flash-screen.md) "Boot splash".
 - Boot logo: removed (#144); the console shows the power-on log instead. Dahua splash RE notes: [boot-logo.md](boot-logo.md).
 - Registry menu (#67)
   - Code: `fw/rtdfw/awto/settings/menu.c`, `settings.c`, `vcp.c`, `set_table.c` (generated); `fw/rtdfw/awto/osd/ui.c`; header `fw/rtdfw/awto/include/menu.h`; registry `fw/rtdfw/settings/registry.tsv` + `pages.tsv`.
