@@ -66,6 +66,7 @@ void AwtoDiagMainPass(void)
         {
             AwtoDiagT3Mark(0);
             AwtoDiagT3Mark(1);
+            SysPowerIoscTrim();                         // #477: idle after the picture, once (no-op after a PS / OFF entry did it)
         }
     }
 #if(_AWTO_WDT == _ON)

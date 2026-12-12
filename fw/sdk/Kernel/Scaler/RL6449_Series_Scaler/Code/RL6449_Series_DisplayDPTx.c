@@ -493,8 +493,7 @@ void ScalerDisplayDPTxPhyInitial(void)
     ScalerSetByte(P38_87_PHY0_TXBIST_00_L2, ((_DISPLAY_DP_TX_SKEW_LANE0 << 7) | (_DISPLAY_DP_TX_SKEW_LANE1 << 4) | (_DISPLAY_DP_TX_SKEW_LANE2 << 1) | (_DISPLAY_DP_TX_SKEW_LANE3 >> 2)));
     ScalerSetBit(P38_88_PHY0_TXBIST_00_L1, ~(_BIT7 | _BIT6), (_DISPLAY_DP_TX_SKEW_LANE3 << 6));
 
-    // Waiting for PHY initial
-    ScalerTimerDelayXms(10);
+    // awto #477: the SDK's 10 ms "waiting for PHY initial" runs in the panel machine's HPD state (_DPTX_PHY_INIT_MS), not blind here
 }
 
 //--------------------------------------------------

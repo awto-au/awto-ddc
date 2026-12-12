@@ -701,10 +701,15 @@ static bit UserCommonInterfacePanelStep(void)
 
         case AWTO_PNL_HPD:
             // T2 what: HPD high, read once per tick; bound = panel T2 (registry PANEL_T2). Expiry: train anyway (SDK) + line.
+            // Also the PHY initial settle (_DPTX_PHY_INIT_MS, #477): no training before it, even with HPD already high.
             if(ucT == AWTO_PNL_TGT_OFF)
             {
                 UserCommonInterfacePanelVddOff(_TRUE);
                 return _TRUE;
+            }
+            if(usIn < _DPTX_PHY_INIT_MS)
+            {
+                return _FALSE;
             }
             if(ScalerDisplayDPTxHotPlugHigh() == _FALSE)
             {

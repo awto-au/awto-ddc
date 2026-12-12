@@ -20,16 +20,8 @@
 //****************************************************************************
 // LAYER DEFINITIONS / MACROS
 //****************************************************************************
-#define POLLING_VCCK_OFF_STATUS(timeout)                {\
-                                                            BYTE ucLocalTimeOut = (timeout);\
-                                                            ScalerSetByte(_POLLING_VCCK_ADDR, _POLLING_VCCK_VALUE);\
-                                                            while((ScalerGetByte(_POLLING_VCCK_ADDR) != _POLLING_VCCK_VALUE) && ((ucLocalTimeOut)-- != 0))\
-                                                            {\
-                                                                ScalerSetByte(_POLLING_VCCK_ADDR, _POLLING_VCCK_VALUE);\
-                                                                ScalerTimerDelayXms(1);\
-                                                            }\
-                                                            ScalerTimerDelayXms(10);\
-                                                        }
+// VCCK_OFF domain up: write / read-back poll (ScalerPowerVcckOffPoll); the SDK's blind 10 ms only after a failed poll (#477)
+#define POLLING_VCCK_OFF_STATUS(timeout)                ScalerPowerVcckOffPoll(timeout)
 
 //****************************************************************************
 // STRUCT / TYPE / ENUM DEFINITTIONS
@@ -42,4 +34,5 @@
 //****************************************************************************
 // FUNCTION EXTERN
 //****************************************************************************
+extern void ScalerPowerVcckOffPoll(BYTE ucPolls);
 
