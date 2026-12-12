@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1459	11	0x404b	18
-const	_AwtoPutIniFlg_tName_10000_1556	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1464	11	0x404b	19
+const	_AwtoPutIniFlg_tName_10000_1561	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1437	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1442	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -325,7 +325,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1471	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1476	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -629,10 +629,15 @@ fn	_AwtoDemoLog	5	0x96f7	253
 fn	_AwtoDemoOpen	9	0x6fe1	146
 fn	_AwtoDemoPlain	5	0x5abe	107
 fn	_AwtoDemoReset	5	0x5b29	62
+fn	_AwtoDiagCalLive	13	0x9c88	132
+fn	_AwtoDiagCalPut	13	0x9d0c	49
+fn	_AwtoDiagCalSave	13	0xa436	144
+fn	_AwtoDiagCalStored	13	0xa4c6	202
+fn	_AwtoDiagCalWord	13	0x9d3d	56
 fn	_AwtoDiagConsole	9	0x62e0	252
 fn	_AwtoDiagDelayCal	13	0x6377	896
 fn	_AwtoDiagInit	6	0xa110	59
-fn	_AwtoDiagMainPass	0	0x753a	316
+fn	_AwtoDiagMainPass	0	0x534b	366
 fn	_AwtoDiagStage	0	0x7676	110
 fn	_AwtoDiagT2Diff	13	0x66f7	260
 fn	_AwtoDiagT2Snap	13	0x67fb	107
@@ -754,6 +759,7 @@ fn	_AwtoLnJoins	10	0x7ef9	731
 fn	_AwtoLoopBusy	0	0x8a65	156
 fn	_AwtoLoopIdle	0	0x76e4	12
 fn	_AwtoLoopPace	0	0x76f0	1210
+fn	_AwtoManId	7	0x067a	189
 fn	_AwtoMemFlashOff	5	0x66d5	13
 fn	_AwtoMemFlashReady	5	0x0488	75
 fn	_AwtoMemFlashReq	5	0x06fc	41
@@ -776,6 +782,8 @@ fn	_AwtoMstep	1	0x9db3	161
 fn	_AwtoMsub	5	0x1f37	104
 fn	_AwtoNoCableHold	3	0x8e2b	59
 fn	_AwtoNvCommitSel	3	0x8f49	56
+fn	_AwtoNvDcalLoad	3	0xa59b	82
+fn	_AwtoNvDcalStore	3	0xa5ed	46
 fn	_AwtoNvDefer	3	0x8f81	343
 fn	_AwtoNvEv	3	0x9fc9	294
 fn	_AwtoNvFlashPrep	3	0xa0ef	26
@@ -1549,8 +1557,9 @@ fn	_ScalerAudioDVCVolumeAdjustType	13	0x2f50	72
 fn	_ScalerAudioDVCVolumeMute	13	0x2f98	210
 fn	_ScalerAudioDigitalAdjustVolume	13	0x306a	23
 fn	_ScalerAudioDigitalAudioInitial	6	0x35bc	22
-fn	_ScalerAudioDigitalDetect	2	0x04d0	22
+fn	_ScalerAudioDigitalDetect	2	0x7894	47
 fn	_ScalerAudioDigitalOutputMute	2	0x04e6	103
+fn	_ScalerAudioDigitalPortInitial	2	0xaf4a	96
 fn	_ScalerAudioDigitalVolumeMute	6	0x6524	33
 fn	_ScalerAudioDisable	2	0x4388	83
 fn	_ScalerAudioDisableAudioPLL	2	0x054d	58
@@ -1907,7 +1916,7 @@ fn	_ScalerGlobalResetProc	0	0x47b4	162
 fn	_ScalerGlobalSetIRQControl	2	0x71c0	14
 fn	_ScalerGlobalSystemClkSel	2	0x71ce	135
 fn	_ScalerGlobalWatchDog	0	0x0b6f	370
-fn	_ScalerGlobalWholeChipReset	5	0x1acd	37
+fn	_ScalerGlobalWholeChipReset	5	0x7956	54
 fn	_ScalerIDomainCheckDigitalCapture	1	0x12e0	10
 fn	_ScalerIDomainFineTuneHCaptureStart	6	0x7997	44
 fn	_ScalerIDomainScalingDownInitial	0	0x4856	24
@@ -2120,6 +2129,7 @@ fn	_ScalerPowerRecoverDGroupIsolationData	6	0x3c18	11
 fn	_ScalerPowerRecoverDPRxGroupIsolationData	0	0x118f	130
 fn	_ScalerPowerRecoverEGroupIsolationData	6	0x3c23	11
 fn	_ScalerPowerRecoverHDMIRxGroupIsolationData	6	0x3c2e	9
+fn	_ScalerPowerVcckOffPoll	2	0xafaa	112
 fn	_ScalerPowerXtalPower	2	0x5cfb	78
 fn	_ScalerRead	C	0x1a8f	39
 fn	_ScalerRotationCheckStatus	C	0x12c0	42
@@ -2330,7 +2340,7 @@ fn	_ScalerVgipVsBypassEnable	4	0x9928	54
 fn	_SplashEnd	6	0xa7d9	37
 fn	_SysAudioAnalogAudioHandler	2	0x75e7	281
 fn	_SysAudioChangeAudioState	2	0x7700	33
-fn	_SysAudioDigitalAudioHandler	2	0x7721	20
+fn	_SysAudioDigitalAudioHandler	2	0xb01a	47
 fn	_SysAudioDpAudioSecDataResetProc	6	0x84d0	57
 fn	_SysAudioGetAudioState	6	0x8509	18
 fn	_SysAudioHandler	2	0x7735	173
@@ -2393,7 +2403,8 @@ fn	_SysModeSetUpMDomain	6	0x8aad	17
 fn	_SysModeSetupIDomainIniValue	0	0x570d	164
 fn	_SysPowerCheckFakeSaving	6	0x8abe	105
 fn	_SysPowerGetPowerStatus	C	0x15fb	60
-fn	_SysPowerInitial	5	0x1fcb	170
+fn	_SysPowerInitial	5	0x4fce	238
+fn	_SysPowerIoscTrim	2	0x78c3	26
 fn	_SysPowerIsolation	2	0x8719	121
 fn	_SysPowerMcuClock	2	0x8792	127
 fn	_SysPowerRecoverIsolationAreaData	6	0x8b27	117
@@ -2964,6 +2975,7 @@ stub	0__SysMachineFlashHeld	0	0xa302	8
 stub	0__SysMachineHandler	0	0xa18a	8
 stub	0__SysMachineRequest	0	0xa192	8
 stub	0__SysMachineWork	0	0xa19a	8
+stub	0__SysPowerIoscTrim	0	0xa2da	8
 stub	0__SysSourceClearDetectingEvent	0	0xa1a2	8
 stub	0__SysSourceConvertSearchPort	0	0xa1aa	8
 stub	0__SysSourceGetCableDetect	0	0xa1b2	8
@@ -2999,6 +3011,9 @@ stub	12__AwtoFlIo	12	0x9e55	8
 stub	12__AwtoNvEv	12	0x9e5d	8
 stub	12__ScalerDpRx1DecodeErrorCountReset	12	0x6bfe	8
 stub	12__ScalerDpRx1GetDpcdInfo_EXINT0	12	0x6c06	8
+stub	13__AwtoManId	13	0x6ada	8
+stub	13__AwtoNvDcalLoad	13	0x7b37	8
+stub	13__AwtoNvDcalStore	13	0x35f6	8
 stub	13__AwtoSwEvent	13	0x7b6f	8
 stub	13__AwtoSyncPushL	13	0x6b02	8
 stub	13__AwtoSyncPushW	13	0x7b77	8
@@ -3462,6 +3477,7 @@ stub	2__AwtoWakeHold	2	0xa357	8
 stub	2__ScalerAudioDACNormalToDepop	2	0xa207	8
 stub	2__ScalerAudioDPDigitalOutputProc	2	0xa167	8
 stub	2__ScalerAudioDpAudioEnable	2	0xa33f	8
+stub	2__ScalerAudioHdmiAudioInitial	2	0x78dd	8
 stub	2__ScalerAudioWatchDogProc	2	0xa16f	8
 stub	2__ScalerDDR2PowerControl	2	0xa177	8
 stub	2__ScalerDDomainBackgroundEnable	2	0xa17f	8
@@ -3491,6 +3507,7 @@ stub	2__ScalerDpRx1ValidSignalDetection	2	0xa227	8
 stub	2__ScalerDpRx1VideoSetting	2	0x8a69	8
 stub	2__ScalerGlobalOsdInitial	2	0xa277	8
 stub	2__ScalerGlobalResetProc	2	0xa27f	8
+stub	2__ScalerIOSCTrimming	2	0x7721	8
 stub	2__ScalerMDomainDisplayTimingGenCheck	2	0xa287	8
 stub	2__ScalerMDomainMemoryCheck	2	0xa1a7	8
 stub	2__ScalerMcuSetISPChannel	2	0xa1b7	8
@@ -3791,11 +3808,11 @@ stub	6__RTDFlashLoadBriCon	6	0x33e8	8
 stub	6__RTDFlashLoadColorSetting	6	0x33f0	8
 stub	6__RTDFlashSaveOSDData	6	0x98c1	8
 stub	6__RTDFlashStartup	6	0x98c9	8
-stub	6__ScalerAudioD1DPAudioInitial	6	0x97c3	8
 stub	6__ScalerAudioDACSetVcmReady	6	0x9bba	8
 stub	6__ScalerAudioDVCInitial	6	0x9bc2	8
 stub	6__ScalerAudioDVCVolumeMute	6	0x9bca	8
 stub	6__ScalerAudioDigitalAdjustVolume	6	0x9bd2	8
+stub	6__ScalerAudioDigitalPortInitial	6	0x97c3	8
 stub	6__ScalerAudioGetDigitalAudioPortMapping	6	0x94db	8
 stub	6__ScalerAudioGetInternalAudioGenEnable	6	0x6971	8
 stub	6__ScalerAudioHdmiInternalAudioGenSwitch	6	0x97cb	8

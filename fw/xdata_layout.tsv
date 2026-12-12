@@ -9,7 +9,9 @@ UserCommonNVRamSystem	0xd700	639	85
 ScalerCec	0xd700	724	83
 RL6449_Series_TMDSRx2	0xd700	807	80
 ScalerDisplayDPTx	0xd700	887	78
-nv_gate	0xd700	965	78
+delaycal	0xd700	965	51
+RL6449_Series_Audio	0xd700	1016	9
+SysPower	0xd700	1025	4
 text_layer	0xd700	1043	71
 console	0xd700	1114	68
 console_log	0xd700	1182	64
@@ -37,7 +39,6 @@ UserCommonInterface	0xd700	2178	30
 SysSource	0xd700	2208	29
 RTD2014UserInterfaceCec	0xd700	2237	28
 ScalerMemory	0xd700	2265	28
-delaycal	0xd700	2293	27
 flash_io	0xd700	2320	25
 RL6449_Series_Measure	0xd700	2345	24
 loopsplit	0xd700	2369	22
@@ -65,7 +66,6 @@ RL6449_Series_DDR2	0xd700	2749	10
 ScalerAudio	0xd700	2759	10
 RTD2014OsdFunc	0xd700	2769	9
 cec_msg	0xd700	2778	9
-RL6449_Series_Audio	0xd700	2787	8
 RL6449_Series_Scaling	0xd700	2795	8
 ScalerDP_SeptPhy	0xd700	2803	8
 osd_cards	0xd700	2811	8
@@ -114,7 +114,6 @@ RTD2014Ddcci	0xe380	42	2
 ScalerIDomain	0xe380	44	2
 ScalerRotation	0xe380	46	2
 SysInt	0xe380	48	2
-SysPower	0xe380	50	2
 dpframe	0xe380	52	2
 OsdAddress90_91_92	0xe380	56	1
 OsdCommandAllByte	0xe380	57	1
@@ -135,6 +134,7 @@ info_card	0xe380	71	1
 osd_rot	0xe380	72	1
 osd_screen	0xe380	73	3
 ScalerMeasure	0xe380	76	67
+nv_gate	0xe380	143	92
 sync	0xe780	37	773
 ScalerCommonDebug	0xe780	810	363
 awto_settings_settings	0xe780	1173	342
