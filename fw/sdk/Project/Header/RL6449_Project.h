@@ -1459,9 +1459,9 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_CON_MODE_UNTIL                                     1       // opens, closes AWTO_CON_HOLD_MS after ACTIVE; no picture keeps it open
 #define AWTO_CON_MODE_ALWAYS                                    2       // stays open
 #define AWTO_CON_MODE_AFTER                                     3       // default (#464): no OSD during bring-up; opens at the settled episode as Until signal, closes AWTO_CON_AFTER_HOLD_MS after ACTIVE
-#define AWTO_CON_HOLD_MS                                        3000    // Dan 2026-11-15 (#218): last lines of the episode readable before it closes
-#define AWTO_CON_AFTER_HOLD_MS                                  10000   // Dan 2026-12-12 (#464): After sync log up this long after ACTIVE (his decision, no datasheet)
-#define AWTO_CON_FLASH_HOLD_MS                                  30000   // Dan 2026-12-09: after a flash the log stays readable 30 s (his decision, no datasheet)
+#define AWTO_CON_HOLD_MS                                        3000    // Dan 2026-11-15 (#218, "closes 3 s after ACTIVE"): last lines of the episode readable before it closes
+#define AWTO_CON_AFTER_HOLD_MS                                  10000   // After sync log up this long after ACTIVE: Dan pop-up 2026-12-12 (#464 body), no datasheet
+#define AWTO_CON_FLASH_HOLD_MS                                  30000   // post-flash log hold: Dan pop-up 2026-12-09 (10/30/60 s/until cleared -> 30 s), #472
 #define AWTO_SEL_EV_CON_FLASH                                   0x0D    // AWTO_CON_FLASH_HOLD_MS after the picture came on the boot after a flash: closed itself
 #define AWTO_SEL_EV_CON_AFTER                                   0x0E    // AWTO_CON_AFTER_HOLD_MS after the picture came (After sync, #464): closed itself
 #define AWTO_SEL_EV_CON_HOST                                    0x0F    // test cmd 0x27 (host clear) closed the console (#472)
@@ -1727,8 +1727,8 @@ extern __xdata unsigned char g_aucAwtoNote[AWTO_NOTE_SIZE];
 extern void AwtoHostNote(void);
 // #157 host time: DDC/CI table write (0xE7) to this VCP, offset 0: unix s BE x4, ms BE x2, UTC offset (15 min, signed)
 #define AWTO_HT_VCP                                             0xE9    // host time VCP (#157); get: max = syncs, cur = drift ms
-#define AWTO_HT_STALE_MS                                        375000  // HOST marked stale: host sends every 300 s (Dan 2026-11-27), x1.25
-#define AWTO_HT_DRIFT_MS                                        1000    // Dan: a ring line when the local tick and the host differ by more
+#define AWTO_HT_STALE_MS                                        375000  // HOST marked stale: host_time.py period 300 s (df5eb0c3, #157) x1.25
+#define AWTO_HT_DRIFT_MS                                        1000    // a ring line when the local tick and the host differ by more [value: agent, #157]
 #define AWTO_HT_GAP_S                                           2000000 // syncs further apart (23 days): drift not computed (ms must fit a long)
 #define AWTO_TITLE_MS                                           1000    // Dan: title row live fields about 1/s; expiry = redraw changed cells
 typedef struct                                  // host-read (sync_log.py): native words, BE images
@@ -2107,7 +2107,7 @@ extern void AwtoBootConsole(void);
 #define _AWTO_TMDS_HPD_RECOVER                                  _ON
 #define AWTO_TMDS_STUCK_N                                       3       // one search round ~180 ms: pulse ~0.55 s into a stuck link
 #define AWTO_TMDS_HPD_MAX                                       2
-#define AWTO_TMDS_HPD_LOW_MS                                    110     // HDMI 1.4b: a source reads HPD low >= 100 ms as unplug
+#define AWTO_TMDS_HPD_LOW_MS                                    110     // HDMI HPD low >= 100 ms = unplug [unverified: HDMI 1.4b text not in /vendors]
 #define AWTO_DP_LOW_SINCE_OFF                                   0xFFFF  // ScalerDpRx1BootHpd: cold boot, D1 HPD low since power-off (#446)
 #define AWTO_SW_EV_HPD_RECOVER                                  0xB0    // arg = port pulled low
 #define AWTO_SW_EV_HPD_RECOVER_UP                               0xB1    // arg = port high again (AWTO_TMDS_HPD_LOW_MS later, no wait)
