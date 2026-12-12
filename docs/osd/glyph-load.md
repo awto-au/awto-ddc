@@ -59,7 +59,7 @@
 - Writers that call `osd_font_lost()` (anything that writes glyph SRAM or resets the OSD):
   - `ScalerOsdHardwareVLC` / `ScalerOsdHardwareCompression` (SDK VLC: factory menu, factory one-piece icon).
   - `AwtoOsdScreenBegin`: extra apps (`fw/apps`, off in release) and the test-command HW screens (`fw/test/testcmd.c`: planes, ladder, OT-8 big cells; they test SRAM ranges up to the top).
-  - `ScalerGlobalOsdInitial` (boot, power-on, wake from power saving: `SysPower.c`); covers SRAM retention over power saving, which regdb does not document.
+  - `ScalerGlobalOsdInitial` (boot, power-on, wake from power saving: `SysPower.c`; the SRAM clear itself runs later, at the first OSD use, #479); covers SRAM retention over power saving, which regdb does not document.
   - `osd_font_at()` when the map reaches the base.
 - Screens that keep the cache (`AwtoOsdScreenBeginLow`, all SRAM writes below `osd_font_home()`):
   - flash warning screen / boot splash (`fw/test/flash_screen.c`): text in the resident font (`osd_tc_font_resident`, loads on a miss only); 8 Pac-Man tiles in the 72 words below the font base; screen font base = base - 72, so Pac-Man = ids 0..7, text = 8 + font id (`scripts/gen_flash_screen.py`, host writer `scripts/flash_screen.py` uses the same ids).

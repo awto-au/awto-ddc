@@ -58,6 +58,20 @@ void AwtoOsdPlaceScaleUp(BYTE ucPosH, BYTE ucPosV, BYTE ucCols, BYTE ucRows, BYT
     ScalerOsdScaleUpOnOff(_ENABLE);
 }
 
+__xdata BYTE g_ucAwtoOsdReady;                   // cleared by ScalerGlobalOsdInitial at power-on / wake
+
+// OSD set-up on first use (#479): nothing OSD on the boot path before a screen needs it. Every map / screen opener calls this.
+void AwtoOsdEnsure(void)
+{
+    if(g_ucAwtoOsdReady != 0)
+    {
+        return;
+    }
+    g_ucAwtoOsdReady = 1;
+    ScalerGlobalOsdSetup();
+    OsdPaletteSelectPalette(_PALETTE_MAIN_MENU);
+}
+
 void AwtoOsdScreenBegin(void)                   // a screen that may write anywhere in glyph SRAM: the text-layer font cache is void (#443)
 {
     AwtoOsdScreenBeginLow();
@@ -66,6 +80,7 @@ void AwtoOsdScreenBegin(void)                   // a screen that may write anywh
 
 void AwtoOsdScreenBeginLow(void)                // a screen whose SRAM writes stay below osd_font_home(): the font cache stays (#443)
 {
+    AwtoOsdEnsure();
     osd_tc_close();
     g_ucAwtoOsdRot = AwtoOsdRot180();
     AwtoOsdTestReset();

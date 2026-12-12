@@ -56,6 +56,7 @@ void ScalerGlobalSetIRQControl(BYTE ucIRQControl);
 BYTE ScalerGlobalGetIRQControl(void);
 void ScalerGlobalWholeChipReset(void);
 void ScalerGlobalOsdInitial(void);
+void ScalerGlobalOsdSetup(void);
 void ScalerGlobalResetProc(BYTE ucResetTarget, BYTE ucGetInputPort);
 void ScalerGlobalFirstActiveProc(BYTE ucSourceType, BYTE ucGetInputPort);
 void ScalerGlobalSystemClkSel(EnumClkSel enumClockSel);
@@ -150,13 +151,31 @@ void ScalerGlobalWholeChipReset(void)
 //--------------------------------------------------
 void ScalerGlobalOsdInitial(void)
 {
+    g_ucAwtoOsdReady = 0;                       // awto: OSD set-up (ScalerGlobalOsdSetup) deferred to its first use, AwtoOsdEnsure (#479)
+    osd_font_lost();                            // awto: power on / wake: glyph SRAM retention over power saving unproven (#443)
+
+#if(_D_DITHER_SUPPORT == _ON)
+#if(_D_DITHER_FREERUNEN_SUPPORT == _ENABLE)
+    // Reset DDither By Enable Rising Edge Signal
+    ScalerColorDDitherEnable(_FUNCTION_OFF);
+    ScalerColorDDitherEnable(_FUNCTION_ON);
+#endif
+#endif
+}
+
+//--------------------------------------------------
+// Description  : OSD SRAM clear + position settings: the OSD half of the SDK ScalerGlobalOsdInitial (awto: run by AwtoOsdEnsure, #479)
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+void ScalerGlobalOsdSetup(void)
+{
     OSD_SET_INITIAL();
 
     ScalerOsdWriteAllByte(_OSD_SRAM, 0x00, 0x00, 0x00, 0x00);
 
     ScalerOsdVerticalStartSelect(_OSD_VSYNC_SELECT_DVS);
     ScalerOsdGlobalDoubleBuffer(_DISABLE);      // awto: off while hidden; the text layer turns it on while it shows (AwtoOsdShow, #443)
-    osd_font_lost();                            // awto: power on / wake: glyph SRAM retention over power saving unproven (#443)
 
 #if(_OSD_POSITION_OFFSET_CORRECTION == _ON)
     ScalerOsdPositionOffsetCorrection();
@@ -181,14 +200,6 @@ void ScalerGlobalOsdInitial(void)
 #endif
 
 #endif // End of #if(_OSD_POSITION_OFFSET_CORRECTION == _OFF)
-
-#if(_D_DITHER_SUPPORT == _ON)
-#if(_D_DITHER_FREERUNEN_SUPPORT == _ENABLE)
-    // Reset DDither By Enable Rising Edge Signal
-    ScalerColorDDitherEnable(_FUNCTION_OFF);
-    ScalerColorDDitherEnable(_FUNCTION_ON);
-#endif
-#endif
 }
 
 //--------------------------------------------------

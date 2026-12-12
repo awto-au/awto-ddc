@@ -15,6 +15,8 @@ extern void set_track(BYTE ucId, int iV);
 extern int set_put(BYTE ucId, int iV, BYTE ucNow);
 extern int set_get(BYTE ucId);
 extern BYTE set_in_boot(void);
+extern BYTE set_load_result(void);
+#define AWTO_SET_LOAD_RECOVERY      2              // set_load_result: recovery defaults (settings.h)
 extern void set_defaults(void);
 extern void menu_open(void);
 extern void menu_close(void);
@@ -146,11 +148,22 @@ BYTE ui_timing(struct AwtoUiTiming __xdata *pst)
 }
 
 //---- apply functions (settings.h set_ap_*): registry value -> this firmware's variables and adjust calls ----
+// Colour rows at boot (set_boot): stored only. The SDK colour set-up applies them: power-on initial (gamma LUT),
+// panel machine (backlight duty), UserInterfaceAdjustColorProc at ACTIVE (backlight, brightness, contrast, gamma on) (#480).
+// Recovery defaults at boot change the values after RTDNVRamStartup: applied as before.
+static bit AwtoColourStoreOnly(void)
+{
+    return (set_in_boot() == _TRUE) && (set_load_result() != AWTO_SET_LOAD_RECOVERY);
+}
+
 void set_ap_backlight(BYTE ucId, int iV)
 {
     ucId = ucId;
     SET_OSD_BACKLIGHT(UserCommonAdjustPercentToRealValue((BYTE)iV, _BACKLIGHT_MAX, _BACKLIGHT_MIN, _BACKLIGHT_CENTER));
-    UserAdjustBacklight(GET_OSD_BACKLIGHT());
+    if(AwtoColourStoreOnly() == _FALSE)
+    {
+        UserAdjustBacklight(GET_OSD_BACKLIGHT());
+    }
 }
 
 void set_ap_black_level(BYTE ucId, int iV)
@@ -158,7 +171,10 @@ void set_ap_black_level(BYTE ucId, int iV)
     ucId = ucId;
 #if(_BRIGHTNESS_SUPPORT == _ON)
     SET_OSD_BRIGHTNESS(UserCommonAdjustPercentToRealValue((BYTE)iV, _BRIGHTNESS_MAX, _BRIGHTNESS_MIN, _BRIGHTNESS_CENTER));
-    UserAdjustBrightness(GET_OSD_BRIGHTNESS());
+    if(AwtoColourStoreOnly() == _FALSE)
+    {
+        UserAdjustBrightness(GET_OSD_BRIGHTNESS());
+    }
 #else
     iV = iV;
 #endif
@@ -169,7 +185,10 @@ void set_ap_contrast(BYTE ucId, int iV)
     ucId = ucId;
 #if(_CONTRAST_SUPPORT == _ON)
     SET_OSD_CONTRAST(UserCommonAdjustPercentToRealValue((BYTE)iV, _CONTRAST_MAX, _CONTRAST_MIN, _CONTRAST_CENTER));
-    UserAdjustContrast(GET_OSD_CONTRAST());
+    if(AwtoColourStoreOnly() == _FALSE)
+    {
+        UserAdjustContrast(GET_OSD_CONTRAST());
+    }
 #else
     iV = iV;
 #endif
@@ -228,6 +247,10 @@ void set_ap_gamma(BYTE ucId, int iV)
     ucId = ucId;                                   // called on a change only (settings.c), or at boot
     SET_OSD_GAMMA((BYTE)iV);
 #if(_GAMMA_FUNCTION == _ON)
+    if(AwtoColourStoreOnly() == _TRUE)
+    {
+        return;
+    }
     ScalerDDomainTearGuard();                      // no frame waits at boot / in display setting: background forced (#436)
     UserCommonAdjustGammaRegionEnable(_FUNCTION_OFF);
     if(GET_OSD_GAMMA() != _GAMMA_OFF)
@@ -250,6 +273,10 @@ void set_ap_colour_temp(BYTE ucId, int iV)
 {
     ucId = ucId;
     SET_COLOR_TEMP_TYPE((BYTE)iV);
+    if(AwtoColourStoreOnly() == _TRUE)
+    {
+        return;                                    // RTDNVRamStartup loaded this colour temperature's gains
+    }
     RTDNVRamLoadColorSetting((BYTE)iV);
     if(iV == _CT_USER)
     {
@@ -264,7 +291,7 @@ void set_ap_user_rgb(BYTE ucId, int iV)
 {
     ucId = ucId;
     iV = iV;
-    if(GET_COLOR_TEMP_TYPE() == _CT_USER)
+    if((AwtoColourStoreOnly() == _FALSE) && (GET_COLOR_TEMP_TYPE() == _CT_USER))
     {
         AwtoUserRgb();
 #if(_CONTRAST_SUPPORT == _ON)
@@ -437,7 +464,10 @@ void set_ap_osd_transparency(BYTE ucId, int iV)
 {
     ucId = ucId;
     iV = iV;                                    // stored by set_sdk_put (glue_nv) before the apply
-    OsdFuncTransparency(GET_OSD_TRANSPARENCY_STATUS());     // live: the screen open now (type from AwtoOsdBlend) blends at it
+    if(set_in_boot() == _FALSE)                 // boot: no OSD write; AwtoOsdBlend sets it at every screen open (#479)
+    {
+        OsdFuncTransparency(GET_OSD_TRANSPARENCY_STATUS());     // live: the screen open now (type from AwtoOsdBlend) blends at it
+    }
 }
 
 void set_ap_sdk_language(BYTE ucId, int iV)
@@ -492,6 +522,7 @@ void set_ap_factory_menu(BYTE ucId, int iV)
     iV = iV;
     menu_close();
 #if(_AWTO_FACTORY == _ON)
+    AwtoOsdEnsure();
     OsdDispDisableOsd();
     ScalerOsdMapRotation(0, _ENABLE, HEIGHT(_FACTORY_OSD_ROW), _DISABLE, 0, _DISABLE);
     RTDFactoryMainMenu();
