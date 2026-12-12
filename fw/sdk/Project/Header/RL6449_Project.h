@@ -1128,6 +1128,8 @@ extern void AwtoDpFrameSet(unsigned long ulVBs2BsCount);
 extern unsigned int AwtoDpTwoFramesMs(void);
 extern unsigned int AwtoDpOneFrameMs(void);
 extern void AwtoDpFrameClear(void);
+extern unsigned char AwtoDpFrameKnown(void);
+#define AWTO_DP_FRAME_KNOWN()                                   AwtoDpFrameKnown()
 #define AWTO_DP_TWO_FRAMES()                                    AwtoDpTwoFramesMs()
 #define AWTO_DP_ONE_FRAME()                                     AwtoDpOneFrameMs()
 #define AWTO_DP_FRAME_SET(n)                                    AwtoDpFrameSet(n)
@@ -1137,6 +1139,7 @@ extern void AwtoDpFrameClear(void);
 #define AWTO_DP_ONE_FRAME()                                     _DP_ONE_FRAME_TIME_MAX
 #define AWTO_DP_FRAME_SET(n)
 #define AWTO_DP_FRAME_CLEAR()
+#define AWTO_DP_FRAME_KNOWN()                                   1
 #endif
 // #438 DP Rx1 scan = state machine, one step per main-loop pass (ScalerDPRx1_SeptPhy.c). One MN_MEAS window (frames N, N + 1)
 // feeds display format, interlace check and stream clock (one block, B858..B85C, regdb).

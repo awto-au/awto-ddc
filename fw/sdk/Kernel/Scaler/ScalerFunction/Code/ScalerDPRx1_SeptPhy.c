@@ -3795,6 +3795,7 @@ static __xdata BYTE s_ucAwtoDpsN;               // phase-error checks / FIFO ret
 static __xdata WORD s_usAwtoDpsT0;              // state entry, AwtoMs
 static __xdata WORD s_usAwtoDpsMs;              // wait (delay states) or limit (poll states)
 static __xdata WORD s_usAwtoDpsSeen;            // last step
+static __xdata BYTE s_bAwtoDpsSettleMeas;       // MN_MEAS armed in SETTLE (#499)
 static WORD AwtoDpsAge(void);
 
 static __xdata BYTE s_ucAwtoDpsLogged;         // bit (code - AWTO_DPS_LOG_MEAS): expiry logged since the last found source / link change
@@ -3861,6 +3862,7 @@ unsigned char AwtoDpScanBusy(void)              // a scan in flight on a trained
 void AwtoDpScanSettle(void)                     // pre-detect: PHY just set up; the scan reads the stream 1 frame later
 {
     s_ucAwtoDps = AWTO_DPS_IDLE;                // a new link: nothing to add up
+    s_bAwtoDpsSettleMeas = _FALSE;
     AwtoDpsGo(AWTO_DPS_SETTLE, AWTO_DP_ONE_FRAME());
     memset(s_aucAwtoDpsSub, 0, sizeof(s_aucAwtoDpsSub));
     s_usAwtoDpsSeen = s_usAwtoDpsT0;
@@ -4042,9 +4044,38 @@ BYTE ScalerDpRx1ScanInputPort(void)
     {
         case AWTO_DPS_SETTLE:
 
+            // #499: frame period unknown (45 ms worst case wait): MN_MEAS armed now ends this wait at its 2nd vertical BS
+            // (the stream runs, the period is read), the 45 ms stays the limit. Steps 1..4 and the measure window are unchanged.
+            if(AWTO_DP_FRAME_KNOWN() == 0)
+            {
+                if(s_bAwtoDpsSettleMeas == _FALSE)
+                {
+                    s_bAwtoDpsSettleMeas = _TRUE;
+                    ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
+                    ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, _BIT7);
+                }
+                else if(ScalerGetBit(PB8_58_MN_MEAS_CTRL, _BIT6) == _BIT6)
+                {
+                    SET_DP_RX1_MEASURE_POP_UP();
+                    ScalerRead(PB8_58_MN_MEAS_CTRL, 3, &pData[1], _AUTOINC);
+                    pData[0] = 0;
+                    AWTO_DP_FRAME_SET(PDATA_DWORD(0) & 0x001FFFFF);
+                    ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
+                    s_bAwtoDpsSettleMeas = _FALSE;
+
+                    return AwtoDpsStart();
+                }
+            }
+
             if(AwtoDpsAge() < s_usAwtoDpsMs)
             {
                 return _SOURCE_NONE;
+            }
+
+            if(s_bAwtoDpsSettleMeas == _TRUE)
+            {
+                ScalerSetBit(PB8_58_MN_MEAS_CTRL, ~_BIT7, 0x00);
+                s_bAwtoDpsSettleMeas = _FALSE;
             }
 
             return AwtoDpsStart();
