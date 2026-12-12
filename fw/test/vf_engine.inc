@@ -49,6 +49,7 @@ typedef unsigned long u32;
 #define VfuEntry                VFW_N(VfuEntry)
 #define VfuPage                 VFW_N(VfuPage)
 #define VfuSector               VFW_N(VfuSector)
+#define VfuSectorTry            VFW_N(VfuSectorTry)
 #define VfuResult               VFW_N(VfuResult)
 #define VfFeed                  VFW_N(VfFeed)
 #define VfFeedEnd               VFW_N(VfFeedEnd)
@@ -364,13 +365,19 @@ u8 vf_burst(u32 burst, u8 XD *dst16)                    // encoded burst -> DDR 
 
 static u8 VfCopyRecord(u16 usK, const u8 CD *sync, u16 usTag)   // record k of the first copy that delivers it; 1 = ok (payload in g_aucAwtoVfPage)
 {
+    u8 XD i;
     u8 XD c;
     u8 XD t;
     u8 XD st;
     u16 XD usGot;
 
-    for(c = 0; c < VF_COPIES; c++)
+    for(i = 0; i < VF_COPIES; i++)
     {
+        c = i + g_stAwtoVfw.ucC0;                       // sector retry: start at another copy (#485)
+        if(c >= VF_COPIES)
+        {
+            c -= VF_COPIES;
+        }
         if(g_stAwtoVfw.ucLad != c)
         {
             g_stAwtoVfw.ucLad = VF_NO_COPY;
@@ -576,7 +583,7 @@ static u8 VfuProgram(void)                              // g_aucAwtoVfPage to th
 #if defined(AWTO_VF_PP_OFF)                             // test build: byte path only, flag 0x10 set from the first page (#415 timing reference)
     g_stAwtoVf.ucWrFlags |= VF_WR_F_BYTES;
 #endif
-    pp = (u8)((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0);
+    pp = (u8)(((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) == 0) && (g_stAwtoVfw.ucByte == 0));
 
     if(pp == 0)                                         // fallback: FF7B port, one byte program per write (the SDK path)
     {
@@ -733,7 +740,7 @@ static u8 VfuPage(u32 ulP, u16 usTag)                   // one non-blank page: r
     AWTO_LED_PIN(g_stAwtoVf.usWrPages & 1);             // LED toggles per page written (led.c is in a bank that may be mid-rewrite)
     while(VfuProgram() == 0)
     {
-        if((g_stAwtoVf.usWrPages != 1) || ((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) != 0))
+        if((g_stAwtoVf.usWrPages != 1) || ((g_stAwtoVf.ucWrFlags & VF_WR_F_BYTES) != 0) || (g_stAwtoVfw.ucByte != 0))
         {
             g_stAwtoVf.usWrBad++;
             return VF_W_VERIFY;
@@ -747,12 +754,15 @@ static u8 VfuPage(u32 ulP, u16 usTag)                   // one non-blank page: r
     return VF_W_OK;
 }
 
-static u8 VfuSector(void)                               // one sector: guard, erase (WIP poll), pages, read-back CRC32; VF_W_* result
+static u8 VfuSectorTry(u32 ulA);
+
+static u8 VfuSector(void)                               // one sector: guard, then a write try; a read-back failure gets ONE more try (#485)
 {
     u8 XD s = g_stAwtoVfw.aucEnt[0];
     u32 XD ulA = (u32)s << VF_4K_SHIFT;
-    u8 XD p;
     u8 XD w;
+    u16 XD usP;
+    u16 XD usB;
 
     g_stAwtoVf.usWrSector = s;
     if(VfOk(ulA, VFW_4K) == 0)
@@ -764,6 +774,33 @@ static u8 VfuSector(void)                               // one sector: guard, er
         g_stAwtoVf.usWrBefore = VfSectorScan(ulA);      // scratch: what the erase must clear (image runs skip it)
     }
     g_stAwtoVfw.usRecBase = g_stAwtoVfw.usRec;
+    usP = g_stAwtoVf.usWrPages;
+    usB = g_stAwtoVf.usWrBad;
+    w = VfuSectorTry(ulA);
+    if(w == VF_W_VERIFY)                                // the retry: byte path (no page engine) + records from frame copy 1 on
+    {
+        g_stAwtoVf.ucWrFlags |= VF_WR_F_RETRY;          // the flag records the failed try; page / bad counts are the retry's
+        g_stAwtoVf.usWrPages = usP;
+        g_stAwtoVf.usWrBad = usB;
+        g_stAwtoVfw.usRec = g_stAwtoVfw.usRecBase;
+        g_stAwtoVfw.ucC0 = 1;
+        g_stAwtoVfw.ucByte = 1;
+        w = VfuSectorTry(ulA);
+        g_stAwtoVfw.ucC0 = 0;
+        g_stAwtoVfw.ucByte = 0;
+    }
+    if(w == VF_W_OK)
+    {
+        g_stAwtoVf.usWrSecDone++;
+    }
+    return w;
+}
+
+static u8 VfuSectorTry(u32 ulA)                         // erase (WIP poll), pages, read-back CRC32; VF_W_* result
+{
+    u8 XD p;
+    u8 XD w;
+
     g_stAwtoVf.ucWrFlags |= VF_WR_F_ERASED;
     if(VfuErase(ulA) == 0)
     {
@@ -783,7 +820,7 @@ static u8 VfuSector(void)                               // one sector: guard, er
     {
         if(((g_stAwtoVfw.usMask >> p) & 1) != 0)        // blank pages stay erased (checked by the sector CRC)
         {
-            w = VfuPage(ulA + ((u32)p << VF_PAGE_SHIFT), (u16)s * VF_PAGES_PER_4K + p);
+            w = VfuPage(ulA + ((u32)p << VF_PAGE_SHIFT), (u16)(ulA >> VF_PAGE_SHIFT) + p);
             if(w != VF_W_OK)
             {
                 return w;
@@ -799,7 +836,6 @@ static u8 VfuSector(void)                               // one sector: guard, er
             return VF_W_VERIFY;
         }
     }
-    g_stAwtoVf.usWrSecDone++;
     return VF_W_OK;
 }
 
@@ -829,6 +865,8 @@ static void VfuResult(u8 ucHalt)                        // no-init run result fo
 static void VfuHalt(void)                               // image write failed after an erase: banks are mixed, stay here (WDT poked, LED slow blink) for ISP rescue
 {
     VfuResult(1);
+    g_stAwtoVf.ucState = VF_ST_FAIL;                    // the host's result poll ends now (0x35 reads XDATA without the MCU), not at its hold limit
+    g_stAwtoVf.ucSeq++;
     for(;;)
     {
         VfFeed();
@@ -850,6 +888,8 @@ static u8 VfRun(void)                                   // write phase, EA = 0: 
     g_stAwtoVfw.ucEa0 = 1;
     g_stAwtoVf.ucWrCopy = tcVfwDesc[VFW_D_COPY];
     g_stAwtoVfw.usRec = g_stAwtoVfw.ucHdrRec;
+    g_stAwtoVfw.ucC0 = 0;
+    g_stAwtoVfw.ucByte = 0;
     w = (VfuUnprotect() != 0) ? VF_W_OK : VF_W_PROTECT;
     for(g_stAwtoVfw.usSec = 0; (g_stAwtoVfw.usSec < g_stAwtoVfw.usNsec) && (w == VF_W_OK); g_stAwtoVfw.usSec++)
     {

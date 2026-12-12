@@ -38,12 +38,37 @@ def say(s: str) -> None:
     _log_line(s, LOG, stamp_stdout=False)
 
 
+def live_code(r) -> None:
+    """Erases / programs of the flash model also land in the core's code memory: the copy then runs what the flash holds (#485)."""
+    fl, m = r.fl, r.m
+    m.wr(0, bytes(fl.mem[:len(r.img0)]), "flash")
+    n = {"e": len(fl.erases), "p": len(fl.programs)}
+    on_write0, page0 = fl.on_write, fl._page_engine
+
+    def sync():
+        for ad in fl.erases[n["e"]:]:
+            m.wr(ad, bytes(fl.mem[ad:ad + F.SECTOR]), "flash")
+        for p in fl.programs[n["p"]:]:
+            m.wr(p, bytes(fl.mem[p:p + 1]), "flash")
+        n["e"], n["p"] = len(fl.erases), len(fl.programs)
+
+    def on_write(mm, ad):
+        on_write0(mm, ad)
+        sync()
+
+    def page(mm):
+        page0(mm)
+        sync()
+    fl.on_write, fl._page_engine = on_write, page
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("old", type=Path)
     ap.add_argument("new", type=Path)
     ap.add_argument("--bad-check", action="store_true")
     ap.add_argument("--skip-edid", action="store_true", help="reproduce 67f7cd10's install: the EDID sector not sent (bank 6 keeps OLD's common copy)")
+    ap.add_argument("--live-code", action="store_true", help="run 1: the core executes what the flash model holds (rewritten banks too, #485)")
     a = ap.parse_args()
     shared = a.new.read_bytes()
     old, new = K.unit_image(a.old.read_bytes(), UNIT), K.unit_image(shared, UNIT)
@@ -64,6 +89,8 @@ def main() -> int:
     # ---- session 1: OLD runs copy A
     r = V.Run(types.SimpleNamespace(bin=a.old, map=a.old.with_suffix(".map"), image=None, sectors="1"))
     r.fl.mem[:len(old)] = old
+    if a.live_code:
+        live_code(r)
     key, rs = runs[0]
     plan = E.plan(new, rs, None, 0x403)
     r.pb.mem, r.pb.n_reads, r.pb.drop = V.ddr_bursts(plan, "180"), 0, {}
@@ -82,6 +109,8 @@ def main() -> int:
     say(f"[run 1, OLD copy {key.upper()}] {len(rs)} sectors; record at the reset {snap.get('xram', b'')[:14].hex()} = {rec}")
     check(rec is not None and rec["why"] == 0 and rec["wr_done"] == len(rs) and rec["seq"] == seq0, "run 1: OLD's copy wrote its run record", str(rec))
     check(all(snap["flash"][s * F.SECTOR:(s + 1) * F.SECTOR] == new[s * F.SECTOR:(s + 1) * F.SECTOR] for s in rs), "run 1: flash == NEW in run 1's sectors")
+    if a.live_code:
+        check(r.m.rd(0, len(r.img0), "flash") == bytes(r.fl.mem[:len(r.img0)]), "run 1 (--live-code): the core's code memory == the flash model")
     r.s.bus.close()
 
     # ---- session 2: the mixed flash boots with NEW's map

@@ -402,7 +402,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 ### Offline tests (`scripts/video_flash_sim.py`, gate `vflash`, ~9 s)
 - Flash model: FF60 common instructions (WRSR / SE / RDSR / RDID / WRDI), FF7B byte program, MX25L8006E BP protection, every erase / program logged with EA.
 - w-clean, w-retry (bad record in copy 0 + burst timeouts in both phases), w-all-bad (lost -> no erase), w-guard (non-scratch sector -> guard, no erase), w-two, w-live, e-clean (engine, EA = 0), i-clean (5 sectors of the real image, pre-corrupted in the model, restored, boot_last order, EA = 0), i-guard (bank-14 sector listed -> refused before any erase), i-lost, w-events (cable pull + DPMS off + D3 plug + VCP D6 + POWER test cmd + SOURCE key during the write: ignored + logged, write completes, power / mode state unchanged, freeze never written). Every case: no byte outside the listed sectors changed, SR 0x9C at the end, flash mode left, LED sequence (P3.5 toggles, P3.6 low).
-- Not simulated: the halt after a failed image write; physical POWER (P3.0) during a write (the paced key reader needs >= 5 passes; the router gate is tested with an injected key).
+- Not simulated: physical POWER (P3.0) during a write (the paced key reader needs >= 5 passes; the router gate is tested with an injected key).
 
 ### Hardware, unit 3 (NVIDIA DP-3, Rotate 180), image 744b3049 (2026-12-02)
 - Flash of the test image: incremental ISP, 61 of 240 sectors, 1436 s incl. the settings snapshot / restore; health 13/13, disp_rotate 180, console Always, osd_font Spleen.
@@ -555,6 +555,16 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 - Fetch: address bytes only when changed, the next burst of a record read ahead while the current one decodes. Engine CPU per page in fw_sim (MCU_DC 38.7 us modelled): 4.32 ms (tree) -> 3.61 (ladder LUT) -> 3.59 (address bytes) -> 3.38 (read ahead) -> 2.72 (format 2) -> 2.48 ms (+ #416 items, pokes every 50 ms).
 - Copy size 6 040 of 6 144 B (104 B free).
 - Migration: one I2C full flash per unit (new layout); afterwards installs go over video.
+
+### Sector retry, halt report, host stall check (#485)
+- Fletcher-16 is mod 255: a byte 0x00 <-> 0xFF passes it. Such a record is programmed wrong; the page read-back matches the buffer, only the sector CRC32 catches it (why 10). Sim `e-fletch`.
+- Retry (section 13 rule "one retry of the sector, then stop"): a sector whose read-back fails (why 10) is erased again and rewritten with the FF7B byte path, records read from frame copy 1 on (copy 0 last). Flag `VF_WR_F_RETRY` 0x40; page / bad counts are the retry's. Second failure = why 10 as before.
+- Halt (`VfuHalt`): the copy also sets `g_stAwtoVf` state FAIL + seq + 1 before its EA = 0 loop. 0x35 reads XDATA without the MCU, so the host's poll ends at once (#485 waited 115.9 s). Sim `d-halt`.
+- Boot after a failed or retried run: lines `before this reset:% sector(s) written`, `% page(s) programmed`, `flags %` (BA 1E / 0C / 28).
+- Host (`video_flash_check`):
+  - Hold limit: no record pre-pass unless `--verify`; + one sector retry.
+  - Stall: while state = RUN, `usWrPages` is polled; no change for `STALL_S` (2 erases at tSE max + 1 byte-path page, x 1.25, + one poll) = stall.
+  - On failure: `UNIT STATE:` line (refused before erase / halted after erase at sector X / no answer) and `ISP rescue needed: ./dev.py flash --unit N --full` when the flash is mixed; `dev.py` marks the flash record invalid and logs FATAL.
 
 ## 16. Install overhead: device manifest in the frame, one-command arm (Dan 2026-12-02, #403; offline, not on hardware)
 Before (hardware, 14-19 changed sectors): 35-38 s per install = firmware write ~2 s + ISP manifest step 12-15 s (`rtd_flash_image --manifest-only`: final CRC 4.7 s, manifest 2.8 s, ISP enter / exit) + ~9 s host set-up before the frame.

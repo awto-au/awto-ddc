@@ -52,6 +52,8 @@ SR_PROT, SR_OPEN = 0x9C, 0x00
 P3, D2_PIN, D3_PIN = 0xB0, 0xFE32, 0xFE2C           # P3.5 LED, P3.6 held low; D2 / D3 cable status cells (wake_sim.py, 1 = no cable)
 WR_FLAGS_ALL = 0x0D                                 # video_flash.c VF_WR_F_ERASED | VERIFIED | PROTECTED
 WR_F_WRSR = 0x20                                    # VF_WR_F_WRSR: the run found block protect set, wrote SR = 0
+WR_F_RETRY = 0x40                                   # VF_WR_F_RETRY: a sector failed its read-back once and was rewritten (#485)
+RES_N, RES_MAGIC, RES_HALT = 13, 0x57, 10           # video_flash.h StAwtoVfRes: VFW_RES_N, VFW_RES_MAGIC, ucHalt offset
 TBP_TYP_MS = 0.009                                  # MX25L8006E tBP typ (byte program)
 TC_KEY_SOURCE = 0x05                                # test cmd: SOURCE key injected through AwtoKeyRoute (fw/test/testcmd.c #33)
 LED_HOLD_MS = 2000                                  # video_flash.c VF_LED_HOLD_MS
@@ -567,7 +569,7 @@ def engine_cases(r: Run, cases: list[str]) -> None:
         n_halt = len(fl.halts)
         fl.on_erase = fl.on_page = None
         ec = case in ("e-clean", "e-clean-b")
-        if ec or case in ("e-seccrc", "e-progress"):
+        if ec or case in ("e-seccrc", "e-progress", "e-fletch"):
             img, secs, tc = E.test_image(SCRATCH), [SCRATCH], TC_VFENGINE_B if case == "e-clean-b" else TC_VFENGINE
             fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] = bytes(range(256)) * 16
         else:
@@ -582,6 +584,17 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             blob = h.pack().ljust(h.hdr_records * F.PAGE, b"\0")
             plan.records[:h.hdr_records] = [F.pack_record(F.SYNC_HDR, k, blob[k * F.PAGE:(k + 1) * F.PAGE]) for k in range(h.hdr_records)]
         mem = ddr_bursts(plan, "180")
+        if case == "e-fletch":                          # #485: a byte 0x00 -> 0xFF in copy 0 passes Fletcher-16 (mod 255); the sector CRC32 catches it
+            k, j = next((k, j) for k in range(plan.header.hdr_records, len(plan.records)) for j in range(F.PAGE) if plan.records[k][8 + j] == 0)
+            bad = bytearray(plan.records[k])
+            bad[8 + j] = 0xFF
+            assert F.fletcher16(bytes(bad[:-8])) == F.fletcher16(plan.records[k][:-8])
+            p2 = E.plan(img, secs, None, 0x403)
+            p2.records[k] = bytes(bad)
+            m2 = ddr_bursts(p2, "180")
+            for i in range(F.REC_BURSTS):
+                u = 2 * ddr_of(F.record_burst(0, k) + i, "180")
+                mem[u] = m2[u]
         if case == "i-lost":
             for c in range(F.COPIES):
                 u = 2 * ddr_of(F.record_burst(c, plan.header.hdr_records + 5) + 5, "180")
@@ -654,8 +667,13 @@ def engine_cases(r: Run, cases: list[str]) -> None:
                 r.check(not werr, "e-clean-b: no writer XDATA under the page engine's window (#427)", "; ".join(werr))
             r.check(r.reset_seen == (1 if case == "i-clean" else 0), f"{case}: {'image run ends in a self-reset' if case == 'i-clean' else 'scratch run returns, no reset'}")
         elif case == "e-seccrc":
-            r.check(v["state"] == ST_FAIL and v["why"] == 10 and fl.erases == [SCRATCH * F.SECTOR] and r.reset_seen == 0,
-                    "e-seccrc: a sector whose bytes differ from the header CRC32 fails the read-back (10) after its write", str(v))
+            r.check(v["state"] == ST_FAIL and v["why"] == 10 and fl.erases == [SCRATCH * F.SECTOR] * 2 and v["wr_flags"] & WR_F_RETRY
+                    and r.reset_seen == 0, "e-seccrc: a sector whose bytes differ from the header CRC32 fails the read-back (10) after one retry", str(v))
+        elif case == "e-fletch":
+            r.check(v["state"] == ST_OK and v["why"] == 0 and fl.erases == [SCRATCH * F.SECTOR] * 2 and v["wr_flags"] == WR_FLAGS_ALL | WR_F_RETRY
+                    and v["wr_pages"] == F.PAGES_PER_SECTOR and v["wr_bad"] == 0
+                    and fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] == img[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR],
+                    "e-fletch: a copy-0 byte 0x00 -> 0xFF passes Fletcher-16, fails the sector CRC32; the retry from copy 1 writes the image (#485)", str(v))
         elif case in ("i-guard", "i-lost"):
             why = {"i-guard": 7, "i-lost": 3}[case]
             r.check(v["state"] == ST_FAIL and v["why"] == why and n_er == 0 and not fl.programs, f"{case}: refused (why {why}) before any erase", str(v))
@@ -672,7 +690,7 @@ def dual_cases(r: Run, cases: list[str]) -> None:
     rewrites bank 13 (B's zone erased), d-cut2 = cut while B rewrites bank 14: after the reboot the other copy is ok, a rerun completes."""
     img = r.img0
     want = VW.expected(img, Path(r.a.map).read_text(errors="replace"))
-    for case in cases:
+    for case in [c for c in cases if c != "d-halt"]:
         fl = r.fl
         fl.erases, fl.programs, fl.wrsr, fl.refused, fl.ea, fl.tl, fl.sr = [], [], [], 0, set(), [], SR_OPEN
         fl.on_erase = fl.on_page = None
@@ -741,6 +759,41 @@ def dual_cases(r: Run, cases: list[str]) -> None:
             v2, _ms, _l = r.run_cmd(tc=TC_VFLASH)
             r.check(v2["state"] == ST_OK and v2["copy"] == 1 and v2["sec_ok"] == len(secs), "d-a-stale: the 0x12 check runs on copy B", str(v2))
             fl.mem[poke] ^= 0xFF
+    if "d-halt" in cases:
+        halt_case(r)
+
+
+def halt_case(r: Run) -> None:
+    """d-halt (#485): copy A image run, one sector whose header CRC32 never matches: read-back fails twice (retry) -> VfuHalt. The copy
+    publishes FAIL (seq + 1) before its EA = 0 loop, so the host's poll ends then; a chip reset after (ISP rescue stand-in) reports the run."""
+    fl, img, sct = r.fl, r.img0, 0x25
+    fl.erases, fl.programs, fl.wrsr, fl.refused, fl.ea, fl.tl, fl.sr = [], [], [], 0, set(), [], SR_OPEN
+    fl.on_erase = fl.on_page = None
+    plan = E.plan(img, [sct], None, 0x403)
+    h = plan.header
+    h.sectors = [(x, m, crc ^ 1) for x, m, crc in h.sectors]
+    blob = h.pack().ljust(h.hdr_records * F.PAGE, b"\0")
+    plan.records[:h.hdr_records] = [F.pack_record(F.SYNC_HDR, k, blob[k * F.PAGE:(k + 1) * F.PAGE]) for k in range(h.hdr_records)]
+    r.pb.mem, r.pb.n_reads, r.pb.drop = ddr_bursts(plan, "180"), 0, {}
+    v, ms, _lines = r.run_cmd(tc=TC_VFIMAGE, budget=BUDGET + REC_INSTR * len(plan.records))
+    rec = bytes(r.m.rd(r.m.addr("g_stAwtoVfRes"), RES_N + 1))
+    say(f"[d-halt] state {v['state']} why {v['why']} flags {v['wr_flags']:#x} done {v['wr_done']} pages {v['wr_pages']}; reset {r.reset_seen}; "
+        f"erases {[hex(x >> 12) for x in fl.erases]}; run record {rec.hex()}; sim wall {ms:.0f} ms")
+    r.check(v["state"] == ST_FAIL and v["why"] == 10 and v["wr_flags"] & (WR_F_RETRY | 1) == (WR_F_RETRY | 1) and r.reset_seen == 0
+            and fl.erases == [sct * F.SECTOR] * 2 and rec[0] == RES_MAGIC and rec[RES_HALT] == 1,
+            "d-halt: read-back fails after the retry -> halt record + FAIL published (seq + 1) with the copy still looping, no reset", str(v))
+    r0 = r.resets()
+    before = set(r.sys_lines())
+    fl.mem[sct * F.SECTOR:(sct + 1) * F.SECTOR] = img[sct * F.SECTOR:(sct + 1) * F.SECTOR]     # the ISP rescue's content
+    r.chip.reset(r.m)
+    r.wait_boot(r0)
+    new = r.sys_lines(before)
+    for ln in new:
+        if "before this reset" in ln:
+            say(f"      {ln}")
+    r.check(any("before this reset FAILED" in ln and ln.rstrip().endswith(":10") for ln in new)
+            and any(f"before this reset:flags {v['wr_flags']} " in ln for ln in new),
+            "d-halt: the boot after the reset logs the failed run (copy A, why 10) and its flags (retry bit set)")
 
 
 def man_state(fl) -> str:
@@ -892,7 +945,7 @@ def main() -> int:
     a = ap.parse_args()
     cases = a.case or ["clean", "plain", "copy0-record", "all-copies", "sector-crc", "live", "no-ladder", "timeouts", "e7", "e9", "nibble1", "range",
                        "w-clean", "w-retry", "w-all-bad", "w-guard", "w-two", "w-live",
-                       "e-clean", "e-clean-b", "e-seccrc", "e-progress", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "w-events",
+                       "e-clean", "e-clean-b", "e-seccrc", "e-fletch", "e-progress", "i-clean", "i-guard", "i-lost", "d-a-own", "d-b-own", "d-a-stale", "d-cut1", "d-cut2", "d-halt", "w-events",
                        "a-noframe", "a-limited", "a-scratch", "m-guard", "m-last", "m-cut", "a-image"]
     wcases = [c for c in cases if c.startswith("w-")]
     ecases = [c for c in cases if c[:2] in ("e-", "i-")]
