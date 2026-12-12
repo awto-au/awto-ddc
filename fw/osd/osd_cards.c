@@ -226,6 +226,7 @@ void OsdDispOsdMessage(EnumOSDDispMsg enumMessage)  // replaces the SDK body (ke
         AwtoSyncPush(AWTO_SYNC_EV_CARD, 0x80 | AWTO_CARD_SUP_CON, enumMessage);
         return;                                 // #144: a console map without the map B room keeps the screen
     }
+    AwtoOsdEnsure();                            // #479: first OSD use since power-on / wake
     if(s_bCardB == 0)
     {
         OsdDispDisableOsd();

@@ -275,7 +275,10 @@ void OsdDispDisableOsd(void)
     AwtoMenuForget();
     SET_OSD_IN_FACTORY_MENU_STATUS(_FALSE);
     OsdFuncDisableOsd();                        // no DEN_STOP wait: overlay off (plain RW) mid-frame = one part frame (#436)
-    OsdFuncCloseWindow(_OSD_WINDOW_ALL);
+    if(g_ucAwtoOsdReady != 0)
+    {
+        OsdFuncCloseWindow(_OSD_WINDOW_ALL);    // awto: no window was opened since power-on / wake (#479)
+    }
     g_ucOsdWidth = 0;
     g_ucOsdHeight = 0;
     g_ucOsdWidthB = 0;

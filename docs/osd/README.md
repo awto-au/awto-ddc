@@ -26,6 +26,7 @@ Register-level facts (roles, observed values, tests, results) are recorded once 
 - **Frame registers** `0x3A00..0x3A8F` (position, bases, fonts A / B, special modes, blend type, rotation, mask, highlight, round tables) and **scale-up** `0x3AC0..0x3ACB`: [pipeline.md](pipeline.md), [scale-up.md](scale-up.md).
 - **Compose order** (back to front) [spec-model]: video, windows below the font, font map(s), windows set "higher than font", then alpha blend by `0x3A0A[3:2]` and the global level; scale-up and mask windows act on the result.
 - No framebuffer, no line / shape engine, no sprite engine: everything is glyph cells + windows + a second map [spec].
+- **Set-up on first use** (#479): power-on / wake only clears `g_ucAwtoOsdReady` (+ font cache, D-dither reset). `AwtoOsdEnsure()` (`fw/osd/osd_screen.c`) runs `ScalerGlobalOsdSetup` (SRAM clear, VSYNC select, double buffer off, offsets) + the main-menu palette once, from every opener: `osd_tc_open` map part, `osd_tc_font_resident`, `AwtoOsdScreenBeginLow` (splash, flash screen, QC, test screens), `OsdDispOsdMessage`, factory menu, OSD HW test cmds. `OsdDispDisableOsd` skips `CloseWindow(ALL)` before it. Check: `scripts/osd_lazy_sim.py`.
 
 ## Feature index
 Status = best evidence for the behaviour shown. Gaps are visible here: a row without a picture says why in its chapter.

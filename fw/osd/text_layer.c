@@ -193,6 +193,7 @@ void osd_tc_b_show(void)
 // Three parts, one per main-loop pass in the stepped console open (#311): map, palette, font.
 static void osd_tc_open_map(BYTE ucChars, BYTE ucLines, BYTE ucFont)
 {
+    AwtoOsdEnsure();
     if(s_ucMapBKeep == 0)
     {
         ScalerTimerCancelTimerEvent(_USER_TIMER_EVENT_OSD_DISABLE);
@@ -255,6 +256,7 @@ void osd_tc_open(BYTE ucChars, BYTE ucLines, BYTE ucFont)
 // (a load rewrites the text map's row heights). Returns the glyph base (#443).
 WORD osd_tc_font_resident(void)
 {
+    AwtoOsdEnsure();
     AwtoOsdRotLatch();
     g_usFontTableStart = osd_font_home();
     osd_font_load(AWTO_TEXT_FONT);

@@ -2918,8 +2918,8 @@ void UserInterfaceAdjustOsdPowerOnInitial(void)
     }
 #endif
 
-    // Adjust Color Palette
-    OsdPaletteSelectPalette(_PALETTE_RTD_LOGO);
+    // awto: no OSD palette at power-on (was the RTD logo palette);
+    // AwtoOsdEnsure loads one at the first OSD use (#479)
 
 #if(_PCM_FUNCTION == _ON)
     if(GET_OSD_PCM_STATUS() != _PCM_OSD_NATIVE)

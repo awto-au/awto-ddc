@@ -1620,6 +1620,9 @@ extern void AwtoOsdMap1(BYTE ucCols, BYTE ucRows, BYTE ucAttr);              // 
 extern void AwtoOsdScreenBegin(void);                                           // screen prologue: close, latch rotation, reset, DVS; font cache void
 extern void AwtoOsdScreenBeginLow(void);                                        // the same for a screen that writes SRAM below osd_font_home() only
 extern void AwtoOsdScreenOff(void);                                             // close + scale-up off
+extern __xdata BYTE g_ucAwtoOsdReady;                                           // 0 = OSD not set up since power-on / wake (#479)
+extern void AwtoOsdEnsure(void);                                                // OSD set-up on first use: SRAM clear, offsets, palette (#479)
+extern void ScalerGlobalOsdSetup(void);                                         // ScalerGlobal.c: the OSD half of the SDK power-on initial (#479)
 #define AWTO_TC_DPG                                             0xB2    // test cmd: 0xB2 Realtek QC D-domain pattern generator on, 0xB3 off (#228)
 extern void AwtoDpgTest(unsigned char ucOn);
 #define AWTO_SAVER_VCP                                          0xEB    // DDC/CI: screensaver now (registry row 121 screensaver_now): 0 stop, 5 flash warning, 6 alert tone, 7 boot splash (docs/games.md)
