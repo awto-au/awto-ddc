@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1458	11	0x404b	19
-const	_AwtoPutIniFlg_tName_10000_1555	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1459	11	0x404b	18
+const	_AwtoPutIniFlg_tName_10000_1556	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1436	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1437	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -325,7 +325,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1470	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1471	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -565,10 +565,12 @@ fn	_AwtoClkField	7	0x3a9e	24
 fn	_AwtoClkMhz10	7	0x3ab6	163
 fn	_AwtoColourStoreOnly	5	0x7937	31
 fn	_AwtoConAutoClose	7	0x0b74	240
-fn	_AwtoConBusy	7	0x3c07	77
+fn	_AwtoConBusy	7	0x3b8e	118
 fn	_AwtoConLogEnd	7	0x3c54	284
 fn	_AwtoConLogEvent	7	0x3d70	137
 fn	_AwtoConLogInit	7	0x91af	834
+fn	_AwtoConLogNext	7	0x0c64	94
+fn	_AwtoConLogPast	7	0x0cc2	94
 fn	_AwtoConLogRoom	7	0x4006	128
 fn	_AwtoConLogStart	7	0x4086	105
 fn	_AwtoConLogSync	7	0x8b69	695
@@ -577,6 +579,7 @@ fn	_AwtoConLost	7	0x430a	66
 fn	_AwtoConMode	7	0x0fa3	33
 fn	_AwtoConRow	5	0x432f	303
 fn	_AwtoConScroll	5	0x445e	76
+fn	_AwtoConSpend	7	0x0583	86
 fn	_AwtoConStepRun	9	0x6194	332
 fn	_AwtoConTitle	7	0x434c	671
 fn	_AwtoConTitleBar	7	0x45eb	372
@@ -584,6 +587,7 @@ fn	_AwtoConTitlePoll	7	0x475f	59
 fn	_AwtoConVfRow	7	0x96d9	333
 fn	_AwtoConWrapBreak	13	0x3541	95
 fn	_AwtoConWrapLine	7	0x479a	336
+fn	_AwtoConWrapRest	7	0x05d9	161
 fn	_AwtoDBApply	1	0x600b	154
 fn	_AwtoDbgIsrCmd_EXINT1	C	0x1ae6	489
 fn	_AwtoDbgLinkPoll	3	0x8b96	112
@@ -1726,6 +1730,7 @@ fn	_ScalerDpRx1AuxIntInitial	2	0x06f2	129
 fn	_ScalerDpRx1AuxPowerOnInitial	2	0x0773	265
 fn	_ScalerDpRx1AuxSet	2	0x5f0a	120
 fn	_ScalerDpRx1BeforeHpdToggleProc	0	0x42c2	227
+fn	_ScalerDpRx1BootHpd	0	0x7cf0	41
 fn	_ScalerDpRx1CDRCheck	4	0x6c88	166
 fn	_ScalerDpRx1ChangeDpcdVersion	2	0x087c	1152
 fn	_ScalerDpRx1ChangeHdcpDpcdCapability	2	0x5f82	31
@@ -2335,16 +2340,16 @@ fn	_SysAudioMuteProc	6	0x85bb	71
 fn	_SysAudioPowerProc	2	0x77e2	137
 fn	_SysCecHandler	8	0x9231	224
 fn	_SysColorHandler	0	0x521f	9
+fn	_SysDpBootHpd	0	0x3f2b	126
 fn	_SysDpCableDetection	0	0x5228	116
 fn	_SysDpCableStatus	0	0x529c	26
-fn	_SysDpDcOffHPDToggleProc	2	0x786b	22
+fn	_SysDpDcOffHPDToggleProc	2	0x60ae	33
 fn	_SysDpJudgeHPDToggle	0	0x52b6	69
 fn	_SysDpRxHandler	0	0x52fb	66
 fn	_SysDpSourceKeepDetectingCheck	6	0x8602	10
 fn	_SysEXINT0	C	0x14ac	137
 fn	_SysEXINT1	C	0x1535	112
 fn	_SysJudgeCheckStatus	2	0x7881	19
-fn	_SysJudgeGetActiveWaitTime	2	0x7894	81
 fn	_SysMachineCheck	2	0x78e5	509
 fn	_SysMachineConfirm	2	0x5fa1	204
 fn	_SysMachineConfirmArm	2	0xaea8	162
@@ -2870,6 +2875,7 @@ fn	_vf_ladder_B	13	0x1759	158
 fn	_vf_record_A	14	0x17f7	377
 fn	_vf_record_B	13	0x17f7	377
 fn	_vo_at	11	0x8554	38
+stub	0__AwtoBootReason	0	0xa08a	8
 stub	0__AwtoConBusy	0	0xa212	8
 stub	0__AwtoConMode	0	0x3ed3	8
 stub	0__AwtoConStepRun	0	0xa21a	8
@@ -2905,7 +2911,6 @@ stub	0__AwtoSyncPushL	0	0xa112	8
 stub	0__AwtoSyncPushW	0	0xa2fa	8
 stub	0__AwtoSyncRow	0	0xa2d2	8
 stub	0__AwtoSyncSettle	0	0xa2f2	8
-stub	0__AwtoSyncTail	0	0xa2da	8
 stub	0__AwtoTmdsMemNote	0	0xa02a	8
 stub	0__AwtoTrimTask	0	0x3f23	8
 stub	0__AwtoWdtShow	0	0xa2ea	8
@@ -3488,7 +3493,6 @@ stub	2__ScalerGlobalOsdInitial	2	0xa277	8
 stub	2__ScalerGlobalResetProc	2	0xa27f	8
 stub	2__ScalerMDomainDisplayTimingGenCheck	2	0xa287	8
 stub	2__ScalerMDomainMemoryCheck	2	0xa1a7	8
-stub	2__ScalerMcuDdcRamEnable	2	0xa1af	8
 stub	2__ScalerMcuSetISPChannel	2	0xa1b7	8
 stub	2__ScalerMeasureInterlaceCheck	2	0xa1bf	8
 stub	2__ScalerMeasureTimingChange	2	0xa28f	8
@@ -3510,6 +3514,7 @@ stub	2__ScalerTimerWDInitial	2	0xa397	8
 stub	2__SysAudioGetAudioState	2	0xa29f	8
 stub	2__SysAudioInitial	2	0xa2a7	8
 stub	2__SysAudioMuteProc	2	0xa2af	8
+stub	2__SysDpBootHpd	2	0xa1af	8
 stub	2__SysMachineRequest	2	0xa2b7	8
 stub	2__SysModeSetFreeRun	2	0xa2bf	8
 stub	2__SysPowerInitial	2	0xa2c7	8
@@ -3664,10 +3669,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x94af	8
-stub	5__AwtoVfPoll	5	0x47d4	8
-stub	5__AwtoVfStart	5	0x51f8	8
-stub	5__AwtoVfWriteStart	5	0xa3b1	8
+stub	5__AwtoVfArm	5	0x47d4	8
+stub	5__AwtoVfPoll	5	0x51f8	8
+stub	5__AwtoVfStart	5	0xa3b1	8
+stub	5__AwtoVfWriteStart	5	0x66e2	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8
@@ -3681,6 +3686,7 @@ stub	5__ScalerDpGetLinkRate	5	0xa0b1	8
 stub	5__ScalerDpInitial	5	0xa0b9	8
 stub	5__ScalerGlobalIRQControl	5	0xa0c1	8
 stub	5__ScalerLDOPowerControl	5	0xa051	8
+stub	5__ScalerMcuDdcRamEnable	5	0x94af	8
 stub	5__ScalerMemoryPowerControl	5	0xa0c9	8
 stub	5__ScalerOsdDrawWindow	5	0xa031	8
 stub	5__ScalerOsdWriteAllByte	5	0xa041	8

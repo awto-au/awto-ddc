@@ -12,13 +12,14 @@ ScalerDisplayDPTx	0xd700	887	78
 nv_gate	0xd700	965	78
 text_layer	0xd700	1043	71
 console	0xd700	1114	68
-ScalerMeasure	0xd700	1182	66
+console_log	0xd700	1182	64
 ScalerCommonTimerFunction	0xd700	1248	64
 awto_nvram_nvram	0xd700	1312	64
 RTDFactoryFunction	0xd700	1376	63
 RL6449_Series_FRC	0xd700	1439	62
 ScalerCommonSync	0xd700	1501	61
-console_log	0xd700	1562	60
+SysJudge	0xd700	1562	19
+saver	0xd700	1581	9
 diag	0xd700	1622	55
 awto_settings_vcp	0xd700	1677	52
 awto_arith_arith	0xd700	1729	50
@@ -47,7 +48,6 @@ ScalerCommonDPRx1	0xd700	2454	20
 awto_shim_sdk_boundary	0xd700	2474	20
 testcmd	0xd700	2494	20
 RL6449_Series_Memory	0xd700	2514	19
-SysJudge	0xd700	2533	18
 OsdDrawGridLine	0xd700	2551	9
 vf_writer_a	0xd700	2560	21
 vf_writer_b	0xd700	2581	21
@@ -69,7 +69,6 @@ RL6449_Series_Audio	0xd700	2787	8
 RL6449_Series_Scaling	0xd700	2795	8
 ScalerDP_SeptPhy	0xd700	2803	8
 osd_cards	0xd700	2811	8
-saver	0xd700	2819	8
 ScalerDisplay	0xd700	2827	7
 awto_reg_burst	0xd700	2834	7
 OsdChange2BitColor	0xd700	2841	6
@@ -135,6 +134,7 @@ flash_screen	0xe380	70	1
 info_card	0xe380	71	1
 osd_rot	0xe380	72	1
 osd_screen	0xe380	73	3
+ScalerMeasure	0xe380	76	67
 sync	0xe780	37	773
 ScalerCommonDebug	0xe780	810	363
 awto_settings_settings	0xe780	1173	342
