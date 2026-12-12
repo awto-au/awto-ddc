@@ -5,10 +5,10 @@
 #resid_end 0x890
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1457	11	0x404b	18
-const	_AwtoPutIniFlg_tName_10000_1554	7	0x0306	17
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1459	11	0x404b	18
+const	_AwtoPutIniFlg_tName_10000_1556	7	0x0306	17
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1435	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1437	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -325,7 +325,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1456	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1458	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -693,7 +693,7 @@ fn	_AwtoFlashWrBegin	12	0x9b70	99
 fn	_AwtoFlashWrDis	12	0x8503	28
 fn	_AwtoFlashWrEnd	12	0x9bd3	81
 fn	_AwtoFlashWren	12	0x0f4a	32
-fn	_AwtoFlashedBoot	7	0x3b59	53
+fn	_AwtoFlashedBoot	7	0x3c15	53
 fn	_AwtoFreqCalc	4	0xa6c4	713
 fn	_AwtoFreqPoll	4	0xa98d	393
 fn	_AwtoFreqUpdate	4	0x9ae5	747
@@ -708,7 +708,7 @@ fn	_AwtoHoldBlocksDisable	5	0x9c2a	67
 fn	_AwtoHostNote	5	0x0de8	87
 fn	_AwtoHpdPins	0	0x8e1a	46
 fn	_AwtoHtSync	5	0x71a1	1093
-fn	_AwtoImgNew	7	0x0476	269
+fn	_AwtoImgNew	7	0x062a	269
 fn	_AwtoInName	7	0x49a8	504
 fn	_AwtoInRead	7	0x9d54	306
 fn	_AwtoInRow	7	0x9e86	203
@@ -774,6 +774,8 @@ fn	_AwtoMsgWait	13	0x372b	62
 fn	_AwtoMstep	1	0x9db3	161
 fn	_AwtoMsub	5	0x1f37	104
 fn	_AwtoNoCableHold	3	0x8e2b	59
+fn	_AwtoNoInPoll	7	0x0517	203
+fn	_AwtoNoInStart	7	0x05e2	72
 fn	_AwtoNvCommitSel	3	0x8f49	56
 fn	_AwtoNvDefer	3	0x8f81	343
 fn	_AwtoNvEv	3	0x9fc9	294
@@ -940,7 +942,7 @@ fn	_AwtoSetLoop	5	0x6ea1	189
 fn	_AwtoShowLine	7	0x81e1	18
 fn	_AwtoSlowDue	2	0x9964	324
 fn	_AwtoSourceAuto	3	0x8923	58
-fn	_AwtoSourceClose	5	0x4863	27
+fn	_AwtoSourceClose	5	0x7937	41
 fn	_AwtoSourceIdle	5	0x487e	13
 fn	_AwtoSourceKey	5	0x488b	125
 fn	_AwtoSourceNoPicture	5	0x4908	38
@@ -3630,6 +3632,8 @@ stub	5__AwtoInfoRelease	5	0x033b	8
 stub	5__AwtoInputSelect	5	0xa2b1	8
 stub	5__AwtoKeyShow	5	0xa2d1	8
 stub	5__AwtoMenuForget	5	0xa341	8
+stub	5__AwtoNoInPoll	5	0x94af	8
+stub	5__AwtoNoInStart	5	0x47d4	8
 stub	5__AwtoNvFlashPrep	5	0x0333	8
 stub	5__AwtoNvLoad	5	0xa2d9	8
 stub	5__AwtoNvService	5	0xa2e1	8
@@ -3658,10 +3662,10 @@ stub	5__AwtoSwRec	5	0xa361	8
 stub	5__AwtoSyncRow	5	0xa381	8
 stub	5__AwtoTextLine	5	0xa299	8
 stub	5__AwtoTextOpen	5	0xa2a1	8
-stub	5__AwtoVfArm	5	0x94af	8
-stub	5__AwtoVfPoll	5	0x47d4	8
-stub	5__AwtoVfStart	5	0x51f8	8
-stub	5__AwtoVfWriteStart	5	0xa3b1	8
+stub	5__AwtoVfArm	5	0x51f8	8
+stub	5__AwtoVfPoll	5	0xa3b1	8
+stub	5__AwtoVfStart	5	0x66e2	8
+stub	5__AwtoVfWriteStart	5	0x66ea	8
 stub	5__OsdFuncCloseWindow	5	0xa071	8
 stub	5__OsdFuncDisableOsd	5	0xa079	8
 stub	5__PsStart	5	0xa151	8
@@ -3901,6 +3905,7 @@ stub	7__OsdDispDisableOsd	7	0x0297	8
 stub	7__ScalerDpRx1GetDpcdBitInfoHM	7	0xa7a0	8
 stub	7__ScalerDpRx1MacInitial	7	0xa7a8	8
 stub	7__ScalerFmtCnvGetSourceType	7	0xa798	8
+stub	7__SysMachineRequest	7	0x0e54	8
 stub	7__SysSourceGetCableDetect	7	0xa7b0	8
 stub	7__SysSourceGetSourceType	7	0xa7b8	8
 stub	7__UserCommonFlashRead	7	0x9a68	8

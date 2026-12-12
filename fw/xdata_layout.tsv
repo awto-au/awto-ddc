@@ -4,6 +4,7 @@ ScalerPLL	0xd700	154	110
 awto_settings_menu	0xd700	289	134
 awto_osd_ui	0xd700	423	125
 text_layer	0xd700	548	72
+wdt	0xd700	620	31
 ddcci	0xd700	657	91
 RTD2014NVRamOsd	0xd700	748	89
 UserCommonNVRamSystem	0xd700	837	85
@@ -11,7 +12,7 @@ ScalerCec	0xd700	922	83
 RL6449_Series_TMDSRx2	0xd700	1005	80
 ScalerDisplayDPTx	0xd700	1085	78
 nv_gate	0xd700	1163	78
-ScalerMeasure	0xd700	1308	66
+selector	0xd700	1241	42
 ScalerCommonTimerFunction	0xd700	1374	64
 awto_nvram_nvram	0xd700	1438	64
 RTDFactoryFunction	0xd700	1502	63
@@ -47,7 +48,6 @@ vf_writer_b	0xd700	2581	21
 osd_demo	0xd700	2602	18
 RTD2014Osd	0xd700	2620	16
 ScalerFRC	0xd700	2636	15
-settings_glue	0xd700	2651	15
 ScalerCommonNVRam	0xd700	2666	14
 audio	0xd700	2680	13
 RTD2014UserAdjust	0xd700	2693	12
@@ -60,7 +60,6 @@ RTD2014OsdFunc	0xd700	2758	9
 cec_msg	0xd700	2767	9
 RL6449_Series_Scaling	0xd700	2776	8
 ScalerDP_SeptPhy	0xd700	2784	8
-saver	0xd700	2792	8
 ScalerDisplay	0xd700	2800	7
 awto_reg_burst	0xd700	2807	7
 OsdChange2BitColor	0xd700	2814	6
@@ -131,7 +130,9 @@ sync	0xe780	37	772
 ScalerCommonDebug	0xe780	809	363
 console_log	0xe780	1172	64
 con_text	0xe780	1239	158
-selector	0xe780	1457	36
+ScalerMeasure	0xe780	1397	67
+SysJudge	0xe780	1464	19
+saver	0xe780	1483	9
 log_fmt	0xe780	1493	18
 osd_cards	0xe780	1511	8
 con_panels	0xe780	1519	6
@@ -143,8 +144,7 @@ video_flash_buf	0xe780	2443	256
 inputs	0xe780	2699	232
 hostnote	0xe780	2931	198
 ScalerDPRx1_SeptPhy	0xe780	3129	48
-wdt	0xe780	3177	30
+settings_glue	0xe780	3177	16
 freq	0xe780	3207	41
 awto_osd_font	0xe780	3248	43
 RL6449_Series_DPRx1	0xe780	3299	92
-SysJudge	0xe780	3391	13
