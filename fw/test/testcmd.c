@@ -2809,6 +2809,7 @@ static void AwtoOswPoll(void)
             g_stAwtoOsw.ucState = AWTO_OSW_ST_DONE;
             if(ucGo == AWTO_OSW_OP_RUN)
             {
+                AwtoOsdEnsure();                        // #479: before AwtoOswRun snapshots the OSD registers
                 AwtoOswRun();
             }
             else
@@ -3042,6 +3043,7 @@ static void AwtoOsdHwPoll(void)
     {
         return;
     }
+    AwtoOsdEnsure();                                    // #479: a test before any screen gets the power-on OSD set-up first
     g_stAwtoOsdHw.ucState = AWTO_OHW_ST_OK;
     for(ucI = 0; ucI < AWTO_OHW_REGS; ucI++)
     {
