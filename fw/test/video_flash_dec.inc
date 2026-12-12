@@ -1,10 +1,10 @@
 /* Flash-in-video record decoder (awto-ddc#403; format 2: docs/video-flash-design.md 3a). Included by video_flash.c (host model / cycle probe,
  * VF_HOST) and vf_engine.inc (both writer copies: names renamed per copy; vf_raw / vf_hdr = g_stAwtoVfw fields).
  * Format 2: level k sent as 16k + 8, so a stored byte's high nibble is the level (margin +-7); bursts arrive in data order (the host
- * pre-swaps the MCU_DC halves); per-record check = Fletcher-16 (host-computed trailer). vf_burst(): one burst, 0 = read-flag timeout. */
+ * pre-swaps the MCU_DC halves); per-record check = CRC-32 trailer (host-computed; #485: Fletcher-16 passed 0x00 <-> 0xFF). vf_burst(): one burst, 0 = read-flag timeout. */
 enum { VF_OK, VF_TIMEOUT, VF_CRC, VF_SYNC, VF_TAG, VF_LADDER, VF_RANGE };
 enum { VF_BURST_B = 16, VF_REC_BURSTS = 34, VF_LADDER_BURSTS = 3, VF_NLEV = 16, VF_PAGE_B = 256,
-       VF_HDR_B = 8, VF_CHK_BURSTS = VF_REC_BURSTS - 1, VF_CHAN = 3, VF_NIB = 0xF0 };
+       VF_HDR_B = 8, VF_CHK_BURSTS = VF_REC_BURSTS - 1, VF_CHAN = 3, VF_NIB = 0xF0, VF_REC_CRC_B = 4 };
 
 extern u8 vf_burst(u32 burst, u8 XD *dst16);
 
@@ -18,8 +18,6 @@ static u8 XD vf_hdr[VF_HDR_B];                  /* sync 4, tag 2, ~tag 2 */
 /* CRC-32/ISO-HDLC, state = 4 bytes big endian (c[0] MSB), byte-wise tables (sector read-back, header): no 32-bit shifts on the 8051 */
 #define VF_CRC_STEP(c, by) do { u8 DL x_ = (u8)((c)[3] ^ (by)); (c)[3] = (c)[2] ^ vf_t3[x_]; (c)[2] = (c)[1] ^ vf_t2[x_]; \
                                 (c)[1] = (c)[0] ^ vf_t1[x_]; (c)[0] = vf_t0[x_]; } while (0)
-/* Fletcher-16 sum mod 255 in 8 bits: end-around carry (255 == 0, folded at the end) */
-#define VF_F16_ADD(s, by) do { (s) += (by); if ((s) < (u8)(by)) (s)++; } while (0)
 
 /* ladder of the copy at burst `at` (48 bytes = 16 grey pixels): a check only. VF_LADDER = not ascending per channel (no ladder),
  * VF_RANGE = ascending but some high nibble != its level (wrong range / dither) */
@@ -43,8 +41,9 @@ u8 vf_ladder(u32 at)
 /* record at burst b; pg = 256 B buffer; *tag = page tag. Image byte = (s0 & 0xF0) | (s1 >> 4) */
 u8 vf_record(u32 b, const u8 CD *sync, u16 XD *tag, u8 XD *pg)
 {
-    u8 DL s1 = 0, s2 = 0, i, j, by;
-    u8 DL got[2] = {0, 0};
+    u8 DL c[VF_REC_CRC_B] = {0xFF, 0xFF, 0xFF, 0xFF};   /* CRC-32 state, init ~0 */
+    u8 DL i, j, by;
+    u8 XD got[VF_REC_CRC_B];
     u8 XD *DL dst;
     for (i = 0; i < VF_REC_BURSTS; i++) {
         if (!vf_burst(b + i, vf_raw)) return VF_TIMEOUT;
@@ -52,17 +51,15 @@ u8 vf_record(u32 b, const u8 CD *sync, u16 XD *tag, u8 XD *pg)
         for (j = 0; j < VF_BURST_B; j += 2) {
             by = (u8)((vf_raw[j] & VF_NIB) | (vf_raw[j + 1] >> 4));
             if (i < VF_CHK_BURSTS) {
-                VF_F16_ADD(s1, by);
-                VF_F16_ADD(s2, s1);
+                VF_CRC_STEP(c, by);
                 dst[j >> 1] = by;
-            } else if (j < 4) {
+            } else if (j < 2 * VF_REC_CRC_B) {
                 got[j >> 1] = by;
             }
         }
     }
-    if (s1 == 0xFF) s1 = 0;
-    if (s2 == 0xFF) s2 = 0;
-    if (got[0] != s2 || got[1] != s1) return VF_CRC;
+    for (i = 0; i < VF_REC_CRC_B; i++)
+        if ((u8)~c[i] != got[i]) return VF_CRC;
     for (i = 0; i < 4; i++)
         if (vf_hdr[i] != sync[i]) return VF_SYNC;
     *tag = ((u16)vf_hdr[4] << 8) | vf_hdr[5];

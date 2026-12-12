@@ -40,7 +40,7 @@ typedef uint32_t u32;
 #define VF_NO_COPY              0xFF
 #define VF_PAGES_PER_4K         16
 #define VF_BLANK                0xFF
-#define VF_FORMAT               2                       // 16k + 8 levels, pre-swapped bursts, Fletcher-16 records (design 3a)
+#define VF_FORMAT               3                       // 16k + 8 levels, pre-swapped bursts, CRC-32 records (design 3a; 2 = Fletcher-16, #485)
 #define VF_H_FORMAT             0                       // header blob offsets (docs/video-flash-design.md 3a)
 #define VF_H_COPIES             1
 #define VF_H_NSEC               10

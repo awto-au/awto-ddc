@@ -49,8 +49,7 @@ testcmd	0xd700	2494	20
 RL6449_Series_Memory	0xd700	2514	19
 SysJudge	0xd700	2533	18
 OsdDrawGridLine	0xd700	2551	9
-vf_writer_a	0xd700	2560	23
-vf_writer_b	0xd700	2583	23
+vf_writer_a	0xd700	2560	27
 awto_reg_reg	0xd700	2606	18
 log_fmt	0xd700	2624	18
 osd_demo	0xd700	2642	18
@@ -135,6 +134,7 @@ __ovl	0xe380	75	1
 flash_screen	0xe380	76	1
 info_card	0xe380	77	1
 osd_rot	0xe380	78	1
+vf_writer_b	0xe380	79	27
 sync	0xe780	37	773
 ScalerCommonDebug	0xe780	810	363
 awto_settings_settings	0xe780	1173	342

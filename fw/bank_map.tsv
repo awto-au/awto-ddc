@@ -2866,8 +2866,8 @@ fn	_vf_burst_A	14	0x151e	798
 fn	_vf_burst_B	13	0x151e	798
 fn	_vf_ladder_A	14	0x183c	158
 fn	_vf_ladder_B	13	0x183c	158
-fn	_vf_record_A	14	0x18da	377
-fn	_vf_record_B	13	0x18da	377
+fn	_vf_record_A	14	0x18da	403
+fn	_vf_record_B	13	0x18da	403
 fn	_vo_at	11	0x8554	38
 stub	0__AwtoConBusy	0	0xa212	8
 stub	0__AwtoConMode	0	0x3ed3	8

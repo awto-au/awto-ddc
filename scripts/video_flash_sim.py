@@ -584,11 +584,10 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             blob = h.pack().ljust(h.hdr_records * F.PAGE, b"\0")
             plan.records[:h.hdr_records] = [F.pack_record(F.SYNC_HDR, k, blob[k * F.PAGE:(k + 1) * F.PAGE]) for k in range(h.hdr_records)]
         mem = ddr_bursts(plan, "180")
-        if case == "e-fletch":                          # #485: a byte 0x00 -> 0xFF in copy 0 passes Fletcher-16 (mod 255); the sector CRC32 catches it
-            k, j = next((k, j) for k in range(plan.header.hdr_records, len(plan.records)) for j in range(F.PAGE) if plan.records[k][8 + j] == 0)
-            bad = bytearray(plan.records[k])
-            bad[8 + j] = 0xFF
-            assert F.fletcher16(bytes(bad[:-8])) == F.fletcher16(plan.records[k][:-8])
+        if case == "e-fletch":                          # #485: a byte 0x00 -> 0xFF in copy 0 (passed Fletcher-16): the record CRC-32 refuses it
+            k, j = next((k, j) for k in range(plan.header.hdr_records, len(plan.records)) for j in range(F.PAGE) if plan.records[k][F.OFF_PAY + j] == 0)
+            bad = bytearray(plan.records[k])           # trailer kept: the CRC-32 of the record as sent
+            bad[F.OFF_PAY + j] = 0xFF
             p2 = E.plan(img, secs, None, 0x403)
             p2.records[k] = bytes(bad)
             m2 = ddr_bursts(p2, "180")
@@ -670,10 +669,10 @@ def engine_cases(r: Run, cases: list[str]) -> None:
             r.check(v["state"] == ST_FAIL and v["why"] == 10 and fl.erases == [SCRATCH * F.SECTOR] * 2 and v["wr_flags"] & WR_F_RETRY
                     and r.reset_seen == 0, "e-seccrc: a sector whose bytes differ from the header CRC32 fails the read-back (10) after one retry", str(v))
         elif case == "e-fletch":
-            r.check(v["state"] == ST_OK and v["why"] == 0 and fl.erases == [SCRATCH * F.SECTOR] * 2 and v["wr_flags"] == WR_FLAGS_ALL | WR_F_RETRY
+            r.check(v["state"] == ST_OK and v["why"] == 0 and v["alt"] >= 1 and fl.erases == [SCRATCH * F.SECTOR] and v["wr_flags"] == WR_FLAGS_ALL
                     and v["wr_pages"] == F.PAGES_PER_SECTOR and v["wr_bad"] == 0
                     and fl.mem[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR] == img[SCRATCH * F.SECTOR:(SCRATCH + 1) * F.SECTOR],
-                    "e-fletch: a copy-0 byte 0x00 -> 0xFF passes Fletcher-16, fails the sector CRC32; the retry from copy 1 writes the image (#485)", str(v))
+                    "e-fletch: a copy-0 byte 0x00 -> 0xFF is refused by the record CRC-32, copy 1 delivers; one erase, no retry (#485)", str(v))
         elif case in ("i-guard", "i-lost"):
             why = {"i-guard": 7, "i-lost": 3}[case]
             r.check(v["state"] == ST_FAIL and v["why"] == why and n_er == 0 and not fl.programs, f"{case}: refused (why {why}) before any erase", str(v))
@@ -1024,7 +1023,7 @@ def main() -> int:
             r.check(v["state"] == ST_OK and v["alt"] == 0 and v["lost"] == 0, "every symbol of a record +-7 off its level: still decodes from copy 0", str(v))
         elif case in ("e9", "nibble1"):
             r.check(v["state"] == ST_OK and v["alt"] == 1 and v["lost"] == 0 and v["sec_ok"] == len(sec),
-                    f"{case}: one symbol off by {9 if case == 'e9' else 16}: Fletcher-16 refuses copy 0, copy 1 delivers, sectors match", str(v))
+                    f"{case}: one symbol off by {9 if case == 'e9' else 16}: the record CRC-32 refuses copy 0, copy 1 delivers, sectors match", str(v))
         elif case == "range":
             r.check(v["state"] == ST_FAIL and v["why"] == 17 and v["pages"] == 0, "ladder off 16k + 8: refused (17), nothing decoded", str(v))
     write_cases(r, [c for c in wcases if c != "w-events"])

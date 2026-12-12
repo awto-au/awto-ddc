@@ -4,7 +4,7 @@ video_flash_encode.py and video_flash_decode.py. Pure functions, no hardware.
 - Symbol = one memory byte, 16 levels (one nibble); image byte = 2 symbols, high nibble first.
 - Burst = 16 symbols = 8 image bytes; record = 34 bursts = 544 symbols = 272 B; copy = ladder (3 bursts) + header records + page records.
 - Format 2 (Dan 2026-12-02): level k sent as 16k + 8, full range (stored = sent +-1 on NVIDIA): high nibble = level, no thresholds;
-  each burst pre-swapped in memory (MCU_DC returns data order); record check = Fletcher-16 (trailer), sectors keep CRC32.
+  each burst pre-swapped in memory (MCU_DC returns data order); record check = CRC-32 trailer (#485: Fletcher-16 passed 0x00 <-> 0xFF), sectors keep CRC32.
 """
 from __future__ import annotations
 
@@ -41,11 +41,11 @@ BLANK = 0xFF
 SYNC_PAGE, SYNC_HDR = b"AWVP", b"AWVF"
 REC_BURSTS = 34
 REC_SYM = REC_BURSTS * BURST_SYM        # 544
-REC_B = REC_SYM // 2                    # 272: sync 4, tag 2, ~tag 2, payload 256, Fletcher-16 2, reserved 6
-OFF_TAG, OFF_PAY, OFF_CRC, REC_CRC_SPAN = 4, 8, 264, 264      # OFF_CRC: the Fletcher-16 trailer (sum2, sum1)
+REC_B = REC_SYM // 2                    # 272: sync 4, tag 2, ~tag 2, payload 256, CRC-32 4, reserved 4
+OFF_TAG, OFF_PAY, OFF_CRC, REC_CRC_SPAN = 4, 8, 264, 264      # OFF_CRC: the CRC-32 trailer (big endian)
 LADDER_BURSTS = 3                       # 48 symbols = 16 pixels (B G R) of level 0..15; keeps every copy start on a pixel boundary (48 B)
 COPIES = 7
-FORMAT = 2
+FORMAT = 3                              # 3: CRC-32 record trailer (2 = Fletcher-16, #485)
 
 HDR_FIXED = 16
 HDR_ENTRY = 7                           # sector u8, page mask u16, crc32 u32
@@ -80,14 +80,6 @@ def preswap(lv: np.ndarray) -> np.ndarray:
     return np.asarray(lv).reshape(-1, 2, 8)[:, ::-1].reshape(-1)
 
 
-def fletcher16(data: bytes) -> int:
-    s1 = s2 = 0
-    for b in data:
-        s1 = (s1 + b) % 255
-        s2 = (s2 + s1) % 255
-    return s2 << 8 | s1
-
-
 # ---- bytes <-> symbols
 def to_symbols(data: bytes) -> np.ndarray:
     a = np.frombuffer(data, np.uint8)
@@ -104,14 +96,14 @@ def pack_record(sync: bytes, tag: int, payload: bytes) -> bytes:
     if len(payload) != PAGE or len(sync) != 4:
         raise ValueError("record payload is 256 B, sync 4 B")
     body = sync + struct.pack(">HH", tag, tag ^ 0xFFFF) + payload
-    return body + struct.pack(">H", fletcher16(body)) + bytes(6)
+    return body + struct.pack(">I", crc32(body)) + bytes(REC_B - REC_CRC_SPAN - 4)
 
 
 def unpack_record(rec: bytes, sync: bytes) -> tuple[int, bytes] | str:
     """(tag, payload) or the reason it was refused. CRC32 first: nothing of a failing record is returned."""
     if len(rec) != REC_B:
         return "length"
-    if struct.unpack(">H", rec[OFF_CRC:OFF_CRC + 2])[0] != fletcher16(rec[:REC_CRC_SPAN]):
+    if struct.unpack(">I", rec[OFF_CRC:OFF_CRC + 4])[0] != crc32(rec[:REC_CRC_SPAN]):
         return "crc"
     if rec[:4] != sync:
         return "sync"
