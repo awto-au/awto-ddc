@@ -6,7 +6,7 @@ usage: console_mode_sim.py BIN MAP
                 a key (UP) closes it at once, event E0 0B, nothing else happens (no menu, no backlight bar).
   Always: still open long after the hold, no close event.   Off: never opens.
   After sync: no console open / step / open event before ACTIVE; open after it, still open past the Until hold, closes
-              AWTO_CON_AFTER_HOLD_MS after ACTIVE (E0 0C once); UP closes it at once (E0 0B). No signal: never opens (Until does).
+              AWTO_CON_AFTER_HOLD_MS after ACTIVE (E0 0E once); UP closes it at once (E0 0B). No signal: never opens (Until does).
 Exit 1 on any failed check. Log: ./tmp/logs/console_mode_sim.log
 """
 import argparse
@@ -24,7 +24,7 @@ SET_ID_CONSOLE_MODE = 110
 OFF, UNTIL, ALWAYS, AFTER = 0, 1, 2, 3
 EV_CONSOLE = 0xCA                         # AWTO_SYNC_EV_CONSOLE: the console opened by itself
 NOSIG_S = 12.0                            # no-signal boot watched this long: Until signal opens at the settled no-signal (control)
-EV_SEL, EV_CON_KEY, EV_CON_DONE = 0xE0, 0x0B, 0x0C
+EV_SEL, EV_CON_KEY, EV_CON_DONE, EV_CON_AFTER = 0xE0, 0x0B, 0x0C, 0x0E
 A0, IDLE = 0xFF09, 0xF8                   # key ADC cells (deadport_sim.py)
 KEY_UP = (A0, 0x38)
 STEP_S = 0.1                              # poll step for the ACTIVE edge: the hold is 3 s, so 0.1 s resolves it
@@ -158,7 +158,7 @@ def main() -> int:
         bus.wait(HOLD_S + 1.0)
         check("after: still open past the Until signal hold", is_open(), f"events {evs}")
         bus.wait(AFTER_S - HOLD_S)
-        done = [t for ev, t in evs if ev == EV_CON_DONE]
+        done = [t for ev, t in evs if ev == EV_CON_AFTER]
         check("after: console closed after its hold", not is_open(), f"events {evs}")
         check("after: one close event, hold..hold+1 s after ACTIVE", len(done) == 1 and AFTER_S - 0.1 <= done[0] - t_act <= AFTER_S + 1.0,
               f"ACTIVE at {t_act:.2f} s, events {evs}")
@@ -172,7 +172,7 @@ def main() -> int:
         check("after key: console open before the key", is_open())
         tap(KEY_UP)
         check("after key: UP closed the console at once", not is_open(), f"events {evs}")
-        check("after key: event 'closed by a key'", [ev for ev, _ in evs if ev in (EV_CON_KEY, EV_CON_DONE)] == [EV_CON_KEY], f"events {evs}")
+        check("after key: event 'closed by a key'", [ev for ev, _ in evs if ev in (EV_CON_KEY, EV_CON_DONE, EV_CON_AFTER)] == [EV_CON_KEY], f"events {evs}")
 
     for mode, name in ((UNTIL, "until"), (AFTER, "after")):
         bus, evs, is_open, tap, active_at = run(mode, signal=False)

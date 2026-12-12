@@ -1433,7 +1433,7 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_SEL_EV_RESET                                       0x09    // closed by the SDK OSD reset (mode reset / signal back), nothing to take
 #define AWTO_SEL_EV_CON_CLOSE                                   0x0A    // SOURCE closed a console that opened by itself, for the selector
 #define AWTO_SEL_EV_CON_KEY                                     0x0B    // a key closed a console that opened by itself (console_mode Until signal / After sync)
-#define AWTO_SEL_EV_CON_DONE                                    0x0C    // its hold after the picture came: the console that opened by itself closed itself
+#define AWTO_SEL_EV_CON_DONE                                    0x0C    // AWTO_CON_HOLD_MS after the picture came: the console that opened by itself closed itself
 #define AWTO_CON_MODE_OFF                                       0       // registry console_mode (id 110): never opens by itself
 #define AWTO_CON_MODE_UNTIL                                     1       // opens, closes AWTO_CON_HOLD_MS after ACTIVE; no picture keeps it open
 #define AWTO_CON_MODE_ALWAYS                                    2       // stays open
@@ -1443,6 +1443,7 @@ extern void AwtoDlFlush(unsigned char ucOp);                    // main context 
 #define AWTO_CON_AFTER_NOSIG_OPEN                               0       // #464 After sync, episode settles with no picture: 0 = draw nothing (wait for ACTIVE), 1 = open as Until signal
 #define AWTO_CON_FLASH_HOLD_MS                                  30000   // Dan 2026-12-09: after a flash the log stays readable 30 s (his decision, no datasheet)
 #define AWTO_SEL_EV_CON_FLASH                                   0x0D    // AWTO_CON_FLASH_HOLD_MS after the picture came on the boot after a flash: closed itself
+#define AWTO_SEL_EV_CON_AFTER                                   0x0E    // AWTO_CON_AFTER_HOLD_MS after the picture came (After sync, #464): closed itself
 #define AWTO_SYNC_EV_WAKE_OFF                                   0xCF    // arg = trigger + 1, value = port: wake suppressed
 #define AWTO_SYNC_EV_BOOT                                       0xD0    // arg = AWTO_BOOT_* (first line of the power-on episode)
 #define AWTO_SYNC_EV_STAGE                                      0xD1    // arg = diag stage 1..8

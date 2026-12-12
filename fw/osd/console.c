@@ -693,7 +693,8 @@ static void AwtoConAutoClose(void)
                                            (AwtoConMode() == AWTO_CON_MODE_AFTER) ? AWTO_CON_AFTER_HOLD_MS : AWTO_CON_HOLD_MS))
     {
         s_ucConHold = 0;
-        AwtoSyncPush(AWTO_SYNC_EV_SEL, (g_ucAwtoPostFlash != 0) ? AWTO_SEL_EV_CON_FLASH : AWTO_SEL_EV_CON_DONE, 0xFF);
+        AwtoSyncPush(AWTO_SYNC_EV_SEL, (g_ucAwtoPostFlash != 0) ? AWTO_SEL_EV_CON_FLASH :
+                     (AwtoConMode() == AWTO_CON_MODE_AFTER) ? AWTO_SEL_EV_CON_AFTER : AWTO_SEL_EV_CON_DONE, 0xFF);
         g_ucAwtoPostFlash = 0;
         AwtoDiagConsole(0);
         g_ucAwtoConAuto = 0;
