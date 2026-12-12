@@ -624,7 +624,7 @@ static void SysDpBootHpd(void)
         return;                                     // no cable: the SDK cable poll raises HPD on a plug
     }
     ScalerSyncDpSetCableStatus(_D1_INPUT_PORT, _TRUE);     // the cable poll sees no change: no 100 ms assert event
-    ScalerDpRx1BootHpd((AwtoBootReason() == AWTO_BOOT_COLD) ? AWTO_DP_LOW_SINCE_OFF : (g_usAwtoBootBase + (WORD)AwtoMs()));
+    ScalerDpRx1BootHpd((AwtoBootReason() == AWTO_BOOT_COLD) ? AWTO_DP_LOW_SINCE_OFF : (WORD)AwtoMs());
     AWTO_EDID_POLL();                               // the HPD edge line at its time, not at the next pass's poll
 }
 #endif

@@ -17,11 +17,11 @@ ROWS = S.load_rows(ROOT / "fw/awto/sync.tsv")
 
 def test_text_rows_fixture():
     rows = S.text_rows(TEXT)
-    assert rows[0]["start"] and rows[0]["text"].startswith("boot:warm reset") and rows[0]["fw"] == -4
+    assert rows[0]["start"] and rows[0]["text"].startswith("boot:warm reset") and rows[0]["fw"] == 167
     assert rows[0]["real"] == "10:01:53.126"
     assert not any("dev.py" in r["text"] or r["text"].startswith("host time:") for r in rows)
     last = rows[-1]
-    assert last["fw"] == 21926 and last["text"].startswith("pop-up closed")      # "+10.9 s" delta column
+    assert last["fw"] == 22097 and last["text"].startswith("pop-up closed")      # "+10.9 s" delta column
     assert not any("[fw" in r["text"] for r in rows)
 
 
@@ -63,8 +63,8 @@ def test_same_boot_read_twice_counts_once():
 
 
 def test_stages_median_over_boots():
-    other = TEXT.replace("scan ok:D1, 247ms  [fw 960 ms", "scan ok:D1, 301ms  [fw 1014 ms").replace("10:01:5", "10:11:5")
-    third = TEXT.replace("scan ok:D1, 247ms  [fw 960 ms", "scan ok:D1, 260ms  [fw 973 ms").replace("10:01:5", "10:21:5")
+    other = TEXT.replace("scan ok:D1, 247ms  [fw 1131 ms", "scan ok:D1, 301ms  [fw 1185 ms").replace("10:01:5", "10:11:5")
+    third = TEXT.replace("scan ok:D1, 247ms  [fw 1131 ms", "scan ok:D1, 260ms  [fw 1144 ms").replace("10:01:5", "10:21:5")
     boots = S.log_boots(TEXT + other + third)
     assert len(boots) == 3
     row = next(ln for ln in S.stages_table(boots) if ln.startswith("scan "))

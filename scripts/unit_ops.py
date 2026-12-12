@@ -263,6 +263,9 @@ def settings(d, extra: list[str]) -> int:
 
 
 def synclog(d, extra: list[str]) -> int:
+    ck = d._opt(extra, "--check-times")            # #494: a saved log's stated durations against its stamps, no unit
+    if isinstance(ck, str):
+        return d._py("sync_log.py", "--check-times", ck)
     st = d._opt(extra, "--stages")                 # #468: boot stages; with a LOG = that saved log, no unit
     if isinstance(st, str):
         return d._py("sync_log.py", "--stages", st)

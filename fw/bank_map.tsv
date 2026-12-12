@@ -122,7 +122,7 @@ const	___str_console_log_0	7	0x0241	12
 const	___str_console_log_1	7	0x024d	11
 const	___str_console_log_10	7	0x0258	13
 const	___str_console_log_11	7	0x0265	11
-const	___str_console_log_12	7	0x0270	12
+const	___str_console_log_12	7	0x1619	26
 const	___str_console_log_13	7	0x0eb5	26
 const	___str_console_log_14	7	0x0ecf	20
 const	___str_console_log_15	7	0x027c	11
@@ -138,10 +138,9 @@ const	___str_console_log_23	7	0x0f53	14
 const	___str_console_log_24	7	0x0f61	11
 const	___str_console_log_25	7	0x0f6c	12
 const	___str_console_log_26	7	0x7271	18
-const	___str_console_log_27	7	0x0f78	11
-const	___str_console_log_28	7	0x7283	28
-const	___str_console_log_29	7	0x729f	49
-const	___str_console_log_3	10	0x7096	19
+const	___str_console_log_27	7	0x804c	28
+const	___str_console_log_28	7	0x7283	49
+const	___str_console_log_3	7	0x3a8c	17
 const	___str_console_log_4	7	0x72e3	17
 const	___str_console_log_5	7	0x72f4	12
 const	___str_console_log_6	7	0x7300	15
@@ -857,7 +856,6 @@ fn	_AwtoPortSkipSearch	0	0x57b1	62
 fn	_AwtoPostFlashCheck	7	0xc4ce	467
 fn	_AwtoProbeScroll	5	0x44aa	149
 fn	_AwtoProbeSet	5	0x453f	183
-fn	_AwtoPs4	0	0x904f	40
 fn	_AwtoPsAuxSeen	2	0x9d5e	80
 fn	_AwtoPsDdcSeen	5	0x79d9	101
 fn	_AwtoPsField	7	0x63ff	146
@@ -946,7 +944,6 @@ fn	_AwtoSdPhy	6	0xab50	119
 fn	_AwtoSdRel	5	0x8001	40
 fn	_AwtoSdReset	5	0x8029	22
 fn	_AwtoSdTick	5	0x803f	1419
-fn	_AwtoSdVisit	0	0x9a2e	29
 fn	_AwtoSetInit	5	0x6e5f	66
 fn	_AwtoSetLoop	5	0x6ea1	189
 fn	_AwtoShowLine	7	0x81e1	18
@@ -2504,13 +2501,13 @@ fn	_UserCommonInterfaceOsdActiveProc	6	0x9272	14
 fn	_UserCommonInterfaceOsdHandler	0	0x7309	21
 fn	_UserCommonInterfaceOsdPowerOnInitial	8	0x938b	18
 fn	_UserCommonInterfaceOsdResetProc	6	0x9280	76
-fn	_UserCommonInterfacePanelBlGo	2	0x8dc9	143
+fn	_UserCommonInterfacePanelBlGo	2	0xb049	176
 fn	_UserCommonInterfacePanelBlStep	2	0x8e58	875
 fn	_UserCommonInterfacePanelBlkMark	2	0x91c3	56
 fn	_UserCommonInterfacePanelBlkRead	2	0x91fb	209
 fn	_UserCommonInterfacePanelBoot	2	0x92cc	64
 fn	_UserCommonInterfacePanelBootDuty	2	0x930c	47
-fn	_UserCommonInterfacePanelGo	2	0x933b	127
+fn	_UserCommonInterfacePanelGo	2	0xb0f9	161
 fn	_UserCommonInterfacePanelPowerAction	5	0x2075	330
 fn	_UserCommonInterfacePanelPowerDown	2	0x93ba	109
 fn	_UserCommonInterfacePanelPowerTick	2	0x9427	55
@@ -2524,6 +2521,7 @@ fn	_UserCommonInterfacePanelVideoMarks	2	0x9825	24
 fn	_UserCommonInterfacePanelVideoOn	2	0x983d	40
 fn	_UserCommonInterfacePanelVideoReady	2	0x9865	13
 fn	_UserCommonInterfacePanelVideoWanted	6	0x9308	28
+fn	_UserCommonInterfacePnlMs	2	0x933b	100
 fn	_UserCommonInterfaceReadyForActive	6	0x9324	42
 fn	_UserCommonInterfaceTimerEventProc	0	0x731e	11
 fn	_UserCommonNVRamGetSystemData	C	0x1820	321
@@ -2915,6 +2913,7 @@ stub	0__AwtoPsTmdsStable	0	0xa29a	8
 stub	0__AwtoPsWakeAux	0	0xa2a2	8
 stub	0__AwtoRbPrime	0	0xa262	8
 stub	0__AwtoSdKind	0	0xa2aa	8
+stub	0__AwtoSdRel	0	0x2f97	8
 stub	0__AwtoSdTick	0	0xa2b2	8
 stub	0__AwtoSetLoop	0	0xa26a	8
 stub	0__AwtoSwEvent	0	0xa272	8

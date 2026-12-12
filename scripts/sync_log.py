@@ -97,7 +97,7 @@ def _sat(x: int, mx: int) -> str:
 
 def sync_done(a: int, v: int, ms: int) -> str:
     """fmt sdone (firmware copy: fw/osd/log_fmt.c AwtoPutSdone): arg = port idx | kind << 2 | scan retries << 4 | set-ups / trainings << 6,
-    value = scan ok ms << 20 | timing ms << 8 | PHY / link ms (0xFF = none); scan ok / timing are ms since the search reached the port (+N), ms = the line's own time since the episode start (ACTIVE)"""
+    value = scan ok ms << 20 | timing ms << 8 | PHY / link ms (0xFF = none); scan ok / timing / ACTIVE are all ms since the episode start (the power-on episode: the MCU reset)"""
     kind, r, n, phy = (a >> 2) & 3, (a >> 4) & 3, a >> 6, v & 0xFF
     tries = "first try" if r == 0 else f"after {_sat(r, 3)} retr{'y' if r == 1 else 'ies'}"
     if kind == 3:
@@ -311,7 +311,7 @@ def host_time(ht: dict, fw32: int) -> str:
 
 
 def step(a: int, b: int) -> int:
-    """ms from 16-bit time a to b: forward, except a step back of < 256 ms (lines re-based at the Timer2 start, #29)"""
+    """ms from 16-bit time a to b: forward, except a step back of < 256 ms (a line stamped just before the time it carries)"""
     d = (b - a) & 0xFFFF
     return d - 0x10000 if d >= 0xFF00 else d
 
@@ -330,7 +330,7 @@ def unwrap(evs: list, now32: int | None, ms32: list | None = None) -> list:
             return signed32(ms32[k])
         if i == 0xC0:
             hi = (v >> 8) & 0xFFFF
-            return (hi << 16 | ms) - (0x10000 if hi == 0 and ms >= 0x8000 else 0)   # power-on lines before Timer2: < 0
+            return hi << 16 | ms
         return v if i == 0xD8 else None
     out, cur, seg = [], None, []                         # seg: chained line indexes since the last anchor
     for k, ev in enumerate(evs):
@@ -401,47 +401,26 @@ def joins(a: tuple, b: tuple) -> bool:
     return ((a[0], b[0]) in JOIN_PAIRS or part) and (b[2] - a[2]) & 0xFFFF <= JOIN_MS
 
 
-INIT_EV, INIT_T2 = 0xD2, 2                               # AWTO_SYNC_EV_INIT arg 2: Timer2 start, value = ms from the MCU reset (fw ms 0)
-
-
-def boot_bases(evs: list) -> list:
-    """per event: its boot's ms from the MCU reset to fw ms 0 (the first Timer2 start line after its boot line), None if not in the ring"""
-    out, cur = [], None
-    for k, e in enumerate(evs):
-        if e[0] == BOOT_EV:
-            nb = next((j for j in range(k + 1, len(evs)) if evs[j][0] == BOOT_EV), len(evs))
-            cur = next((evs[j][3] for j in range(k + 1, nb) if evs[j][0] == INIT_EV and evs[j][1] == INIT_T2 and isinstance(evs[j][3], int)), None)
-        out.append(cur)
-    return out
-
-
-def real_col(t: int | None, ht: dict | None, wall: bool, base: int = 0) -> str:
-    """console AwtoPutReal: ' ' + host clock HH:MM:SS.mmm (wall: the line's boot has the host sync), else 'u' + uptime of its boot
-    (since the MCU reset: fw ms + base)"""
+def real_col(t: int | None, ht: dict | None, wall: bool) -> str:
+    """console AwtoPutReal: ' ' + host clock HH:MM:SS.mmm (wall: the line's boot has the host sync), else 'u' + uptime
+    (fw ms = ms since the MCU reset)"""
     if t is None:
         return " " * REAL_W
-    if not (wall and ht and ht["syncs"]):
-        t += base
     if wall and ht and ht["syncs"]:
         ms = t - ht["fw"] + ht["frac"]
         sec, r = divmod(ms, 1000)
         sod = (sec + ht["epoch"] + ht["ofs"] * 900) % S_PER_DAY
         return f" {sod // 3600:02d}:{sod // 60 % 60:02d}:{sod % 60:02d}.{r:03d}"
-    if t < 0:
-        return f"u-0:00:00.{-t:03d}"
     sec = t // 1000
     if sec // 3600 < 100:
         return f"u{sec // 3600:02d}:{sec // 60 % 60:02d}:{sec % 60:02d}.{t % 1000:03d}"
     return f"u{sec // 3600:4d}:{sec // 60 % 60:02d}:{sec % 60:02d}.{t // 100 % 10}"
 
 
-def con_rows(evs: list, texts: list[str], ts: list, ht: dict | None = None, boots: list | None = None, cur_boot=None, join: bool = True,
-             boot_base: int | None = None) -> list[dict]:
+def con_rows(evs: list, texts: list[str], ts: list, ht: dict | None = None, boots: list | None = None, cur_boot=None, join: bool = True) -> list[dict]:
     """console rows: {i: entry indexes, real, delta, start, wrap (a wrap row goes before), text}. ts = [(fw ms or None, sure)].
-    Host clock only for the current boot (boots: per entry boot, cur_boot; else the lines after the newest boot line).
-    boot_base: g_usAwtoBootBase (this boot's reset -> fw ms 0), used when its Timer2 start line is not in evs"""
+    Host clock only for the current boot (boots: per entry boot, cur_boot; else the lines after the newest boot line)."""
     last_boot = max((k for k, e in enumerate(evs) if e[0] == BOOT_EV), default=0)
-    base = boot_bases(evs)
     out, k = [], 0
     while k < len(evs):
         g = [k]
@@ -449,11 +428,10 @@ def con_rows(evs: list, texts: list[str], ts: list, ht: dict | None = None, boot
             g.append(g[-1] + 1)
         ev, (t, sure) = evs[k], ts[k]
         cur = (boots[k] == cur_boot) if boots is not None else (k >= last_boot)
-        b0 = base[k] if base[k] is not None else ((boot_base or 0) if cur else 0)    # any boot with its Timer2 line (the console: this boot)
         st, wrap, d = is_start(ev), False, None
         same_boot = boots is None or (k > 0 and boots[k - 1] == boots[k])
         if st:
-            d = ((t if t is not None else ev[2] - (0x10000 if ev[2] >= 0x8000 else 0)) + b0) if ev[0] == BOOT_EV else 0   # boot: since the MCU reset
+            d = (t if t is not None else ev[2]) if ev[0] == BOOT_EV else 0   # boot: since the MCU reset
         elif k > 0 and same_boot:
             tp, sp = ts[k - 1]
             if t is not None and tp is not None and sure and sp:
@@ -464,7 +442,7 @@ def con_rows(evs: list, texts: list[str], ts: list, ht: dict | None = None, boot
         if evs[g[-1]][0] == HOST_EV and g[-1] + 1 < len(evs) and evs[g[-1] + 1][0] == HOSTFW_EV:
             g.append(g[-1] + 1)                          # as the console (AwtoConLogTail): the D8 fw line on the D7 host time row
             txt += " " + texts[g[-1]]
-        out.append({"i": g, "real": real_col(t if sure else None, ht, cur, b0), "delta": d, "start": st, "wrap": wrap, "text": txt})
+        out.append({"i": g, "real": real_col(t if sure else None, ht, cur), "delta": d, "start": st, "wrap": wrap, "text": txt})
         k = g[-1] + 1
     return out
 
@@ -751,7 +729,7 @@ def ring_rows(h: dict, lines: list[str], ht: dict | None, t2: int | None, join: 
     -> [(plain, painted)]: painted = class colour of the row's first line on a TTY (rows = sync.tsv rows), else plain"""
     evs = h.get("events", [])
     ts = unwrap(evs, fw_now(ht, t2) if ht and t2 is not None else None, h.get("ms32"))
-    rs = con_rows(evs, [ln.split(":", 1)[1] for ln in lines], ts, ht, join=join, boot_base=h.get("boot_base"))
+    rs = con_rows(evs, [ln.split(":", 1)[1] for ln in lines], ts, ht, join=join)
     out, classes = [], (sync_classes.load() if rows is not None and sync_classes.use_colour() else None)
     for r in rs:
         for ln in row_lines([r], ts, evs):
@@ -793,7 +771,7 @@ def episodes(rows: list[dict]) -> list[list[dict]]:
     return out
 
 
-T2_START = re.compile(r"^Timer2 1ms tick running, (\d+)ms after the reset")    # sync.tsv D2 02: fw ms 0 = this many ms after the reset
+T2_START = re.compile(r"^Timer2 1ms tick running, (\d+)ms after the reset")    # sync.tsv D2 02: the Timer2 start, this many ms after the reset
 
 
 def is_boot(ep: list[dict]) -> bool:
@@ -801,10 +779,8 @@ def is_boot(ep: list[dict]) -> bool:
 
 
 def ep_ms(ep: list[dict]) -> list[int | None]:
-    """ms from the episode start per row: a boot's from the MCU reset (fw ms + its Timer2 start line), else from the start row"""
-    base = next((int(m[1]) for r in ep if (m := T2_START.match(r["text"]))), None) if is_boot(ep) else None
-    if base is None:
-        base = -ep[0]["fw"] if ep and ep[0]["fw"] is not None else None
+    """ms from the episode start per row: a boot's from the MCU reset (fw ms is that already), else from the start row"""
+    base = 0 if is_boot(ep) else -ep[0]["fw"] if ep and ep[0]["fw"] is not None else None
     return [None if r["fw"] is None or base is None else r["fw"] + base for r in ep]
 
 
@@ -941,6 +917,7 @@ def main() -> int:
     ap.add_argument("--map", type=Path)
     ap.add_argument("--stages", nargs="?", const=True, metavar="LOG",
                     help="boot stages table (reset-relative, median / min / max over the boots): of a saved log (no unit), or alone after a live read")
+    ap.add_argument("--check-times", metavar="LOG", help="saved log: fail when a stated duration disagrees with the stamps of its lines (#494, scripts/sync_time_check.py)")
     ap.add_argument("--save", type=Path, metavar="FILE", help="live read: the printed rows also written to FILE (plain, for --stages FILE)")
     ap.add_argument("--tsv", type=Path)
     ap.add_argument("--serial", help="EDID serial the bus must belong to (i2cbus.require_unit)")
@@ -955,6 +932,10 @@ def main() -> int:
     ap.add_argument("--count", type=int, help="with --dram --since N: K entries from N on (a page of the history)")
     ap.add_argument("--since-gen", type=int, help="with --dram --since N: the DDR log generation N belongs to; another one restarts at its oldest entry")
     a = ap.parse_args()
+    if a.check_times:
+        import sync_time_check
+        sys.argv = ["sync_time_check.py", a.check_times]
+        return sync_time_check.main()
     if isinstance(a.stages, str):                        # offline: a saved log, no unit
         boots = log_boots(Path(a.stages).read_text(errors="replace"))
         if not boots:
@@ -993,7 +974,6 @@ def main() -> int:
         NOTE_DDR = lambda seq: notes.setdefault(seq, DN2.text_of(io, seq))      # note text from the DDR note store, as the ring path
         sys.modules.setdefault("sync_log", sys.modules[__name__])                # run as a script: dram_log's `import sync_log` must see this copy
         ht, t2 = read_ht(io, a.map)
-        bb = X.read_blocks(io, sym(a.map, "g_usAwtoBootBase"), 2) if " _g_usAwtoBootBase " in a.map.read_text(errors="replace") else None
         read_at = T2_READ_AT or dt.datetime.now().astimezone()
         xh = X.read_blocks(io, sym(a.map, "g_stAwtoSync"), V4_HDR)
         wr = int.from_bytes(bytes(xh[19:23]), "big") if xh else None
@@ -1011,7 +991,7 @@ def main() -> int:
             return 0
         log(f"dram log: gen {snap['gen']} boot {snap['boot']} next index {snap['next']} (wraps {snap['next'] // snap['slots']}), {len(snap['entries'])} entries, "
             f"{stats.get('bursts', 0)} DDR bursts in {stats.get('s', 0):.1f} s")
-        for ln in D.con_lines(rows, snap["entries"], snap["boot"], ht, int.from_bytes(bytes(bb), "big") if bb is not None else None):
+        for ln in D.con_lines(rows, snap["entries"], snap["boot"], ht):
             log(ln)
         return 0
     ep_abs = None
@@ -1020,7 +1000,6 @@ def main() -> int:
         ep_abs = int.from_bytes(bytes(b), "big") if b is not None else None
     raw = read_ring(lambda ad, n: X.read_blocks(io, ad, n), sym(a.map, "g_stAwtoSync"), a.whole, ep_abs)
     ht, t2 = read_ht(io, a.map) if raw is not None else (None, None)
-    bb = X.read_blocks(io, sym(a.map, "g_usAwtoBootBase"), 2) if raw is not None and " _g_usAwtoBootBase " in a.map.read_text(errors="replace") else None
     note = read_note(io, a.map) if raw is not None else None
     if raw is not None and " _AwtoDdrNoteWrite " in a.map.read_text(errors="replace"):
         import ddr_note_read as DN
@@ -1034,7 +1013,6 @@ def main() -> int:
     if raw is None:
         log("sync: read over 0x35 failed")
         return 1
-    h["boot_base"] = int.from_bytes(bytes(bb), "big") if bb is not None else None
     if h["magic"] != b"SY":                              # #158: wrong map (not the running image) reads another address
         import flash_registry
         img = (flash_registry.current(a.serial).get("tag") or "?") if a.serial else "? (pass --serial)"

@@ -117,8 +117,8 @@ def _v4_image(entries, gen=7, boot=1):
 def test_boot_over_88_lines_uptime_over_1000s_wall_clock(monkeypatch):
     """#358 item 2: a boot of 130 lines (> the 88-line window), gaps > 65 s, host sync at fw 1155255 ms: every line at its true host time"""
     rows = SL.load_rows(Path(__file__).resolve().parent.parent / "fw/awto/sync.tsv")
-    ents = [(0xD0, 1, 0xFFFFFFFC, 0), (0xD2, 2, 0, 31), (0xC0, 1, 1, 0xFF)]
-    t = 10
+    ents = [(0xD0, 1, 27, 0), (0xD2, 2, 31, 31), (0xC0, 1, 40, 0xFF)]
+    t = 50
     for k in range(126):
         t += 9000 if k % 10 else 70_000                       # every tenth gap over the 16-bit wrap
         ents.append((0xE7, 3, t, 0))
@@ -129,12 +129,12 @@ def test_boot_over_88_lines_uptime_over_1000s_wall_clock(monkeypatch):
     h, lines = SL.decode(bytes(raw), rows, False, None, raw.ms32)
     assert len(lines) == len(ents) and h["lost"] == 0 and lines[0].split(":", 1)[1].startswith("boot:")
     out = [ln for ln, _ in SL.ring_rows(h, lines, HT, 0, join=False)]
-    assert out[0].startswith(" " + dt_wall(-4)) and dt_wall(-4).startswith("14:58:59") and "-- boot:" in out[0]   # 1155 s before the sync
+    assert out[0].startswith(" " + dt_wall(27)) and dt_wall(27).startswith("14:58:59") and "-- boot:" in out[0]   # 1155 s before the sync
     want = dt_wall(ents[-2][2])
     assert out[-2].startswith(" " + want)
     assert not any(SL.WRAP_TEXT in x for x in out) and sum("+70.0 s" in x for x in out) == 13
-    assert "+ 27 ms:-- boot:" in out[0]                                     # boot row zero = the MCU reset: -4 + 31 ms
-    assert SL.con_rows(h["events"], [x.split(":", 1)[1] for x in lines], SL.unwrap(h["events"], None, h["ms32"]))[0]["delta"] == 27   # since reset: -4 + 31
+    assert "+ 27 ms:-- boot:" in out[0]                                     # boot row zero = the MCU reset
+    assert SL.con_rows(h["events"], [x.split(":", 1)[1] for x in lines], SL.unwrap(h["events"], None, h["ms32"]))[0]["delta"] == 27   # since reset
 
 
 def dt_wall(fw: int) -> str:
@@ -146,13 +146,13 @@ def dt_wall(fw: int) -> str:
 ROWS = SL.load_rows(Path(__file__).resolve().parent.parent / "fw/awto/sync.tsv")
 
 
-def _rows_of(ents, ht=None, base=None, join=True):
+def _rows_of(ents, ht=None, join=True):
     """[(id, arg, ms32, val)] -> console rows as text, every line 32-bit (DRAM log)"""
     evs = [(i, a, m & 0xFFFF, v) for i, a, m, v in ents]
     ms = [m for _, _, m, _ in ents]
     texts = [SL.line(ROWS, e, 0).split(":", 1)[1] for e in evs]
     ts = SL.unwrap(evs, None, ms)
-    return SL.row_lines(SL.con_rows(evs, texts, ts, ht, join=join, boot_base=base), ts, evs)
+    return SL.row_lines(SL.con_rows(evs, texts, ts, ht, join=join), ts, evs)
 
 
 def test_gap_just_under_a_wrap_is_positive_not_negative():
@@ -163,7 +163,7 @@ def test_gap_just_under_a_wrap_is_positive_not_negative():
 
 def test_start_rows_say_started_one_per_start():
     """the boot line and a real BEGIN are red '-- ... started --' rows; a BEGIN flagged AWTO_SYNC_BEGIN_IN (inside an unsettled start) is not"""
-    ents = [(0xD0, 1, 0xFFFFFFFC, 0), (0xD2, 2, 0, 31), (0xC0, 1, 5, 0xFF),
+    ents = [(0xD0, 1, 27, 0), (0xD2, 2, 31, 31), (0xC0, 1, 36, 0xFF),
             (0xC0, 5, 400, (1 << 24) | 5),             # picture lost inside the unsettled power-on: a line, no red row
             (0xC0, 3, 9000, 5),                        # wake on D2: a start
             (0xC0, 3, 9020, (1 << 24) | 5),            # the hold's fast wake inside it: a line
@@ -172,13 +172,7 @@ def test_start_rows_say_started_one_per_start():
     st = [x for x in out if " started --" in x]
     assert len(st) == 3 and st[0].split(":", 3)[3].startswith("-- boot:") and "wake on" in st[1] and "switch to" in st[2]
     assert "+  0 ms:-- wake on" in st[1] and "+  0 ms:-- switch to" in st[2]
-    assert "+ 27 ms:-- boot:" in st[0]                                          # since the MCU reset: -4 + 31 (Timer2 start line)
-
-
-def test_boot_row_zero_from_the_firmware_base_when_the_timer2_line_is_gone():
-    """the 88-line window lost the Timer2 start line: the boot row still counts from the MCU reset (g_usAwtoBootBase = 122)"""
-    out = _rows_of([(0xD0, 1, 0xFFFFFFFC, 0), (0xE7, 3, 5000, 0)], base=122)
-    assert "+118 ms:-- boot:" in out[0] and out[0].startswith("u00:00:00.118") and out[1].startswith("u00:00:05.122")
+    assert "+ 27 ms:-- boot:" in st[0]                                          # since the MCU reset
 
 
 def test_16bit_ring_gap_over_the_wrap_is_a_wrap_row():
@@ -192,13 +186,13 @@ def test_16bit_ring_gap_over_the_wrap_is_a_wrap_row():
     assert ts[1][1] is False
 
 
-def test_dram_previous_boot_row_from_its_own_reset():
-    """dram_log history: a previous boot's boot row counts from its own MCU reset (its D2 02 line: 40 ms), not negative"""
-    ents = [{"abs": 0, "boot": 6, "id": 0xD0, "arg": 3, "ms": 0xFFFFFFFB, "val": 0}, {"abs": 1, "boot": 6, "id": 0xD2, "arg": 2, "ms": 0, "val": 40},
-            {"abs": 2, "boot": 7, "id": 0xD0, "arg": 1, "ms": 0xFFFFFFFC, "val": 0}]
+def test_dram_boot_rows_count_from_their_own_reset():
+    """dram_log history: every boot row is its ms since that boot's MCU reset (the fw clock starts there)"""
+    ents = [{"abs": 0, "boot": 6, "id": 0xD0, "arg": 3, "ms": 35, "val": 0}, {"abs": 1, "boot": 6, "id": 0xD2, "arg": 2, "ms": 40, "val": 40},
+            {"abs": 2, "boot": 7, "id": 0xD0, "arg": 1, "ms": 118, "val": 0}]
     out = D.con_lines(ROWS, ents, 7, None)
     assert "+ 35 ms:-- boot:warm reset" in out[1] and out[1].split()[1].startswith("u00:00:00.035")
-    assert "+118 ms:-- boot:cold" in D.con_lines(ROWS, ents, 7, None, 122)[-1]     # this boot: g_usAwtoBootBase read with the history
+    assert "+118 ms:-- boot:cold" in out[-1]
 
 
 def test_dram_page_and_progress_and_poll_wall_sign():

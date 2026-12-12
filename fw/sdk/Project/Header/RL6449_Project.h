@@ -1389,7 +1389,6 @@ extern __xdata __at(AWTO_SYNC_ADDR) StAwtoSync g_stAwtoSync;
 extern __xdata StAwtoSyncEv g_stAwtoSyncPin;  // #150: this boot's reason line, kept out of the ring
 // Entry access (8 B ring entry view): AWTO_SYNC_ENT(n) = the entry n lines back (tail / ring, n <= 16 in the DRAM log), AwtoSyncAt(seq) = any
 // line the ring shows (AWTO_SYNC_N back; a DRAM log reads the DDR for older ones into a 2-entry cache).
-extern __xdata unsigned int g_usAwtoBootBase;       // ms from the MCU reset to the Timer2 start (fw/log/sync.c)
 extern __xdata unsigned char g_ucAwtoAtLaps;        // AwtoSyncAt: AWTO_SYNC_WRAP laps further back (console start row only, fw/log/hostnote.c)
 extern __xdata unsigned char g_ucAwtoDdrOff;        // 1 while the memory is powered off (ScalerMemoryPowerControl; fw/log/hostnote.c)
 extern __xdata unsigned char g_ucAwtoDdrUp;         // 1 after this boot's first memory power up (fw/log/hostnote.c)
@@ -1699,7 +1698,7 @@ extern void osd_tc_bar(unsigned char ucWin, unsigned int usX0, unsigned int usY0
 #define AWTO_DDRN_BYTE(j)                                       AWTO_XB(AWTO_R_MCU_DC_DATABUF_R_00_A + (((j) + AWTO_DDRN_HALF) % AWTO_DDRN_BURST_BYTES))
 extern void AwtoDdrNoteWrite(void);                 // g_aucAwtoNote -> its DDR line (sequence g_usAwtoNoteN)
 extern unsigned char AwtoDdrNoteRead(unsigned int usSeq, unsigned char ucBurst);    // 1 = burst ucBurst of that line is in the read buffer (AWTO_DDRN_BYTE)
-extern __xdata unsigned int g_usAwtoT2Base;         // 0xFFFF until Timer2 runs (ring stamps are WDT time then: AwtoSyncT2Start re-bases them)
+extern __xdata unsigned int g_usAwtoT2Base;         // 0xFFFF until Timer2 runs (AwtoMs is the WDT time then; the tick continues from it)
 #define AWTO_TC_VFLASH                                          0x12    // test cmd: flash-in-video pre-validate of the frozen frame (fw/test/video_flash.c, #403): read-only, result g_stAwtoVf + sync lines
 #define AWTO_TC_VFWRITE                                        0x13    // test cmd: pre-validate + write the ONE scratch sector of the frozen frame (fw/test/video_flash.c, #403 stage 4); address-guarded
 #define AWTO_TC_VFIMAGE                                         0x14    // test cmd: writer copy A (bank 14, EA = 0) writes every listed image sector (banks 0-13), then resets (#403 dual writer)
