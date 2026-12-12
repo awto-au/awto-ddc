@@ -40,7 +40,7 @@ typedef uint32_t u32;
 #define VF_NO_COPY              0xFF
 #define VF_PAGES_PER_4K         16
 #define VF_BLANK                0xFF
-#define VF_FORMAT               2                       // 16k + 8 levels, pre-swapped bursts, Fletcher-16 records (design 3a)
+#define VF_FORMAT               3                       // 16k + 8 levels, pre-swapped bursts, CRC-32 records (design 3a; 2 = Fletcher-16, #485)
 #define VF_H_FORMAT             0                       // header blob offsets (docs/video-flash-design.md 3a)
 #define VF_H_COPIES             1
 #define VF_H_NSEC               10
@@ -57,7 +57,6 @@ typedef uint32_t u32;
 #define VF_PAGE_BLANK_FILL      VF_BLANK
 
 enum { VF_S_IDLE, VF_S_ORIENT, VF_S_HDR, VF_S_ENTRY, VF_S_PAGE, VF_S_DONE, VF_S_ERASE, VF_S_PROG, VF_S_VERIFY, VF_S_ENGINE, VF_S_ARM };
-enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_HEADER            1                       // sync lines: arg
 #define VF_EV_PAGES_OK          2
 #define VF_EV_ALT               3
@@ -95,6 +94,7 @@ enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };
 #define VF_EV_RES_BAD           0x25                    // a run record (known version) whose check byte fails: cleared, logged
 #define VF_EV_ARM_BAD           0x26                    // armed run at VF_ARM_LIMIT_MS: what the last ladder probe saw (VF_W_ORIENT / VF_W_RANGE)
 #define VF_EV_MIXED             0x27                    // boot: a writer bank is not this build's (value = the bank)
+#define VF_EV_RES_FLAGS         0x28                    // the run's ucWrFlags when it failed or retried a sector (#485)
 #define VF_PORTS                3                       // g_pucAwtoPortSt: D1..D3
 #define VF_PORT_SHIFT           8
 /* Flash mode run limit: datasheet worst case of one scratch-sector run on the SDK path (MX25L8006E Table: tW 40 ms, tSE 200 ms, tBP 50 us):
@@ -1143,13 +1143,18 @@ static void VfBoot(void)                                // first poll: which cop
     if(g_stAwtoVf.ucState == VF_ST_OK)
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_OK, g_stAwtoVfRes.ucCopy);
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_SECS, g_stAwtoVfRes.usSecDone);
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_WR_TOOK, g_stAwtoVfRes.usMs);
     }
     else
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_FAIL, ((u16)g_stAwtoVfRes.ucCopy << 8) | g_stAwtoVfRes.ucWhy);
     }
+    AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_SECS, g_stAwtoVfRes.usSecDone);     // a failure: the next sector in the run's order failed (#485)
+    if((g_stAwtoVf.ucState != VF_ST_OK) || ((g_stAwtoVfRes.ucFlags & VF_WR_F_RETRY) != 0))
+    {
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_PROGRAMMED, g_stAwtoVfRes.usPages);
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_FLAGS, g_stAwtoVfRes.ucFlags);
+    }
+    AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_WR_TOOK, g_stAwtoVfRes.usMs);
 }
 
 #pragma place group(vf_main)

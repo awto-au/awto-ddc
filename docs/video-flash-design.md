@@ -114,10 +114,10 @@ Builds on `docs/self-flash.md` (#232; layers, risks, T0-T6 test plan), `docs/dat
 - Image byte = (s0 & 0xF0) | (s1 >> 4).
 - Ladder (3 bursts) = check only: ascending per channel (else no ladder: why 6) and every high nibble = its level (else why 17, line "ladder not on 16k+8").
 - Bursts pre-swapped in memory by the host (`video_flash_fmt.preswap`): MCU_DC returns data order, the firmware copies the 16 B as they come.
-- Record trailer = Fletcher-16 (sum2, sum1; mod 255) over bytes 0..263, then 6 zero bytes. Sector check unchanged: read-back CRC32 vs the header table.
+- Record trailer = CRC-32 (big endian, the sector CRC tables) over bytes 0..263, then 4 zero bytes; header format byte 3. Format 2 used Fletcher-16, dropped in #485: mod 255 passed a byte 0x00 <-> 0xFF. Sector check unchanged: read-back CRC32 vs the header table.
 - Record addresses unchanged: start = copy base + 3 + 34 k (compile-time stride); the reader steps bursts incrementally.
-- Sim (`video_flash_sim`): dither +-1 on every symbol; e7 (+-7 on a record: decodes), e9 / nibble1 (one symbol off: Fletcher refuses copy 0, copy 1 used), range (why 17), e-seccrc (right records, wrong sector CRC: read-back fails, why 10).
-- Cost per record, decode + check (`video_flash_fw_cost.py`, sdcc fw flags, 350.8 MHz): v1 tree + CRC32 454 k clk (1.29 ms) -> ladder LUT + CRC32 287 k (0.82 ms, intermediate, dropped) -> format 2 115 k clk (0.33 ms). Ladder 31 k -> 22 k clk.
+- Sim (`video_flash_sim`): dither +-1 on every symbol; e7 (+-7 on a record: decodes), e9 / nibble1 (one symbol off: the record CRC refuses copy 0, copy 1 used), e-fletch (a byte 0x00 -> 0xFF in copy 0: refused, copy 1 used), range (why 17), e-seccrc (right records, wrong sector CRC: read-back fails, why 10).
+- Cost per record, decode + check (`video_flash_fw_cost.py`, sdcc fw flags, 350.8 MHz): v1 tree + CRC32 454 k clk (1.29 ms) -> ladder LUT + CRC32 287 k (0.82 ms, intermediate, dropped) -> format 2 115 k clk (0.33 ms) -> format 3 CRC-32 trailer 138 k clk (0.39 ms; 2026-12-12, #485). Ladder 31 k -> 22 k clk.
 
 ### 3b. Firmware decode model (stage 1: `tests/video_flash_dec.c`, probe `scripts/video_flash_fw_cost.py`)
 - C text shared by gcc (host model, `tests/video_flash_model.c`, compared record by record with the Python reader) and sdcc (firmware flags: large model, code-size, keil-compat, big-endian, sdcccall 3). Not linked into the firmware: the updater is stage 3+, so no fw_sim run of a full image; the loop runs standalone on the fw_sim fast core (DW8051 cycle model, no flash-fetch stall).
@@ -402,7 +402,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 ### Offline tests (`scripts/video_flash_sim.py`, gate `vflash`, ~9 s)
 - Flash model: FF60 common instructions (WRSR / SE / RDSR / RDID / WRDI), FF7B byte program, MX25L8006E BP protection, every erase / program logged with EA.
 - w-clean, w-retry (bad record in copy 0 + burst timeouts in both phases), w-all-bad (lost -> no erase), w-guard (non-scratch sector -> guard, no erase), w-two, w-live, e-clean (engine, EA = 0), i-clean (5 sectors of the real image, pre-corrupted in the model, restored, boot_last order, EA = 0), i-guard (bank-14 sector listed -> refused before any erase), i-lost, w-events (cable pull + DPMS off + D3 plug + VCP D6 + POWER test cmd + SOURCE key during the write: ignored + logged, write completes, power / mode state unchanged, freeze never written). Every case: no byte outside the listed sectors changed, SR 0x9C at the end, flash mode left, LED sequence (P3.5 toggles, P3.6 low).
-- Not simulated: the halt after a failed image write; physical POWER (P3.0) during a write (the paced key reader needs >= 5 passes; the router gate is tested with an injected key).
+- Not simulated: physical POWER (P3.0) during a write (the paced key reader needs >= 5 passes; the router gate is tested with an injected key).
 
 ### Hardware, unit 3 (NVIDIA DP-3, Rotate 180), image 744b3049 (2026-12-02)
 - Flash of the test image: incremental ISP, 61 of 240 sectors, 1436 s incl. the settings snapshot / restore; health 13/13, disp_rotate 180, console Always, osd_font Spleen.
@@ -550,11 +550,22 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 - Bank 14 differs between two images exactly when copy A is stale for the new main (its bytes or the common area changed): such installs take two runs. Today the common area changes with most builds.
 - Sizes at c9684580 (dev layout): A 5 624 B, B 5 624 B of 6 144; bank 6 53 250 / 55 296 B slots; bank 13 37 279; bank 14 5 624. XDATA +72 B (`g_stAwtoVfw`, copies' locals 21 B each), IRAM unchanged (the copies' DATA locals are overlaid: `sdcc_overlay` now reads `.inc` sources).
 - Sim (`scripts/video_flash_sim.py`): d-a-full / d-b-full (A 186 sectors / 2 675 pages, B 178 / 2 552 incl. bank 14, from a corrupted flash; gate `vflash_full`, extensive), d-a-own / d-b-own, d-a-stale, d-cut1 (cut after the erase of B's zone sector while A writes bank 13), d-cut2 (cut while B writes bank 14). Gate `vfdual` = `vf_writer.py check`.
-- Pre-check off by default (Dan 2026-12-02): write runs read the header + entries (address guard before any erase) and check each record (Fletcher-16) as it is written; `--verify` (`g_stAwtoVf.ucGo` bit 7) runs the full pre-pass first. A lost record after an erase = halt (ISP).
+- Pre-check off by default (Dan 2026-12-02): write runs read the header + entries (address guard before any erase) and check each record (CRC-32) as it is written; `--verify` (`g_stAwtoVf.ucGo` bit 7) runs the full pre-pass first. A lost record after an erase = halt (ISP).
 - #416 in the copy: write-phase time = watchdog-counter gaps summed (the WDT counts the flash halts during the run: sf_hlt_wdt_en cleared, restored after; poke every 50 ms), added to the ms clock after EA is back and logged (sim full image 14.4 s, was 1 ms); BA 0B only for scratch runs, BA 20 = sectors erased; progress "flash write: sector k / n" written into the console's next / last log row (latched by `AwtoConVfRow` before EA = 0) once per sector (sim: rotation 0 only).
 - Fetch: address bytes only when changed, the next burst of a record read ahead while the current one decodes. Engine CPU per page in fw_sim (MCU_DC 38.7 us modelled): 4.32 ms (tree) -> 3.61 (ladder LUT) -> 3.59 (address bytes) -> 3.38 (read ahead) -> 2.72 (format 2) -> 2.48 ms (+ #416 items, pokes every 50 ms).
 - Copy size 6 040 of 6 144 B (104 B free).
 - Migration: one I2C full flash per unit (new layout); afterwards installs go over video.
+
+### Sector retry, halt report, host stall check (#485)
+- Cause: the Fletcher-16 record check passed a byte 0x00 <-> 0xFF; the page read-back matched the wrong buffer, only the sector CRC32 caught it (why 10). Fix = the CRC-32 record trailer (section 3a, Dan 2026-12-12); the retry below is a second line.
+- Format 3 is not readable by a format-2 copy: a unit on a pre-#485 image takes one I2C flash (`dev.py flash`) before its next video install.
+- Retry (section 13 rule "one retry of the sector, then stop"): a sector whose read-back fails (why 10) is erased again and rewritten with the FF7B byte path, records read from frame copy 1 on (copy 0 last). Flag `VF_WR_F_RETRY` 0x40; page / bad counts are the retry's. Second failure = why 10 as before.
+- Halt (`VfuHalt`): the copy also sets `g_stAwtoVf` state FAIL + seq + 1 before its EA = 0 loop. 0x35 reads XDATA without the MCU, so the host's poll ends at once (#485 waited 115.9 s). Sim `d-halt`.
+- Boot after a failed or retried run: lines `before this reset:% sector(s) written`, `% page(s) programmed`, `flags %` (BA 1E / 0C / 28).
+- Host (`video_flash_check`):
+  - Hold limit: no record pre-pass unless `--verify`; + one sector retry.
+  - Stall: while state = RUN, `usWrPages` is polled; no change for `STALL_S` (2 erases at tSE max + 1 byte-path page, x 1.25, + one poll) = stall.
+  - On failure: `UNIT STATE:` line (refused before erase / halted after erase at sector X / no answer) and `ISP rescue needed: ./dev.py flash --unit N --full` when the flash is mixed; `dev.py` marks the flash record invalid and logs FATAL.
 
 ## 16. Install overhead: device manifest in the frame, one-command arm (Dan 2026-12-02, #403; offline, not on hardware)
 Before (hardware, 14-19 changed sectors): 35-38 s per install = firmware write ~2 s + ISP manifest step 12-15 s (`rtd_flash_image --manifest-only`: final CRC 4.7 s, manifest 2.8 s, ISP enter / exit) + ~9 s host set-up before the frame.

@@ -1929,6 +1929,8 @@ def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: 
         if rc:
             if why := _host_off(u):
                 log(f"video-flash run {k} rc={rc}{why}", "WARN")
+            if _video_rescue(n, u, new, k):
+                return rc
             if k > 1:
                 _video_mixed(n, u, new, old, newmap, k)
             return rc
@@ -1937,6 +1939,19 @@ def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: 
             return 0
         log(f"video-flash: run {k} of {res['runs']} done (copy {res.get('copy', '?').upper()}), unit on {new.name} except bank 14; run {k + 1} next")
     return 0
+
+
+def _video_rescue(n: str, u: dict, new: Path, k: int) -> bool:
+    """#485: run k stopped after an erase with the copy halted or deaf (video_flash_check unit_state): only ISP recovers the unit."""
+    try:
+        res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
+    except (OSError, ValueError):
+        return False
+    if not res.get("isp_rescue"):
+        return False
+    flash_registry.invalidate(u["serial"], new, f"video install run {k} failed after an erase: {res.get('unit_state')}")
+    log(f"video-flash: run {k} failed: {u['serial']} {res.get('unit_state')}. ISP rescue needed: ./dev.py flash --unit {n} --full", "FATAL")
+    return True
 
 
 def _video_mixed(n: str, u: dict, new: Path, old: Path, newmap: Path, k: int) -> None:

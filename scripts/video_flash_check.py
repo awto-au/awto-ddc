@@ -680,6 +680,8 @@ VF_TC_WRITE = 0x13                       # AWTO_TC_VFWRITE
 WR_WORST_S = 3.2                         # one scratch-sector run at MX25L8006E maxima (tW 40 ms, tSE 200 ms, tBP 50 us): video_flash.c VF_RUN_LIMIT_MS
 WR_FLAGS_ALL = 0x0D                      # video_flash.c VF_WR_F_ERASED | VERIFIED | SR_OPEN (0x02 blank check dropped)
 WR_F_WRSR = 0x20                         # VF_WR_F_WRSR: the run found block protect set and wrote SR = 0
+WR_F_RETRY = 0x40                        # VF_WR_F_RETRY: a sector failed its read-back once and was rewritten (#485)
+WR_F_ERASED = 0x01                       # VF_WR_F_ERASED: the run erased a sector (an image run's flash is mixed from here)
 SR_PROT = 0x9C                           # SRWD | BP2..0 (MX25L8006E): kept 0 since Dan 2026-12-02 (block protect off)
 POLL_ERR_MAX = 40                        # struct polls that NAK in a row (flash halts make the MCU deaf <= 200 ms; ~30 ms per poll) before the host gives up
 VF_BYTES = 20                            # StAwtoVf (fw/test/video_flash.c): 4 bytes, then 8 big-endian words
@@ -688,6 +690,10 @@ VF_ST_RUN = 1
 FW_REC_S = 0.0044                        # per record on the unit: ~3.1 ms decode + sector CRC (fw_sim, design section 12) + 1.3 ms MCU_DC read (#267)
 FW_MARGIN = 1.25
 FW_FIXED_S = 3.0                         # orientation probe, header, struct polls (~60 ms each over NVIDIA I2C-over-AUX), restore
+WR_PAGES_OFF = VF_BYTES + 2 * 2          # g_stAwtoVf.usWrPages (VF_WR_FIELDS[2]): the poll's progress counter
+# no page programmed for this long while the run reads RUN = stalled: a sector retry (2 erases at tSE max) + one byte-path page, x1.25, + one poll period
+STALL_S = round(FW_MARGIN * (2 * (SE_MAX_S + FW_REC_S) + PAGE_B * TBP_MAX_S) + POLL_IMAGE_S, 2)
+ISP_RESCUE = "ISP rescue needed: ./dev.py flash --unit {unit} --full"
 
 
 def parse_vf(b: bytes) -> dict:
@@ -802,6 +808,7 @@ def _run_armed(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
         done = False
         cur, want = addr, None
         t_link = time.monotonic()
+        prog, t_prog = None, time.monotonic()
         while time.monotonic() - t_cmd < hold:
             t = time.monotonic()
             try:
@@ -810,6 +817,14 @@ def _run_armed(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
                     res = parse_vfw(vf_block(d, cur))
                     done = True
                     break
+                if want is None and h[2] == VF_ST_RUN:       # #485: pages programmed so far (0x35 reads XDATA while the copy runs with EA = 0)
+                    pg = int.from_bytes(d.block(cur + WR_PAGES_OFF, 2), "big")
+                    if pg != prog:
+                        prog, t_prog = pg, t
+                    elif pg and t - t_prog >= STALL_S:
+                        res = {**parse_vfw(vf_block(d, cur)), "stalled_s": round(t - t_prog, 2)}
+                        say(f"STALL: no page programmed for {t - t_prog:.2f} s (limit {STALL_S} s) at {pg} pages, {res.get('wr_done')} sectors done")
+                        break
             except OSError:
                 errs += 1
                 if addr_after is not None and time.monotonic() - t_link >= RELINK_S:
@@ -821,7 +836,7 @@ def _run_armed(a, plan: E.Plan, tc: int, hold: float, poll_s: float, addr_after:
                         break
             while time.monotonic() - t < poll_s:
                 pass
-        if not done:
+        if not done and "stalled_s" not in res:
             say(f"hold limit {hold} s reached before the firmware finished (last {res})")
         res["host_s"] = round(time.monotonic() - t_cmd, 2)
         res["poll_errors"] = errs
@@ -1091,9 +1106,10 @@ def image(a) -> int:
         skipped.append(f"device manifest of {Path(a.image).name} = last sector {E.MAN_SECTOR:#x} (no ISP step)")
     nsec = len(plan.header.sectors)
     pages = plan.header.pages
-    pre = FW_REC_S * (len(plan.records) + nsec)
+    pre = FW_REC_S * (len(plan.records) + nsec) if getattr(a, "verify", False) else 0.0     # the record pre-pass runs only with --verify (#485)
     typ = (nsec + man) * (SE_TYP_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_TYP_S)    # FF7B byte programs; no WRSR; + the manifest invalidation erase
-    worst = (nsec + man) * (SE_MAX_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_MAX_S) + TW_MAX_S   # byte-path fallback
+    retry = SE_MAX_S + F.PAGES_PER_SECTOR * (FW_REC_S + PAGE_B * TBP_MAX_S)               # one sector retry (VF_WR_F_RETRY, #485)
+    worst = (nsec + man) * (SE_MAX_S + FW_REC_S) + pages * (FW_REC_S + PAGE_B * TBP_MAX_S) + TW_MAX_S + retry   # byte-path fallback
     hold = round(PRE_READ_S + FW_FIXED_S + FW_MARGIN * (pre + worst), 1)
     say(f"stage 7 starting: {nsec} sectors ({pages} pages, {len(plan.records)} records), projected {pre + typ:.0f} s "
         f"(pre-pass {pre:.1f} s + write {typ:.1f} s at datasheet typ), datasheet worst {pre + worst:.0f} s, hold limit {hold} s; "
@@ -1111,9 +1127,35 @@ def image(a) -> int:
           and res.get("wr_bad") == 0 and res.get("wr_flags", 0) & WR_FLAGS_ALL == WR_FLAGS_ALL and res.get("copy") == (0 if key == "a" else 1))
     say(f"VERDICT {'IMAGE SELF-WRITE OK: copy ' + key.upper() + ', ' + str(nsec) + ' sectors erased, programmed and CRC-verified' + (' (device manifest last)' if man else '') + ', self-reset' if ok else 'IMAGE SELF-WRITE NOT OK'}"
         f"; copies after the run: A ok {res.get('a_ok')}, B ok {res.get('b_ok')}")
+    if res.get("wr_flags", 0) & WR_F_RETRY:
+        say("WARN a sector failed its read-back once and was rewritten from frame copy 1 by the byte path (VF_WR_F_RETRY, #485)")
+    state, rescue = (None, False) if ok else unit_state(a, res, plan)
     (ROOT / "tmp/logs/video_flash_image.json").write_text(json.dumps({"image": a.image, "copy": key, "run": a.run, "runs": len(runs), "sectors": secs,
-                                                                      "last": secs and E.sector_order(secs)[-1], "manifest": bool(man and ok), "result": res}))
+                                                                      "last": secs and E.sector_order(secs)[-1], "manifest": bool(man and ok), "result": res,
+                                                                      "unit_state": state, "isp_rescue": rescue}))
     return 0 if ok else 1
+
+
+def unit_state(a, res: dict, plan: E.Plan) -> tuple[str, bool]:
+    """After a failed image run: what the unit is doing, and whether only ISP can recover it (#485). An erase = old / new banks mixed."""
+    secs = [s for s, _m, _c in plan.header.sectors]
+    done = res.get("wr_done")
+    at = f"sector {secs[done]:#x} ({done + 1} of {len(secs)} in run order)" if isinstance(done, int) and done < len(secs) else f"{done} sectors done"
+    why = f"{VF_WHY.get(res.get('why', -1), '?')}, why {res.get('why')}"
+    erased = bool(res.get("wr_flags", 0) & WR_F_ERASED)
+    if res.get("reset"):
+        state, rescue = f"the run reset into the new image and reported {why}", False
+    elif "state" not in res:
+        state, rescue = "no result since the arm (copy wedged with EA = 0 before its first page, or 0x35 deaf); flash content unknown", True
+    elif res["state"] == VF_ST_RUN:
+        state, rescue = f"writer copy still RUN, no progress ({res.get('wr_pages')} pages) at {at}" + (": banks mixed old / new" if erased else ""), erased
+    elif erased:
+        state, rescue = (f"writer copy halted ({why}) at {at}: banks mixed old / new, MCU looping with EA = 0 "
+                         "(0x35 reads XDATA, DDC/CI 0x37 deaf)"), True
+    else:
+        state, rescue = f"refused before any erase ({why}): flash unchanged, the running image is back (DDC/CI reachable)", False
+    say(f"UNIT STATE: {state}" + (f"; {ISP_RESCUE.format(unit=a.unit)}" if rescue else ""))
+    return state, rescue
 
 
 def isp_read(a) -> int:

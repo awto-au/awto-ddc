@@ -54,6 +54,8 @@ enum { VF_W_OK, VF_W_NOT_FROZEN, VF_W_HEADER, VF_W_LOST, VF_W_SECTOR, VF_W_STALL
 #define VF_WR_F_SR_OPEN         0x08                    // SR read back after the run: BP / SRWD clear, WIP clear
 #define VF_WR_F_BYTES           0x10                    // the page engine failed on the run's first page: erased again, FF7B byte path after (#415)
 #define VF_WR_F_WRSR            0x20                    // the run found BP set and wrote SR = 0 (once)
+#define VF_WR_F_RETRY           0x40                    // a sector failed its read-back once: erased again, rewritten (byte path, records from copy 1 on; #485)
+enum { VF_ST_IDLE, VF_ST_RUN, VF_ST_OK, VF_ST_FAIL };   // g_stAwtoVf.ucState
 
 typedef struct
 {
@@ -121,6 +123,8 @@ typedef struct                                          // engine state + op arg
     BYTE aucPgPre[VFW_PG_PRE];                          // glyphs of VFW_PG_TEXT
     BYTE aucPgDig[VFW_PG_DIG];                          // glyphs of "0123456789/ "
     BYTE aucPgBuf[VFW_PG_N];                            // the row being written
+    BYTE ucC0;                                          // frame copy a record read starts at (sector retry: 1, #485)
+    BYTE ucByte;                                        // 1 = FF7B byte path for this sector (sector retry, #485)
 } StAwtoVfw;
 
 typedef struct                                          // no-init run result (AWTO_VFRES_ADDR): written by the copy before its reset, reported by the next boot
