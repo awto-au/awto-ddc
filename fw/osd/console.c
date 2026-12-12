@@ -589,7 +589,7 @@ BYTE AwtoConMode(void)                          // after a flash Off acts as Unt
     return ((g_ucAwtoPostFlash != 0) && (ucM == AWTO_CON_MODE_OFF)) ? AWTO_CON_MODE_UNTIL : ucM;
 }
 
-static void AwtoSyncConPoll(void)
+void AwtoSyncConPoll(void)
 {
     if(g_stAwtoSync.ucOpenReq == 0)
     {
@@ -609,9 +609,9 @@ static void AwtoSyncConPoll(void)
         g_stAwtoSync.ucOpenReq = 0;             // off, the selector's log pane shows it, or no screen
         return;
     }
-    if(g_stAwtoSync.ucDone == 0)
+    if((g_stAwtoSync.ucDone == 0) && (g_stAwtoSync.ucKind != AWTO_SYNC_K_LOST))
     {
-        return;                                 // every episode ends in one of the settled modes (search time-outs)
+        return;                                 // every episode ends in one of the settled modes (search time-outs); lost picture: at once (#489)
     }
     if((d_s_ucConOpen != 0) && (AwtoConLost() == 0))
     {

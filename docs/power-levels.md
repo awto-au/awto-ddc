@@ -1,34 +1,35 @@
-# Power levels, sleep requests, wake and EDID log (awto-ddc#78, #216)
+# No input, power saving, wake and EDID log (awto-ddc#489, #78, #216)
 
-Code: `fw/sdk/Kernel/System/Code/SysJudge.c` (system machine), `fw/input/fastsw.c` (hold), `fw/settings/settings_glue.c`, `fw/log/sync.c`.
+Code: `fw/sdk/Kernel/System/Code/SysJudge.c` (system machine), `fw/osd/selector.c` (no input hold), `fw/settings/settings_glue.c`, `fw/log/sync.c`.
 
 ## Settings (registry power group)
 
 | row | name | firmware function |
 |---|---|---|
-| 75 | `pwr_l1_en` | signal lost in ACTIVE -> hold with backlight off (`g_stAwtoPower.ucL1`) |
-| 76 | `pwr_l1_ms` | inert (L1 delay) |
-| 77 | `pwr_l2_en` | hold ends after `pwr_l2_s` and goes to the SDK no-signal path (`ucL2`) |
-| 78 | `pwr_l2_s` | seconds in the hold before L2 (`usL2Sec`); default 60 (`AWTO_L2_SEC`) |
 | 79 | `pwr_l3_en` | **off = every power saving request is ignored, the monitor stays on** (`g_ucAwtoSleepOk`) |
-| 80 | `pwr_l3_s` | inert (stored only): it timed the no-signal screensaver, removed with the games (`docs/games.md`); not the hold's L3 (`AWTO_L3_SEC`). Superseded by 137; retire = Dan decision (#489) |
 | 137 | `no_input_min` | no input hold, minutes 0..254, default 10 (`g_ucAwtoNoInMin`, below) |
 | 81-83 | `wake_d1..d3` | inert |
 
+- Retired (#489, Dan 2026-12-12): 75 `pwr_l1_en`, 76 `pwr_l1_ms`, 77 `pwr_l2_en`, 78 `pwr_l2_s`, 80 `pwr_l3_s`. The #78 L1 (backlight off at signal loss) / L2 / L3 levels were an agent invention (Dan: "I never asked for the backlight off"); code deleted.
 - Registry source: `fw/rtdfw/settings/registry.tsv` -> generated `fw/rtdfw/awto/settings/set_table.c` (`scripts/settings_gen.py`).
 
-## No input hold (#489, Dan 2026-12-12)
+## No input = one rule (#489, Dan 2026-12-12)
 
-- The one no-signal power-saving timing. Code: `fw/osd/selector.c` `AwtoNoInStart` / `AwtoNoInPoll` (called from `RTDOsdSystemFlowProc` in mode NO SIGNAL); minutes -> ms `AWTO_NOIN_MS_PER_MIN`, timer from `AwtoMs`.
-- Start: the search settles in NO SIGNAL (power-on, input switch, wake, signal lost). Line `no input:console + input search stay up N min, then power saving` (E0 10).
-- Meanwhile: console (After sync / Until signal open at the settled episode), the SDK no-signal / no-cable card (2 s after the settle, as before), the SDK search keeps scanning. A signal at any time = normal picture path; the hold just stops.
-- Restart: a key press (`g_stAwtoKey.ucCount` change), our menu open or the key test screen open (they held the SDK timers off before).
-- End after N min: line `no input for N min:power saving` (E0 11), then the SDK chain's last step (`_OSDEVENT_GO_TO_POWER_SAVING_EVENT_MSG`: OSD off, `SysMachineRequest(SAVING, BY_OSD_PS)`). `pwr_l3_en` off: the request is logged as ignored, the screen stays.
-- 0 = power saving at the settle: start + end lines, no card.
-- Removed for NO SIGNAL: the SDK no-signal / no-cable card's 3 s power-saving card chain (`RTD2014Osd.c`), the selector's `AWTO_SRC_SLEEP_SEC` (60 s), the selector close's immediate power saving. No support keeps the SDK 3 s chain; a selector open in no support / power saving keeps 60 s.
-- Signal lost from a picture with `pwr_l1_en` on (`_AWTO_WAKE_HOLD` on): first the L1 hold (backlight off, fast wake) for `pwr_l2_s` (60 s), then SEARCH -> NO SIGNAL -> this hold.
-  Unit 3, image 546def4c, 2026-12-12: host DPMS off -> `HOLD L1`; reset with the host off -> `no input:... stay up 10 min` at NO SIGNAL.
-- Sim: `scripts/noinput_hold_sim.py` (gate `noinput`, extensive): N = 0, N = 1, a source in the hold, a key restart.
+- No input (no source at power-on / switch / wake, or a lost picture: host DPMS, cable pulled): backlight stays on, console + no-signal / no-cable card visible, the SDK search keeps scanning; `no_input_min` minutes later power saving. No backlight-off step on any path.
+- Code: `fw/osd/selector.c` `AwtoNoInStart` / `AwtoNoInLost` / `AwtoNoInPoll` (from `RTDOsdSystemFlowProc`); minutes -> ms `AWTO_NOIN_MS_PER_MIN`, timer from `AwtoMs`.
+- Start:
+  - lost picture: the SEARCH entry of a `K_LOST` episode (same pass as the loss): hold start, console open (`AwtoSyncConPoll`, no wait for the settled search), card at once.
+  - otherwise: the search settles in NO SIGNAL; card 2 s later (SDK timer).
+  - Line `no input:console + input search stay up N min, then power saving` (E0 10).
+- Runs on through SEARCH <-> NO SIGNAL (no restart); any other mode (picture, no support, power saving) ends it.
+- A signal at any time = normal picture path (full search; the #78 held set-up / fast wake is gone with L1).
+- Restart: a key press (`g_stAwtoKey.ucCount` change), our menu open or the key test screen open.
+- End after N min: line `no input for N min:power saving` (E0 11), then `_OSDEVENT_GO_TO_POWER_SAVING_EVENT_MSG` (OSD off, `SysMachineRequest(SAVING, BY_OSD_PS)`). `pwr_l3_en` off: the request is logged as ignored, the screen stays (no re-request until a picture / power saving).
+- 0 = power saving at once (at the loss / the settle): start + end lines, no card.
+- Removed for NO SIGNAL: the SDK card's 3 s power-saving chain (`RTD2014Osd.c`), the selector's `AWTO_SRC_SLEEP_SEC` (60 s), the selector close's immediate power saving. No support keeps the SDK 3 s chain; a selector open in no support / power saving keeps 60 s.
+- Sim: `scripts/noinput_hold_sim.py` (gate `noinput`, extensive): N = 0, N = 1, a source in the hold, a key restart; lost picture N = 1 (hold + console + card at the loss, backlight lit, power saving 1 min after the loss), source back after 8 s, N = 0.
+- Unit 3, image e00824e5, 2026-12-12T20:03+11:00, `no_input_min` 1, unit 3's host output dropped (`scripts/lost_picture_test.py`, DP D1):
+  picture lost 20:03:56.805 -> hold start + console open +47 ms, no-signal card +56 ms (beside the console); SEARCH -> NO SIGNAL at +4.1 s; backlight pin on from boot to the power-saving entry (no off in between); `no input for 1 min:power saving` at +60.054 s, POWER SAVING +61.3 s.
 
 ## Sleep requests: one gate
 
@@ -60,13 +61,8 @@ Code: `fw/sdk/Kernel/System/Code/SysJudge.c` (system machine), `fw/input/fastsw.
 ## Drop one host output (video loss on one unit)
 
 - `scripts/host_output_drop.py <unit> [--hold-s 5]`: removes that unit's logical monitor with a temporary `gdctl set`, restores the exact layout read before. All outputs: `host_dpms.py` (blanks every screen).
-- Result 2026-11-16, unit 3 (HDMI D2) 5 s drop: fast wake times out after 147 ms in FAST SWITCH, "fast wakes used up", full search, ACTIVE at 1159 ms. Host DPMS (all outputs) instead: fast wake, picture up at 67 ms. Details #78.
+- Results with the old L1 hold / fast wake: #78.
 
-## DPMS fast wake gives up (#313, 2026-11-22, image b607180d, host DPMS off 15 s then on)
+## Fast wake from the L1 hold (#313)
 
-- Ring lines (`sync.tsv` 99): `fast wake hold start, tries N` (counter the last hold left; the counter is reset at every hold start, no carry-over) and `fast wake failed, reason+try 0xRRTT` per timed-out try (RR = A1 reason bits: 1 measure busy, 2 watchdog, 4 M-domain memory check; TT = try number).
-- Unit 3 (HDMI D2), n = 10 before: 7 fell back to the full path, each with 4 timeouts of ~137 ms, all reason 4 (memory check); 3 took the fast path (picture ~50 ms). No retry after a first failure succeeded (0 of 21).
-- Change: a memory check timeout counts 2 tries (`AWTO_HOLD_TRIES_MEM`) instead of 4; other reasons keep 4. n = 10 after: 10 fell back, 2 timeouts each (the fast path did not succeed in this batch: the first-try result varies between batches); saving per fallback 2 x 137 ms.
-- Unit 1 (HDMI D2, NVIDIA), n = 10 (also the pre-change image, n = 3): the fast wake shows the picture at ~55 ms, 121 ms later `judge:memory / timing gen` sends the mode to SEARCH, ACTIVE at ~855 ms.
-- Root cause (both units): status 0x80 = P0_0C bit 0 display vsync timeout; the fast path restored the IVS-to-DVS registers but never re-locked the display timing to the returned IVS. Fix 2949ca69: `AwtoFastScalerApply` (`fw/input/fastsw_scaler.c`) re-locks in frame-sync modes at 1 IVF. DPMS x10 after: unit 3 10/10 fast (picture 67..84 ms), unit 1 10/10 (67..100 ms). Not measured: fast input switch, 2 / 3 IVF modes, DP.
-- Pacing held off after a fast wake: fixed by `AwtoSyncSettle()` at the end of the fast path (gate `pacewake`, #313).
+- Gone with the L1 hold (#489). Measurements: #313, #78.

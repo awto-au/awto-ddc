@@ -13,7 +13,7 @@
 030d	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:940	DCLK	0
 0350	Analog	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:3724	Mode table edge phase	0
 0558	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4600	HDMI Info Frame Not Received and not RGB	0
-07d6	System	Kernel/System/Code/SysJudge.c:534	Source Unstable!!	1
+07d6	System	Kernel/System/Code/SysJudge.c:533	Source Unstable!!	1
 08c6	Audio	Kernel/System/Code/SysAudio.c:113	Switch to Audio Playback	0
 08cd	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3253	4. PLL Setting Error	0
 08fc	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1869	Measured last-line value away from _LAST_LINE_TARGET !!!	1
@@ -113,7 +113,7 @@
 310d	System	Kernel/System/Code/SysSource.c:4152	0. Cable Status Changed D1	1
 3113	Audio	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Audio.c:443	Audio D0: WatchDog	0
 31da	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1468	_COLORIMETRY_EXT_YCC_ITUR_BT709	0
-3259	System	Kernel/System/Code/SysJudge.c:949	Input Timing HSyncWidth	1
+3259	System	Kernel/System/Code/SysJudge.c:941	Input Timing HSyncWidth	1
 3277	System	Kernel/System/Code/SysSource.c:4609	0. Cable Status Changed D5	1
 33a7	System	Kernel/System/Code/SysSource.c:3138	7. TMDS Port Initial	1
 33a8	Rx2	Kernel/Scaler/ScalerFunction/Code/ScalerTMDSRx2_SeptPhy.c:797	7. Normal D2 DDC	0
@@ -121,7 +121,7 @@
 33e4	System	Kernel/User Common Function/Code/UserCommonInterface.c:3779	OSD -- MST On/Off Switch	1
 33e4	System	Kernel/User Common Function/Code/UserCommonInterface.c:3797	OSD -- MST On/Off Switch	1
 342a	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3999	Format Detect HDMI	0
-343d	System	Kernel/System/Code/SysJudge.c:954	Input Timing VSyncSWidth	1
+343d	System	Kernel/System/Code/SysJudge.c:946	Input Timing VSyncSWidth	1
 34c3	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:3906	7. DP Video Stream Fail	0
 34c3	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:4502	7. DP Video Stream Fail	0
 3584	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:242	VBIOS_Lane_Count_MST	0
@@ -164,12 +164,12 @@
 4673	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1916	[Warning]!!!!!! OD Disable	1
 473b	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1457	DVT	1
 4857	System	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:647	FS fine tune, Dclk larger than panel spec => Modify Htotal'	1
-488d	System	Kernel/System/Code/SysJudge.c:946	Input Timing HTotal	1
+488d	System	Kernel/System/Code/SysJudge.c:938	Input Timing HTotal	1
 488f	System	Kernel/System/Code/SysMode.c:305	SysModeResetState!!	1
 48c6	FRC	Kernel/Scaler/ScalerFunction/Code/ScalerFRC.c:582	-D addr3 FRC	1
 4944	Measure	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Measure.c:565	Interlace: detect by flag	0
 4944	Measure	Kernel/Scaler/ScalerFunction/Code/ScalerMeasure.c:236	Interlace: detect by flag	0
-4961	System	Kernel/System/Code/SysJudge.c:942	Input Timing H Polarity is Positive	1
+4961	System	Kernel/System/Code/SysJudge.c:934	Input Timing H Polarity is Positive	1
 498e	HDCP2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:2693	HDCP2 Urgent	0
 49f5	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4608	No Quantization Range Specified	0
 4a2b	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:353	Cec Rx Read: HB (load to backup)	0
@@ -202,7 +202,7 @@
 5b7a	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1736	Misc change: Dynamic Range	0
 5b7a	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1756	Misc change: Dynamic Range	0
 5bfc	FS	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Memory.c:210	FREESYNC Dt warning	1
-5c1c	System	Kernel/System/Code/SysJudge.c:947	Input Timing HStart	1
+5c1c	System	Kernel/System/Code/SysJudge.c:939	Input Timing HStart	1
 5c3a	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1869	VSC change: Color Space, _COLOR_SPACE_Y_ONLY	0
 5cc1	System	Kernel/System/Code/SysSource.c:3151	7. Dual DVI Initial	1
 5dcc	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:856	=> Cec Tx send: DB	0
@@ -244,7 +244,7 @@
 6df3	Scaler	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonMcu.c:2585	- IIC Write Time Out: Burst Mode	0
 6e46	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:2649	7. IIIIIInterLace Vtotal	0
 6f80	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:705	CEC TX DB Nack Happened!!	0
-6fbb	System	Kernel/System/Code/SysJudge.c:950	Input Timing VFreq	1
+6fbb	System	Kernel/System/Code/SysJudge.c:942	Input Timing VFreq	1
 7020	System	Kernel/System/Code/SysSource.c:5535	Background source judge!!	1
 7112	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5816	Get Pixel Repetition 9	0
 7152	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1186	WARNING: Transient Dvtotal is out of spec!!!	1
@@ -254,7 +254,7 @@
 71d7	System	Kernel/System/Code/SysDP.c:258	HPD - High Event	1
 71d7	System	Kernel/System/Code/SysDP.c:383	HPD - High Event	1
 72e0	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1943	== DISP_CHECK_END ==	1
-7317	System	Kernel/System/Code/SysJudge.c:948	Input Timing HWidth	1
+7317	System	Kernel/System/Code/SysJudge.c:940	Input Timing HWidth	1
 73d1	Analog	User/RTD Series/RTD2014Function/Code/RTD2014UserInterface.c:3085	Detected by Special Case to 640x480-60	0
 743e	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Scaling.c:601	DDEN	1
 7561	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMemory.c:456	Timeout counter	1
@@ -284,7 +284,7 @@
 7ff3	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5774	Get Pixel Repetition 3	0
 8008	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1889	FrameSync Frame Buffer	1
 816b	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:1746	7. Idle Pattern Case	0
-819d	System	Kernel/System/Code/SysJudge.c:585	eDP unstable	1
+819d	System	Kernel/System/Code/SysJudge.c:584	eDP unstable	1
 81ec	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1640	Misc change: Color Format, _COLOR_SPACE_YCBCR422	0
 8207	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:1713	7. Normal Link Training under Fake Power Saving Case	0
 82bd	System	Kernel/System/Code/SysSource.c:4631	0. Cable Status Changed D6	1
@@ -304,7 +304,7 @@
 87ac	Rx1	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_DPRx1.c:2058	Stream Clk	0
 87c7	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerDisplay.c:1133	MBR: GET_MDOMAIN_INPUT_VFREQ	0
 8847	Audio	Kernel/System/Code/SysAudio.c:358	Audio Dac Initial	0
-8870	System	Kernel/System/Code/SysJudge.c:556	Input Timing Double Check : Interlace Flag Change	1
+8870	System	Kernel/System/Code/SysJudge.c:555	Input Timing Double Check : Interlace Flag Change	1
 887f	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:4624	HDMI AVI info frame has changed	0
 88a4	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5823	Get Pixel Repetition Error	0
 8903	System	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:615	_Last_line_Dclk_smaller	1
@@ -458,7 +458,7 @@ c5cc	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerIDomain.c:356	VStart too Sma
 c5f1	Check	Kernel/Scaler/ScalerFunction/Code/ScalerDisplayDPTx.c:679	eDP Tx1 LT2 Lane or PN Fail	1
 c670	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_Scaling.c:600	IDEN	1
 c6a8	Check	Kernel/Scaler/ScalerFunction/Code/ScalerDisplayDPTx.c:673	eDP Tx1 LT2 Pass	1
-c702	System	Kernel/System/Code/SysJudge.c:544	Measured Input HV Changed	1
+c702	System	Kernel/System/Code/SysJudge.c:543	Measured Input HV Changed	1
 c7a8	Scaler	User/RTD Series/RTD2014Function/Code/RTD2014UserInterface.c:1601	FRC only supports dos-mode timing	0
 c964	Scaler	Kernel/User Common Function/Code/UserCommonInterface.c:4287	MBR: Backlight Control Start	0
 ca5e	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:670	CEC TX is Busy	0
@@ -474,7 +474,7 @@ cd9e	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3984	7.
 cdc5	FS	Kernel/Scaler/ScalerFunction/Code/ScalerPLL.c:2152	Estimated last-line	1
 ce77	Check	Kernel/Scaler/ScalerFunction/Code/ScalerDisplayDPTx.c:654	eDP Tx1 LT1 Pass	1
 cf73	Scaler	Kernel/User Common Function/Code/UserCommonInterface.c:4508	MBR: ucToggleTimeTotal	0
-cf88	System	Kernel/System/Code/SysJudge.c:953	Input Timing VHeight	1
+cf88	System	Kernel/System/Code/SysJudge.c:945	Input Timing VHeight	1
 d029	Scaler	Kernel/User Common Function/Code/UserCommonInterface.c:4474	MBR: Transition	0
 d16e	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:5753	Get Pixel Repetition 0	0
 d1e2	System	Kernel/System/Code/SysSource.c:2818	7. Switch Port No Cable	1
@@ -490,9 +490,9 @@ d437	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:596	7. DP CRC T
 d459	System	Kernel/System/Code/SysSource.c:4268	0. Cable Status Changed D2	1
 d4ae	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1700	Misc change: Colorimetry	0
 d4d2	Rx2	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:6137	Get RGB DEFAULT RANGE	0
-d588	System	Kernel/System/Code/SysJudge.c:571	Memory Check Failed	1
+d588	System	Kernel/System/Code/SysJudge.c:570	Memory Check Failed	1
 d5a6	FRC	Kernel/Scaler/ScalerFunction/Code/ScalerFRC.c:540	-D addr1 FRC	1
-d5ed	System	Kernel/System/Code/SysJudge.c:944	Input Timing InterLace	1
+d5ed	System	Kernel/System/Code/SysJudge.c:936	Input Timing InterLace	1
 d60f	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMemory.c:546	7. dt max modifyed	1
 d672	Mst	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonSync.c:1273	MST Cap Switch	0
 d757	Rx1	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_DPRx1.c:4265	7. PHY CTS Loop (Swap Back)	0
@@ -500,11 +500,11 @@ d88b	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:2812	B 
 d8a5	System	Kernel/System/Code/SysSource.c:3920	0. Cable Status Chanaged A2	1
 d8a7	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:937	7. Frame[N] VBS2BS Counter	0
 d9b0	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1458	DVS	1
-daab	System	Kernel/System/Code/SysJudge.c:945	Input Timing HFreq	1
+daab	System	Kernel/System/Code/SysJudge.c:937	Input Timing HFreq	1
 dae5	Scaler	Kernel/Scaler/ScalerFunction/Code/ScalerIDomain.c:179	9. Set Capture usHWidth	0
 db47	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1299	DP Rx1 MST reset	0
 db5c	CheckMDomain	Kernel/Scaler/ScalerFunction/Code/ScalerMDomain.c:1926	FRC Efficiency(%)	1
-db62	System	Kernel/System/Code/SysJudge.c:951	Input Timing VTotal	1
+db62	System	Kernel/System/Code/SysJudge.c:943	Input Timing VTotal	1
 dc32	System	Kernel/System/Code/SysSource.c:3898	0. Cable Status Chanaged A1	1
 dce6	Rx0	Kernel/Scaler/ScalerFunction/Code/ScalerDP_SeptPhy.c:1000	7. DP Margin Link Long HPD	0
 dd13	Rx2	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_TMDSRx2.c:3985	7. TMDS Lane1 LE Max	0
@@ -522,7 +522,7 @@ e06c	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1931	VSC ch
 e0d8	System	Kernel/System/Code/SysSource.c:2360	7. Bingo Priority!!!!!!!	1
 e0d8	System	Kernel/System/Code/SysSource.c:2560	7. Bingo Priority!!!!!!!	1
 e0d8	System	Kernel/System/Code/SysSource.c:3019	7. Bingo Priority!!!!!!!	1
-e0f0	System	Kernel/System/Code/SysJudge.c:943	Input Timing V Polarity is Positive	1
+e0f0	System	Kernel/System/Code/SysJudge.c:935	Input Timing V Polarity is Positive	1
 e0fc	CEC	Kernel/Scaler/ScalerFunction/Code/ScalerCec.c:783	<= Cec Rx Read: HB	0
 e151	FRC	Kernel/Scaler/ScalerFunction/Code/ScalerMemory.c:1000	3Block-addr1	1
 e302	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1337	_COLOR_SPACE_RAW	0
@@ -605,7 +605,7 @@ fd23	FRC	Kernel/Scaler/RL6449_Series_Scaler/Code/RL6449_Series_FRC.c:386	FRC-H	1
 fd28	MemoryPhaseCal	Kernel/Scaler/ScalerFunction/Code/ScalerSync.c:607	CRC FAIL	0
 fd5d	Rx1	Kernel/Scaler/ScalerFunction/Code/ScalerDPRx1_SeptPhy.c:2230	7. wuzanne test : DP CDR Unlock	0
 fd6c	FS	Kernel/Scaler/ScalerFunction/Code/ScalerMemory.c:536	7. DtMax	1
-fe15	System	Kernel/System/Code/SysJudge.c:952	Input Timing VStart	1
+fe15	System	Kernel/System/Code/SysJudge.c:944	Input Timing VStart	1
 fe16	Rx1	Kernel/Scaler/ScalerCommonFunction/Code/ScalerCommonDPRx1.c:1317	_COLOR_SPACE_YCBCR444	0
 feca	System	Kernel/System/Code/SysSource.c:399	bH_Select == 0,bP_Select ==0	1
 ff1a	System	Kernel/System/Code/SysSource.c:2586	7. Search Finish2 !!!!!!!!!!!!!!!!!!!	1

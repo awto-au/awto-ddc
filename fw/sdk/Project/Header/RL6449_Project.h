@@ -928,15 +928,17 @@ extern void AwtoNoCableHold(unsigned char ucPort);               // selector tak
 #define AWTO_DEAD_PORT_POLL()                                   { if((GET_SOURCE_SCAN_TYPE() == _SOURCE_SWITCH_FIXED_PORT) && \
                                                                      (GET_MODE_STATE() >= _MODE_STATUS_NOSIGNAL)) { AwtoDeadPortPoll(); } }   // NOSIGNAL / PS / OFF
 extern void AwtoSourceOpen(unsigned char ucWhy);                // ucWhy = AWTO_SEL_EV_OPEN_KEY / _OPEN_CARD (its ring line)
-// #139 selector, no picture: waits for a key; same 60 s as AWTO_L2_SEC (Dan's panel-off default), x1; expiry = SDK power-saving card, sleep.
+// #139 selector, no picture: waits for a key, 60 s (Dan 2026-11-08), x1; expiry = SDK power-saving card, sleep.
 // Not in NO SIGNAL: there the no input hold is the one timing (#489)
 #define AWTO_SRC_SLEEP_SEC                                      60
-// #489 no input hold (Dan 2026-12-12): search settled in NO SIGNAL -> console + no-signal card stay, the search runs on;
-// g_ucAwtoNoInMin (registry 137 no_input_min) minutes later power saving; 0 = at once. A key / our menu restarts it.
+// #489 no input hold (Dan 2026-12-12): picture lost or search settled in NO SIGNAL -> backlight on, console + no-signal card,
+// the search runs on; g_ucAwtoNoInMin (registry 137 no_input_min) minutes later power saving; 0 = at once. A key / our menu restarts it.
 #define AWTO_NOIN_MS_PER_MIN                                    60000UL     // minutes -> AwtoMs ms
 extern __xdata unsigned char g_ucAwtoNoInMin;                   // no_input_min, set_ap_power
-extern void AwtoNoInStart(void);                                // RTDOsdSystemFlowProc: NO SIGNAL entered
-extern void AwtoNoInPoll(void);                                 // every pass in NO SIGNAL
+extern unsigned char AwtoNoInStart(void);                       // NO SIGNAL entered: 1 = started now, 0 = runs since the loss / ran out
+extern void AwtoNoInLost(void);                                 // SEARCH entered after a lost picture: hold, console, card at once
+extern void AwtoNoInPoll(void);                                 // every OSD pass; stops outside SEARCH / NO SIGNAL
+extern void AwtoSyncConPoll(void);                              // console auto-open (fw/osd/console.c)
 #define AWTO_SRC_IDLE_COMMIT_MS                                 2000    // selector: highlighted input taken after this long with no key (Dan, 2026-11-12, #132)
 extern void AwtoSourceAuto(unsigned char ucWho);                // auto source select: the selector's Auto row, the AUTO key (#132)
 extern void AwtoSourceIdle(void);                               // OSD_DISABLE timer with the selector open: idle commit
@@ -1904,7 +1906,7 @@ extern __xdata unsigned char g_ucAwtoMeasPops;                  // #467 off-line
 #define AWTO_PSTG_CON_SURF                                      36
 #define AWTO_PSTG_CON_TBAR                                      37
 #define AWTO_PSTG_FASTSW                                        38      // main-loop stages after PNL1: AwtoSwFastPoll (fast switch / wake finish, #438)
-#define AWTO_PSTG_WAKE                                          39      // AWTO_WAKE_POLL + AWTO_DEAD_PORT_POLL (held-port rescan, fast go)
+#define AWTO_PSTG_WAKE                                          39      // AWTO_DEAD_PORT_POLL
 #define AWTO_PSTG_WORD0                                         40      // names[40..]: slow pass stage, took, ms in, (#, longest, boot passes:, stage
 #define AWTO_PSTG_NAMES                                         "-\0" "sw poll\0" "diag pass\0" "GPIO poll\0" "key poll\0" "test cmd\0" "system machine\0" "panel tick\0" "audio / ALS\0" "timer events\0" "source handler\0" "machine work\0" "DP rx\0" "TMDS rx\0" "HDCP 2\0" "set loop\0" "panel tick 2\0" "OSD handler\0" "DDC/CI poll\0" "DDC/CI handler\0" "colour handler\0" "debug\0" "console: menu close, OSD off\0" "console: text open\0" "console: title bar\0" "console: log backfill\0" "console: panel tick\0" "console: show\0" "console: map apply\0" "console: OSD orient\0" "console: palette\0" "console: font load\0" "console: panel tick (open)\0" "console: place corner\0" "console: viewport\0" "console: frame window\0" "console: surface window\0" "console: title window\0" "fast switch\0" "wake / dead port\0" "slow pass stage \0" " took \0" "ms in \0" " (#\0" " longest \0" "boot passes:\0" "stage \0"
 extern __xdata unsigned int g_usAwtoPsLast;     // usT2Isr at the previous stamp (main only)
@@ -2145,37 +2147,7 @@ extern __xdata unsigned char g_ucAwtoFastPending;      // port being brought up 
 #define AWTO_CON_LIVE()                                         ((g_ucAwtoFastPending == 0) && (g_ucAwtoPanelOwn == 0) && (g_ucAwtoSysOwn == 0))
 #define AWTO_SW_EV_FAST_WHY                                     0xA1    // at a fast-path timeout: 1 measure busy, 2 watchdog, 4 FIFO / HV error, 8 receiver unstable, 0x10 timing change, 0x20 judge check
 #define AWTO_SW_EV_FAST_FLAGS                                   0xA2    // first M-domain error after a fast unblank: P0_02 bits 6,5,1,0, bit7 = watchdog P0_0C.0
-// #78 power levels (fw/input/fastsw.c AwtoWakeHold): L1 backlight off at signal loss, L2 panel off, L3 SDK power saving
-#ifndef _AWTO_WAKE_HOLD
-#define _AWTO_WAKE_HOLD                                         _ON
-#endif
-#define AWTO_L2_SEC                                             60      // Dan 2026-11-08: 1 min; #162 (Dan 2026-11-12): then the no-signal -> power-saving timers
-#define AWTO_HOLD_CHECK_MS                                      10      // receiver check while held: wake latency <= 10 ms + 1 pass
-#define AWTO_HOLD_AUTO_SEC                                      5       // auto search + a 2nd cable: hold this long, then SDK search
-#define AWTO_REHOLD_MS                                          3000    // no new hold this soon after a fast wake (a post-wake judge fail = full path)
-#define AWTO_HOLD_TRIES                                         4       // fast wakes that time out (8 frames each) before the full path
-#define AWTO_HOLD_TRIES_MEM                                     2       // ... when the timeout is the M-domain memory check (AwtoFastScalerMeasureOk bit 2): the cached frame phase is wrong, more tries never fixed it (#313)
-#define AWTO_FAST_WHY_MEM                                       0x04
-#define AWTO_SW_EV_HOLD                                         0xA8    // 1 L1 entered, 2 L2 released to no signal, 4 tries used up, 5 signal back, 6 backlight on, 7 retry, 9 auto search, another cable, 0x10 SDK reset
-typedef struct
-{
-    unsigned char ucL1;                         // per-level enable (0/1); settings registry / test cmds 0x36..0x39
-    unsigned char ucL2;
-    unsigned int usL2Sec;                       // s in hold before L2 (released to the no-signal path)
-} StAwtoPower;
-#if(_AWTO_WAKE_HOLD == _ON)
-extern __xdata StAwtoPower g_stAwtoPower;
-extern __xdata unsigned char g_ucAwtoHold;
-extern __xdata unsigned char g_ucAwtoWakePending;
-extern __xdata unsigned char g_ucAwtoNoHold;
-extern bit AwtoWakeHold(void);
-extern void AwtoWakePoll(void);
-#define AWTO_FAST_SETTLE_FRAMES                                 ((g_ucAwtoWakePending != 0) ? 1 : 3)   // wake: same port, no mux jump
-#define AWTO_WAKE_POLL()                                        { if(g_ucAwtoHold != 0) { AwtoWakePoll(); } }
-#else
-#define AWTO_FAST_SETTLE_FRAMES                                 3
-#define AWTO_WAKE_POLL()
-#endif
+#define AWTO_FAST_SETTLE_FRAMES                                 3       // switch: the frame-sync phase jump is over
 #if(_AWTO_SW_MARKS == _ON)
 #define AWTO_SW_FAST_POLL()                                     AwtoSwFastPoll()      // also runs the post-unblank flag watch
 #else
@@ -2198,9 +2170,6 @@ extern unsigned char g_pucSourceSearchPriority[];
 #define AwtoSwFastPoll()
 #define AWTO_CON_LIVE()                                         ((g_ucAwtoPanelOwn == 0) && (g_ucAwtoSysOwn == 0))
 #define AWTO_SW_FAST_POLL()
-#define AWTO_WAKE_POLL()
-#undef _AWTO_WAKE_HOLD
-#define _AWTO_WAKE_HOLD                                         _OFF
 #endif
 // Backlight on (Dan 2026-11-27): pin at eDP stream on, backlight_on_delay (default 120 ms) after power-up as a minimum; pin -> PWM after bl_pwm_ms
 #ifdef _AWTO_NEW_SETTINGS
@@ -2318,7 +2287,7 @@ extern void UserCommonInterfacePanelStreamOn(void);
 #define AWTO_SYS_DISPLAY                                        4       // display setting
 #define AWTO_SYS_ACTIVE                                         5
 #define AWTO_SYS_FAST                                           6       // mode ACTIVE: cached switch / fast wake in flight (AwtoSwFastPoll)
-#define AWTO_SYS_HOLD                                           7       // mode ACTIVE: signal lost, L1 hold (backlight off, set-up kept)
+#define AWTO_SYS_HOLD                                           7       // retired (#489: no L1 hold); id kept for the state names in fw/awto/sync.tsv
 #define AWTO_SYS_NOSUPPORT                                      8
 #define AWTO_SYS_NOSIGNAL                                       9
 #define AWTO_SYS_SAVING                                         10      // power SAVING (or fake saving), mode POWER SAVING
@@ -2326,8 +2295,7 @@ extern void UserCommonInterfacePanelStreamOn(void);
 #define AWTO_SYS_DOWN                                           12      // OFF / SAVING requested: panel down first (T4, T5), mode kept
 #define AWTO_SYS_STATES                                         13      // state count (and "no state")
 #define AWTO_SYS_REQ_MODE                                       0x10    // request = AWTO_SYS_REQ_MODE | EnumModeAction; power = EnumPowerStatus
-#define AWTO_SYS_REQ_FAST                                       0x20    // fast path taken (ACTIVE / HOLD -> FAST)
-#define AWTO_SYS_REQ_HOLD                                       0x21    // fast wake failed (FAST -> HOLD)
+#define AWTO_SYS_REQ_FAST                                       0x20    // fast path taken (ACTIVE -> FAST)
 #define AWTO_SYS_REQ_ACTIVE                                     0x22    // fast path unblanked (FAST -> ACTIVE)
 #define AWTO_SYS_BY_KEY                                         0x01    // who / why codes: texts in fw/awto/sync.tsv id 16
 #define AWTO_SYS_BY_KEY_WAKE                                    0x02
@@ -2378,7 +2346,6 @@ extern void UserCommonInterfacePanelStreamOn(void);
 #define AWTO_SYS_WHY_INTERLACE                                  0x28
 #define AWTO_SYS_WHY_MEMORY                                     0x29
 #define AWTO_SYS_WHY_EDP                                        0x2A
-#define AWTO_SYS_WHY_HOLD                                       0x2B
 #define AWTO_SYS_WHY_PANEL_DOWN                                 0x2C
 #define AWTO_SYS_WHY_CALLED_OFF                                 0x2D
 #define AWTO_SYS_WHY_BOOT                                       0x2E    // SysMachineInit: the RESET -> AC ON line
@@ -2409,15 +2376,6 @@ extern void SysMachineInit(void);
 extern void SysMachineHandler(void);
 extern void SysMachineWork(void);
 extern void SysMachineRequest(unsigned char ucReq, unsigned char ucBy);
-#if(_AWTO_WAKE_HOLD == _ON)
-#define AWTO_PWR_L1(v)                                          { g_stAwtoPower.ucL1 = ((v) != 0); }       // pwr_l1_en: signal lost in ACTIVE -> hold with the backlight off
-#define AWTO_PWR_L2(v)                                          { g_stAwtoPower.ucL2 = ((v) != 0); }       // pwr_l2_en: the hold ends after pwr_l2_s
-#define AWTO_PWR_L2S(v)                                         { g_stAwtoPower.usL2Sec = (unsigned int)(v); }
-#else
-#define AWTO_PWR_L1(v)
-#define AWTO_PWR_L2(v)
-#define AWTO_PWR_L2S(v)
-#endif
 extern __xdata unsigned char g_ucAwtoSleepOk;      // pwr_l3_en: 0 = every power saving request is ignored (logged)
 extern bit SysMachineOffOrGoing(void);
 // D1 DPCD default: SDK OSD default is DP 1.1 = HBR max (4K60 pruned by the host); vendor runs 4K60 over DP = HBR2 (#28)

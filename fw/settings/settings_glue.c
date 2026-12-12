@@ -34,13 +34,7 @@ static __xdata BYTE s_ucAwtoSetBooted;
 __xdata BYTE g_ucAwtoMenuOn;
 __xdata WORD g_usAwtoSetLast;
 
-// Power levels (#60 wake work): the firmware agent's variables are not named yet; values land here until then.
-typedef struct
-{
-    BYTE ucL1En, ucL2En, ucL3En, ucWake;   // ucWake bit n = wake on D(n+1)
-    WORD usL1Ms, usL2S, usL3S;
-} StAwtoPwrCfg;
-__xdata StAwtoPwrCfg g_stAwtoPwrCfg;
+__xdata BYTE g_ucAwtoWakeCfg;                      // wake_d1..d3 (inert rows): bit n = wake on D(n+1)
 __xdata BYTE g_ucAwtoSleepOk = 1;                  // pwr_l3_en
 __xdata BYTE g_ucAwtoNoInMin;                       // no_input_min (#489): set_apply_all at boot
 
@@ -530,23 +524,18 @@ void set_ap_factory_menu(BYTE ucId, int iV)
 #endif
 }
 
-void set_ap_power(BYTE ucId, int iV)               // placeholder store (see StAwtoPwrCfg)
+void set_ap_power(BYTE ucId, int iV)
 {
     switch(ucId)
     {
-        case AWTO_SET_PWR_L1_EN: g_stAwtoPwrCfg.ucL1En = (BYTE)iV; AWTO_PWR_L1(iV); break;
-        case AWTO_SET_PWR_L2_EN: g_stAwtoPwrCfg.ucL2En = (BYTE)iV; AWTO_PWR_L2(iV); break;
-        case AWTO_SET_PWR_L3_EN: g_stAwtoPwrCfg.ucL3En = (BYTE)iV; g_ucAwtoSleepOk = (iV != 0); break;
-        case AWTO_SET_PWR_L1_MS: g_stAwtoPwrCfg.usL1Ms = (WORD)iV; break;
-        case AWTO_SET_PWR_L2_S: g_stAwtoPwrCfg.usL2S = (WORD)iV; AWTO_PWR_L2S(iV); break;
-        case AWTO_SET_PWR_L3_S: g_stAwtoPwrCfg.usL3S = (WORD)iV; break;
+        case AWTO_SET_PWR_L3_EN: g_ucAwtoSleepOk = (iV != 0); break;
         case AWTO_SET_NO_INPUT_MIN: g_ucAwtoNoInMin = (BYTE)iV; break;
         default:
             if((ucId >= AWTO_SET_WAKE_D1) && (ucId <= AWTO_SET_WAKE_D3))
             {
                 BYTE ucBit = (BYTE)(1 << (ucId - AWTO_SET_WAKE_D1));
 
-                g_stAwtoPwrCfg.ucWake = (iV != 0) ? (g_stAwtoPwrCfg.ucWake | ucBit) : (g_stAwtoPwrCfg.ucWake & ~ucBit);
+                g_ucAwtoWakeCfg = (iV != 0) ? (g_ucAwtoWakeCfg | ucBit) : (g_ucAwtoWakeCfg & ~ucBit);
             }
             break;
     }

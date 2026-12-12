@@ -293,24 +293,48 @@ void AwtoSrcSleepArm(void)
     }
 }
 
-// #489 no input hold: the one no-signal power-saving timing (SDK card chain and AWTO_SRC_SLEEP_SEC do not run in NO SIGNAL)
+// #489 no input hold: the one no-signal power-saving timing (SDK card chain and AWTO_SRC_SLEEP_SEC do not run in NO SIGNAL).
+// Starts at a lost picture (SEARCH) or at NO SIGNAL; runs on through SEARCH <-> NO SIGNAL; any other mode ends it.
 static __xdata DWORD s_ulNoInT0;                // AwtoMs at the start / last restart
-static __xdata BYTE s_ucNoInOn;                 // 1 = running
+static __xdata BYTE s_ucNoInOn;                 // 0 idle, 1 running, 2 ran out (no restart until a picture / power saving)
 static __xdata BYTE s_ucNoInKeys;               // g_stAwtoKey.ucCount at the last check: a key press restarts the hold
 
-void AwtoNoInStart(void)
+unsigned char AwtoNoInStart(void)
 {
+    if(s_ucNoInOn != 0)
+    {
+        return 0;
+    }
     AwtoSyncPush(AWTO_SYNC_EV_SEL, AWTO_SEL_EV_NOIN_HOLD, g_ucAwtoNoInMin);
     s_ulNoInT0 = AwtoMs();
     s_ucNoInKeys = g_stAwtoKey.ucCount;
     s_ucNoInOn = 1;
     ScalerTimerCancelTimerEvent(_USER_TIMER_EVENT_OSD_SHOW_POWER_SAVING);  // a selector sleep armed before NO SIGNAL
     AwtoNoInPoll();                             // 0 min: power saving now
+    return 1;
+}
+
+void AwtoNoInLost(void)                         // lost picture: no wait for the search to settle (Dan 2026-12-12)
+{
+    if((AwtoNoInStart() == 0) || (s_ucNoInOn != 1))
+    {
+        return;                                 // running already, or 0 min: power saving asked
+    }
+    AwtoSyncConPoll();                          // console first: the card then goes beside it (map B)
+    SET_OSD_EVENT_MESSAGE((SysSourceGetCableDetect(UserCommonNVRamGetSystemData(_SEARCH_PORT)) == _TRUE) ?
+                          _OSDEVENT_SHOW_NOSIGNAL_MSG : _OSDEVENT_SHOW_NOCABLE_MSG);
 }
 
 void AwtoNoInPoll(void)
 {
-    if(s_ucNoInOn == 0)
+    BYTE ucMode = SysModeGetModeState();
+
+    if((ucMode != _MODE_STATUS_SEARCH) && (ucMode != _MODE_STATUS_NOSIGNAL))
+    {
+        s_ucNoInOn = 0;                         // a picture, no support or power saving: the next loss starts afresh
+        return;
+    }
+    if(s_ucNoInOn != 1)
     {
         return;
     }
@@ -324,7 +348,7 @@ void AwtoNoInPoll(void)
     {
         return;
     }
-    s_ucNoInOn = 0;
+    s_ucNoInOn = 2;
     AwtoSyncPush(AWTO_SYNC_EV_SEL, AWTO_SEL_EV_NOIN_END, g_ucAwtoNoInMin);
     ScalerTimerCancelTimerEvent(_USER_TIMER_EVENT_OSD_SHOW_NO_SIGNAL);
     ScalerTimerCancelTimerEvent(_USER_TIMER_EVENT_OSD_SHOW_NO_CABLE);

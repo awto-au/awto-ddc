@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Loop pacing after a wake (awto-ddc#313 observation): does the busy hook (AwtoLoopBusy) stay on after a fast wake?
 
-usage: AWTO_SIM_CORE=fast pacing_wake_sim.py BIN MAP [--case fast|slow|boot|all] [--after 30] [--mode 1080p60]
+usage: AWTO_SIM_CORE=fast pacing_wake_sim.py BIN MAP [--case lost|boot|all] [--after 30] [--mode 1080p60]
 - Boots to ACTIVE, 6 s idle (the boot console closes), then per case:
-  fast = signal lost 1.5 s (L1 hold) and back (fast wake), slow = lost past L2 (SDK search path) and back, boot = no event.
+  lost = signal lost 1.5 s (SDK search, console + no-signal card, #489) and back, boot = no event.
 - Samples the 1 s headroom window (g_stAwtoHead) every second for --after s of firmware time after the picture is back.
 - FAIL: the busy hook is on in more than HEAD_HOLD_MAX_PM per mille of passes in the last 1 s window, 12 s after the picture
   (unit_health's own limit; 12 s = 4 health windows + the 6 s info pop-up). Log: tmp/logs/pacing_wake_sim.log
@@ -23,9 +23,6 @@ from _repo import ROOT
 LOG = ROOT / "tmp/logs/pacing_wake_sim.log"
 IDLE_S = 6.0  # boot console closes 3 s after the picture
 CHECK_AFTER_S = 12  # the hook must be off by then
-L2_EXTRA_S = (
-    2.0  # slow case: past usL2Sec (60 s default, test cmd 0x36..0x39) by this much
-)
 SYNC_DONE, SYNC_OPEN = 9, 10  # StAwtoSync byte offsets (RL6449_Project.h)
 
 
@@ -44,7 +41,6 @@ class Probe(Y.Run):
                 "g_ucAwtoMenuOn",
                 "g_ucAwtoSaverRun",
                 "g_ucAwtoDdcDef",
-                "g_ucAwtoHold",
             )
         }
 
@@ -78,7 +74,7 @@ class Probe(Y.Run):
         if name != "boot":
             self.signal = False
             self.stable_detect(False)
-            self.bus.wait(1.5 if name == "fast" else 60 + L2_EXTRA_S)
+            self.bus.wait(1.5)
             self.signal = True
             self.stable_detect(True)
             self.until(lambda: self.bus.mode_state() == Y.MODE_ACTIVE, Y.ON_MS * 4)
@@ -100,12 +96,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("bin", type=Path)
     ap.add_argument("map", type=Path)
-    ap.add_argument("--case", default="all", choices=("fast", "slow", "boot", "all"))
+    ap.add_argument("--case", default="all", choices=("lost", "boot", "all"))
     ap.add_argument("--after", type=int, default=30)
     ap.add_argument("--mode", default="1080p60")
     a = ap.parse_args()
     a.report = False
-    cases = ("boot", "fast", "slow") if a.case == "all" else (a.case,)
+    cases = ("boot", "lost") if a.case == "all" else (a.case,)
     fails = 0
     for c in cases:  # one image boot per case: each starts from the same settled ACTIVE
         r = Probe(a)

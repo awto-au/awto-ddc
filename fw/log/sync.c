@@ -771,7 +771,7 @@ void AwtoSdTick(void)
 
 // New episode: time base, per-port detect state, console request. Inside an unsettled episode, a switch (not after a switch), a lost
 // picture, or a hold's fast wake after a lost picture is one more line of it, flagged AWTO_SYNC_BEGIN_IN.
-// K_LOST (picture lost): no console open; after a DONE its FAILED:signal lost line comes at once and the next ACTIVE writes a new DONE.
+// K_LOST (picture lost): console open at once (#489); after a DONE its FAILED:signal lost line comes at once and the next ACTIVE writes a new DONE.
 void AwtoSyncBegin(BYTE ucKind, BYTE ucPort)
 {
     BYTE ucI;
@@ -795,7 +795,7 @@ void AwtoSyncBegin(BYTE ucKind, BYTE ucPort)
     g_stAwtoSync.ucKind = ucKind;
     g_stAwtoSync.ucPort = ucPort;
     g_stAwtoSync.ucDone = 0;
-    if((g_stAwtoSync.ucOpenReq != AWTO_SYNC_OPEN_KEY) && (ucKind != AWTO_SYNC_K_LOST))
+    if(g_stAwtoSync.ucOpenReq != AWTO_SYNC_OPEN_KEY)
     {
         g_stAwtoSync.ucOpenReq = 1;
     }
@@ -904,10 +904,6 @@ void AwtoSyncInit(void)                             // boot (before SysMainSyste
 // Switch-log events (fw/log/swlog.c AwtoSwEvent) that have a sync.tsv row go into the ring too.
 void AwtoSyncSw(BYTE ucId, BYTE ucArg)
 {
-    if((ucId == AWTO_SW_EV_HOLD) && (ucArg == 5))
-    {
-        AwtoSyncBegin(AWTO_SYNC_K_WAKE, SysSourceGetInputPort());     // #78 held port has its signal back
-    }
     if((ucId == AWTO_SW_EV_MODE) && ((ucArg == _MODE_STATUS_ACTIVE) || (ucArg == _MODE_STATUS_NOSIGNAL) ||
        (ucArg == _MODE_STATUS_NOSUPPORT) || (ucArg == _MODE_STATUS_POWER_SAVING)))
     {
