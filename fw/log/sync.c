@@ -140,11 +140,10 @@ WORD AwtoSyncRow(BYTE ucId, BYTE ucArg)           // row + 1 of the first match 
 }
 // GENERATED-END awto_sync_rows
 
-// #29: ring time = usT2Isr (as before). Before Timer2 runs: the WDT counter (cleared by the first instruction, crt_rtd_startup;
-// 143 us per CNT3 count, crystal), carried over the ScalerMcuInitial clear (AwtoSyncMark); at the Timer2 start those lines
-// are moved to usT2Isr time and the power-on T0 set to -(ms since reset at usT2Isr = 0): the episode prints ms since reset.
+// One clock, ms since the MCU reset: before Timer2 runs the WDT counter (cleared by the first instruction, crt_rtd_startup;
+// 143 us per CNT3 count, crystal), carried over the ScalerMcuInitial clear (AwtoSyncMark); the Timer2 start sets usT2Isr to it.
 static __xdata WORD s_usAwtoBootMs;                 // WDT ms at the ScalerMcuInitial clear
-__xdata WORD g_usAwtoT2Base;                        // 0xFFFF = Timer2 not started, else 0 (the DRAM log writes after it: lines are re-based at the start)
+__xdata WORD g_usAwtoT2Base;                        // 0xFFFF = Timer2 not started, else 0
 
 static WORD AwtoSyncWdtMs(void)                     // ms on the WDT counter since its last clear (+ the carried part)
 {
@@ -197,51 +196,25 @@ void AwtoSyncMark(void)                             // ScalerMcuInitial, just be
 
 void AwtoSyncT2Start(void)                          // every Timer2 reload (AwtoT0EvClock); the first starts the tick
 {
-    BYTE ucS;
     WORD usBase;
-#if(_AWTO_DRAM_LOG == _ON)
-    DWORD ulMs;
-#else
-    WORD usMs;
-#endif
-    BYTE __xdata *puc;
 
     if(g_usAwtoT2Base != 0xFFFF)
     {
         return;
     }
-    usBase = AwtoSyncWdtMs() - isr_g_stAwtoDiag.usT2Isr;  // ms since reset at usT2Isr = 0
+    __critical
+    {
+        usBase = AwtoSyncWdtMs();
+        isr_g_stAwtoDiag.usT2Isr = usBase;          // the tick goes on from the reset time: no second base
+    }
     g_usAwtoT2Base = 0;
-#if(_AWTO_DRAM_LOG == _ON)
-    for(ucS = g_stAwtoSync.ucPend - g_stAwtoSync.ucOld; ucS != 0; ucS--)     // this boot's lines not in the DDR yet: WDT time -> usT2Isr time (32 bit)
-    {
-        puc = AWTO_SYNC_ENT(ucS);
-        ulMs = (((DWORD)puc[8] << 24) | ((DWORD)puc[9] << 16) | ((WORD)puc[2] << 8) | puc[3]) - usBase;
-        puc[8] = (BYTE)(ulMs >> 24);
-        puc[9] = (BYTE)(ulMs >> 16);
-        puc[2] = (BYTE)(ulMs >> 8);
-        puc[3] = (BYTE)ulMs;
-    }
-#else
-    for(ucS = g_stAwtoSync.ucEpSeq; ucS != g_stAwtoSync.ucSeq; ucS = AWTO_SYNC_NEXT(ucS))
-    {
-        puc = (BYTE __xdata *)&g_stAwtoSync.stEv[AWTO_SYNC_IDX(ucS)];
-        usMs = ((((WORD)puc[2]) << 8) | puc[3]) - usBase;      // lines so far: WDT time -> usT2Isr time
-        puc[2] = (BYTE)(usMs >> 8);
-        puc[3] = (BYTE)usMs;
-    }
-#endif
-    g_stAwtoSync.ucT0Hi = (BYTE)((0 - usBase) >> 8);
-    g_stAwtoSync.ucT0Lo = (BYTE)(0 - usBase);
-    g_usAwtoBootBase = usBase;
-    AwtoSyncPush(AWTO_SYNC_EV_INIT, 2, usBase);     // value = ms from the MCU reset to the Timer2 start (host: boot row zero)
+    AwtoSyncPush(AWTO_SYNC_EV_INIT, 2, usBase);     // value = this line's own time
 }
 
 #if(_AWTO_DRAM_LOG == _ON)
 __xdata DWORD g_ulAwtoBootAbs;                      // absolute index of this boot's boot line: older lines are another boot's (console real time)
 __xdata DWORD g_ulAwtoEpAbs;                        // absolute index of the current episode's start row (boot line / start BEGIN)
 #endif
-__xdata WORD g_usAwtoBootBase;                      // ms from the MCU reset to the Timer2 start (fw ms 0): boot row zero / uptime since reset
 __xdata StAwtoSyncEv g_stAwtoSyncPin;               // #150: copy of this boot's reason line (the ring may lose it)
 
 // Entry n lines back = this event (time aside). A macro: no function, no common-bank stub (the common bank is full, #311).
@@ -578,11 +551,6 @@ static WORD AwtoSdRel(void)                         // ms since the episode star
     return (WORD)AwtoMs() - (((WORD)g_stAwtoSync.ucT0Hi << 8) | g_stAwtoSync.ucT0Lo);
 }
 
-static WORD AwtoSdVisit(void)                       // ms since the search reached this port (the episode start for a fixed port)
-{
-    return (WORD)AwtoMs() - s_usAwtoVisitT0;
-}
-
 static void AwtoSdClear(void)                       // search left a port: the next sync starts clean (flags kept: FAILED stays once per episode)
 {
     s_usSdScan = AWTO_SD_NONE;
@@ -897,8 +865,9 @@ void AwtoSyncInit(void)                             // boot (before SysMainSyste
     g_ucAwtoSyncPwr = _POWER_STATUS_AC_ON;
     g_usAwtoT2Base = 0xFFFF;
     AwtoSyncBegin(AWTO_SYNC_K_POWER_ON, 0xFF);
-    g_stAwtoSync.ucT0Hi = 0;                        // power-on lines print ms since reset
+    g_stAwtoSync.ucT0Hi = 0;                        // power-on episode: its times count from the reset
     g_stAwtoSync.ucT0Lo = 0;
+    s_usAwtoVisitT0 = 0;
 }
 
 // Switch-log events (fw/log/swlog.c AwtoSwEvent) that have a sync.tsv row go into the ring too.
@@ -946,6 +915,7 @@ void AwtoSyncDetect(BYTE ucPort, BYTE ucKind, BYTE ucPre, BYTE ucType)
     if((s_ucVisitPort != ucPort) && (s_ucAwtoVisitN < AWTO_SCAN_LOG_MAX))
     {
         s_ucVisitPort = ucPort;
+        s_usAwtoVisitT0 = (WORD)AwtoMs();           // the visit's ms count from its reached line
         s_ucAwtoVisitN++;
         s_ucVisitFlags |= ((ucPre & 1) != 0) ? AWTO_VISIT_SEEN : 0;
         AwtoSyncPush(AWTO_SYNC_EV_VISIT, AWTO_VISIT_REACHED | (ucPre & 1) | ((SysSourceGetCableDetect(ucPort) != 0) ? 2 : 0), (DWORD)ucPort << 16);
@@ -1009,7 +979,7 @@ void AwtoSyncScan(BYTE ucPort, BYTE ucType)         // SysSourceDetectPort: a pr
 
     if(ucWhy == AWTO_SCAN_OK)
     {
-        s_usSdScan = (s_usSdScan == AWTO_SD_NONE) ? AwtoSdVisit() : s_usSdScan;
+        s_usSdScan = (s_usSdScan == AWTO_SD_NONE) ? AwtoSdRel() : s_usSdScan;
     }
     else if(ucWhy != 0)
     {
@@ -1132,17 +1102,13 @@ void AwtoSyncTail(BYTE ucWhat)
 // 4 ms units; a segment >= AWTO_PSTG_SLOW_MS writes a line (count in the value: never collapses). Report: AwtoPassReport, after the first ACTIVE.
 __xdata WORD g_usAwtoPsLast;
 __xdata WORD g_usAwtoPsT0;
-static __xdata BYTE s_ucPsSeg;                      // longest segment of this pass, 4 ms units
+static __xdata WORD s_usPsSeg;                      // longest segment of this pass, ms
 static __xdata BYTE s_ucPsSegId;
 static __xdata BYTE s_ucPsSlowN;                    // slow-stage lines this boot (bit 7 = boot passes reported)
-static __xdata BYTE s_pucPsLong[2 * AWTO_PSTG_STATES];    // per state: longest pass (4 ms units), stage that owned its longest segment
+static __xdata WORD s_pusPsLong[AWTO_PSTG_STATES];        // per state: longest stage segment, ms (the slow line's number)
+static __xdata BYTE s_pucPsLongId[AWTO_PSTG_STATES];      // the stage that owned it
 extern __xdata WORD g_usAwtoPsFmN;                 // #416 flash mode: slow test-cmd segments held back (defined in fw/diag/diag.c: its slot has room)
 extern __xdata WORD g_usAwtoPsFmMax;
-
-static BYTE AwtoPs4(WORD usMs)
-{
-    return (usMs >= 4 * 255) ? 255 : (BYTE)(usMs >> 2);
-}
 
 // #416 flash mode: a slow test-cmd segment is counted, not logged (the frame check runs ~30 ms per pass); any other call after
 // flash mode: the count as one line. 1 = counted. Own fn (one byte arg): AwtoPassSlow keeps its slot, its common stub stays.
@@ -1187,9 +1153,9 @@ void AwtoPassSlow(BYTE ucId)
 
     AWTO_PSTG_NOW(usNow);
     usD = usNow - g_usAwtoPsLast;
-    if(AwtoPs4(usD) > s_ucPsSeg)
+    if(usD > s_usPsSeg)
     {
-        s_ucPsSeg = AwtoPs4(usD);
+        s_usPsSeg = usD;
         s_ucPsSegId = ucId;
     }
     if((usD >= AWTO_PSTG_SLOW_MS) && (AwtoPassFm(ucId) == 0))
@@ -1204,18 +1170,17 @@ void AwtoPassSlow(BYTE ucId)
     g_usAwtoPsLast = usNow;
 }
 
-void AwtoPassEnd(void)                              // pass >= AWTO_PSTG_NOTE_MS: longest of its state
+void AwtoPassEnd(void)                              // pass >= AWTO_PSTG_NOTE_MS: its longest segment against the state's
 {
     BYTE ucS = AwtoSysStateNow() - AWTO_SYS_INITIAL;
-    BYTE ucQ = AwtoPs4(g_usAwtoPsLast - g_usAwtoPsT0);
 
     (void)AwtoPassFm(0);                            // flash mode over: its summary line (the next pass >= AWTO_PSTG_NOTE_MS)
-    if((ucS < AWTO_PSTG_STATES) && (ucQ > s_pucPsLong[2 * ucS]))
+    if((ucS < AWTO_PSTG_STATES) && (s_usPsSeg > s_pusPsLong[ucS]))
     {
-        s_pucPsLong[2 * ucS] = ucQ;
-        s_pucPsLong[2 * ucS + 1] = s_ucPsSegId;
+        s_pusPsLong[ucS] = s_usPsSeg;
+        s_pucPsLongId[ucS] = s_ucPsSegId;
     }
-    s_ucPsSeg = 0;
+    s_usPsSeg = 0;
 }
 
 void AwtoPassReport(void)                           // once per boot: INITIAL .. ACTIVE rows that had a pass >= AWTO_PSTG_NOTE_MS
@@ -1229,9 +1194,9 @@ void AwtoPassReport(void)                           // once per boot: INITIAL ..
     s_ucPsSlowN |= 0x80;
     for(ucS = 0; ucS < AWTO_PSTG_STATES; ucS++)
     {
-        if(s_pucPsLong[2 * ucS] != 0)
+        if(s_pusPsLong[ucS] != 0)
         {
-            AwtoSyncPush(AWTO_SYNC_EV_PASSBOOT, s_pucPsLong[2 * ucS + 1], ((DWORD)(ucS + AWTO_SYS_INITIAL) << 24) | ((WORD)s_pucPsLong[2 * ucS] << 2));
+            AwtoSyncPush(AWTO_SYNC_EV_PASSBOOT, s_pucPsLongId[ucS], ((DWORD)(ucS + AWTO_SYS_INITIAL) << 24) | s_pusPsLong[ucS]);
         }
     }
 }
@@ -1266,7 +1231,7 @@ void AwtoSyncTiming(void)                           // SysModeHandler: timing co
     BYTE ucPort = SysSourceGetInputPort();
 
     AwtoSyncPush(AWTO_SYNC_EV_TIMING, ucPort, ((DWORD)GET_INPUT_TIMING_HWIDTH() << 16) | GET_INPUT_TIMING_VHEIGHT());
-    s_usSdTiming = (s_usSdTiming == AWTO_SD_NONE) ? AwtoSdVisit() : s_usSdTiming;
+    s_usSdTiming = (s_usSdTiming == AWTO_SD_NONE) ? AwtoSdRel() : s_usSdTiming;
     AwtoSyncFormat(AwtoSdKind(ucPort));
 }
 

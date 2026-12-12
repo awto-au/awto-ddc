@@ -423,13 +423,13 @@ bit UserCommonInterfaceGetDisplaySettingBacklightAction(void)
 
 static __xdata BYTE s_ucPnlState;               // AWTO_PNL_*
 static __xdata BYTE s_ucPnlTarget;              // AWTO_PNL_TGT_*
-static __xdata WORD s_usPnlEntry;               // (WORD)AwtoMs() at the state's entry: every wait counts from here
+static __xdata DWORD s_ulPnlEntry;              // AwtoMs() at the state's entry: every wait counts from here (32 bit: #493)
 static __xdata BYTE s_ucPnlBl;                  // backlight sub-state AWTO_PNL_BL_* (beside the link state)
-static __xdata WORD s_usPnlBlAt;                // (WORD)AwtoMs() at the backlight sub-state's entry / when wanted
+static __xdata DWORD s_ulPnlBlAt;               // AwtoMs() at the backlight sub-state's entry / when wanted
 static __xdata BYTE s_ucPnlDown;                // power switch waiting for the panel: 0 none, else 1 + the level to restore
 __xdata BYTE g_ucAwtoPanelOwn;                  // 1 while the machine drives its pins (AwtoPanelForeign)
 static __xdata _Bool s_bPnlLit;                           // backlight pin was on since the stream started (T4 applies)
-static __xdata _Bool s_bPnlWant;                          // backlight wanted and allowed: the on-delay counts from s_usPnlBlAt
+static __xdata _Bool s_bPnlWant;                          // backlight wanted and allowed: the on-delay counts from s_ulPnlBlAt
 static __xdata WORD s_usBlk;                    // test knob, read at each panel-up: 0 = off (default), else ms + 1
 static __xdata BYTE s_ucBlkRef;                 // knob: 0 video not ready, 1 ready (s_usBlkRefAt), 2 pin on this panel-up
 static __xdata BYTE s_ucBlkSel;                 // knob reference: AWTO_BLK_REF_*
@@ -441,19 +441,31 @@ static void UserCommonInterfacePanelBlkMark(BYTE ucRef);
 
 // usAt: the transition time (the step's start). Called before the step's action, so the line's ring time is the transition
 // time; console lines are drawn after the tick (AWTO_CON_LIVE), so no draw delays the action (#162 s3b).
+static DWORD UserCommonInterfacePnlMs(WORD usAt)    // usAt (low word, at most a few ms old) as the 32-bit AwtoMs()
+{
+    DWORD ulNow = AwtoMs();
+    DWORD ulAt = (ulNow & 0xFFFF0000UL) | usAt;
+
+    return (ulAt > ulNow) ? (ulAt - 0x10000UL) : ulAt;
+}
+
 static void UserCommonInterfacePanelGo(BYTE ucNew, WORD usAt)
 {
-    AWTO_PNL_LOG(AWTO_SW_EV_PANEL, (BYTE)((s_ucPnlState << 4) | ucNew), (WORD)(usAt - s_usPnlEntry));
+    DWORD ulAt = UserCommonInterfacePnlMs(usAt);
+
+    AWTO_PNL_LOG(AWTO_SW_EV_PANEL, (BYTE)((s_ucPnlState << 4) | ucNew), ulAt - s_ulPnlEntry);
     s_ucPnlState = ucNew;
-    s_usPnlEntry = usAt;
+    s_ulPnlEntry = ulAt;
 }
 
 // Backlight sub-state change: line 11 AWTO_PNL_BL_ARG(old, new) (+ AWTO_PNL_BL_DELAYED), value = ms in the old sub-state.
 static void UserCommonInterfacePanelBlGo(BYTE ucNew, BYTE ucFlag, WORD usAt)
 {
-    AWTO_PNL_LOG(AWTO_SW_EV_PANEL, (BYTE)(AWTO_PNL_BL_ARG(s_ucPnlBl, ucNew) | ucFlag), (WORD)(usAt - s_usPnlBlAt));
+    DWORD ulAt = UserCommonInterfacePnlMs(usAt);
+
+    AWTO_PNL_LOG(AWTO_SW_EV_PANEL, (BYTE)(AWTO_PNL_BL_ARG(s_ucPnlBl, ucNew) | ucFlag), ulAt - s_ulPnlBlAt);
     s_ucPnlBl = ucNew;
-    s_usPnlBlAt = usAt;
+    s_ulPnlBlAt = ulAt;
 }
 
 // The SDK's status view (UserCommonInterfaceReadyForActive reads READY / ALREADY), derived from the state only.
@@ -558,7 +570,7 @@ void UserCommonInterfacePanelStreamOn(void)        // eDP trained, stream on (pa
 static void UserCommonInterfacePanelBlStep(void)
 {
     WORD usNow = (WORD)AwtoMs();
-    WORD usIn = (WORD)(usNow - s_usPnlBlAt);
+    WORD usIn = (WORD)(usNow - s_ulPnlBlAt);
     _Bool bWant = ((s_ucPnlTarget == AWTO_PNL_TGT_BL) && (s_ucPnlState >= AWTO_PNL_VDD) && (s_ucPnlState <= AWTO_PNL_VIDEO));
 
     switch(s_ucPnlBl)
@@ -573,7 +585,7 @@ static void UserCommonInterfacePanelBlStep(void)
             {
                 s_bPnlWant = _TRUE;
                 s_bBlStream = _FALSE;
-                s_usPnlBlAt = usNow;
+                s_ulPnlBlAt = UserCommonInterfacePnlMs(usNow);
                 usIn = 0;
             }
             if(s_usBlk == 0)                    // product (Dan 2026-11-27): pin at stream on, backlight_on_delay from power-up as a minimum
@@ -608,6 +620,7 @@ static void UserCommonInterfacePanelBlStep(void)
                 s_ucBlkRef = 2;
                 AWTO_PNL_LOG(AWTO_SW_EV_PANEL, AWTO_PNL_X_BLK, ((DWORD)(WORD)(usNow - s_usBlkRefAt) << 16) | usNow);
             }
+            s_ulPnlBlAt = UserCommonInterfacePnlMs(usNow);     // wanted = every condition met now (the power-up wait is in E6 / E7)
             UserCommonInterfacePanelBlGo(AWTO_PNL_BL_PIN, (AWTO_BL_ON_DELAY_MS != 0) ? AWTO_PNL_BL_DELAYED : 0, usNow);
             s_bPnlWant = _FALSE;
             s_bPnlLit = _TRUE;
@@ -663,7 +676,7 @@ static bit UserCommonInterfacePanelStep(void)
 {
     BYTE ucT = s_ucPnlTarget;
     WORD usNow = (WORD)AwtoMs();
-    WORD usIn = (WORD)(usNow - s_usPnlEntry);
+    WORD usIn = (WORD)(usNow - s_ulPnlEntry);
 
     if((ucT == AWTO_PNL_TGT_OFF) && (s_ucPnlBl != AWTO_PNL_BL_DARK))
     {
@@ -731,13 +744,13 @@ static bit UserCommonInterfacePanelStep(void)
 #endif
             }
             AwtoDiagStage(7);
-            usIn = (WORD)((WORD)AwtoMs() - s_usPnlEntry);      // training time: high word = the line's second ms (sync.tsv 11 34, ms2)
+            usIn = (WORD)((WORD)AwtoMs() - s_ulPnlEntry);      // training time: high word = the line's second ms (sync.tsv 11 34, ms2)
             ScalerDDomainBackgroundEnable(_ENABLE);   // fresh link: black until the scaler shows a picture
             usNow = UserCommonInterfacePanelVideoOn();
             // the line after its action: training + stream (~100 ms) count to LINK, VIDEO starts at the stream start
-            AWTO_PNL_LOG(AWTO_SW_EV_PANEL, (AWTO_PNL_LINK << 4) | AWTO_PNL_VIDEO, ((DWORD)usIn << 16) | (WORD)(usNow - s_usPnlEntry));
+            AWTO_PNL_LOG(AWTO_SW_EV_PANEL, (AWTO_PNL_LINK << 4) | AWTO_PNL_VIDEO, ((DWORD)usIn << 16) | (WORD)(usNow - s_ulPnlEntry));
             s_ucPnlState = AWTO_PNL_VIDEO;
-            s_usPnlEntry = usNow;
+            s_ulPnlEntry = UserCommonInterfacePnlMs(usNow);
             UserCommonInterfacePanelStreamOn();
             UserCommonInterfacePanelVideoMarks();
             return _TRUE;
@@ -756,7 +769,7 @@ static bit UserCommonInterfacePanelStep(void)
             else                                // T4 counts from the backlight-pin-off edge
             {
                 UserCommonInterfacePanelGo(AWTO_PNL_T4, usNow);
-                s_usPnlEntry = s_usPnlBlAt;
+                s_ulPnlEntry = s_ulPnlBlAt;
             }
             return _TRUE;
 

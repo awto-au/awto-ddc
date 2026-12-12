@@ -71,10 +71,6 @@ class Sim:
         self.eng = D.DdcEngine()
         self.bus = S.SimBus(binp, mapp, "conwrap-" + binp.stem, None, boot=False, devs=[self.model, self.eng, *devs], video="1080p60")
         self.m = self.bus.m
-        try:
-            self.a_base = self.m.addr("g_usAwtoBootBase")     # this boot's reset -> fw ms 0 (console uptime / boot row zero)
-        except Exception:                                  # noqa: BLE001 - an image without it (SimError per core)
-            self.a_base = None
         self.mccs = D.Mccs(self.bus, self.eng)
         self.rows = SL.load_rows(SL.tsv_for(mapp))
         self.a_sync, self.a_pwr = self.m.addr("g_stAwtoSync"), self.m.addr("isr_g_stPowerInfo")
@@ -119,8 +115,7 @@ class Sim:
         """the ring as console rows (sync_log.con_rows: 32-bit times of a DRAM log image, joined groups)"""
         h, lines = SL.decode(SL.read_ring(self.m.rd, self.a_sync), self.rows, whole=True)
         ts = SL.unwrap(h["events"], None, h.get("ms32"))
-        bb = int.from_bytes(bytes(self.m.rd(self.a_base, 2)), "big") if self.a_base is not None else None
-        return SL.con_rows(h["events"], [x.split(":", 1)[1] for x in lines], ts, ht, boot_base=bb)
+        return SL.con_rows(h["events"], [x.split(":", 1)[1] for x in lines], ts, ht)
 
     def ring(self) -> list[str]:
         """console row texts (joined), each as a host line "text" """

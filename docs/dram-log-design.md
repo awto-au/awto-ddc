@@ -38,7 +38,7 @@ Host: `scripts/dram_log.py`, `sync_log.py` (`read_ring` version 4, `--dram`), `u
 - Tail nearly full (>= 28 pending) in a shallow caller: that caller writes the oldest 4 lines at once. 4 entries stay free for `AwtoWaitLog`, which runs on the deepest DATA overlay path and cannot call the DDR code.
 - Tail full in such a path: the line is dropped and counted (`ucLost`); the next shallow push writes `log overflow: N lines lost (DDR busy)` (sync.tsv 0x98, error class). Never silent.
   - Tail still full at that push: the count is kept, not reset (was: reset to 2 per push while the port stayed busy, #392).
-- Before Timer2 runs, lines carry WDT time and are re-based at the Timer2 start (`AwtoSyncT2Start`, now 32 bit): no flush until then (forced only when the tail is full).
+- Before Timer2 runs, lines carry WDT time (ms since the reset); `AwtoSyncT2Start` sets `usT2Isr` to it, no re-base (#494): no flush until then (forced only when the tail is full).
 - Reset: lines pending at a warm reset stay in the kept XDATA tail and are written at the next boot (`AwtoDlBoot`). Crash record logic (AwtoWdtBite) stays in XDATA, untouched.
 
 ## Concurrent host reads (#391)

@@ -139,16 +139,6 @@ static void AwtoPutReal(void)                   // 13 cells: ' ' + host clock "H
         return;
     }
     AwtoPutChar('u');
-    if(s_ucLnBoot != 0)
-    {
-        s_ulLnMs += g_usAwtoBootBase;           // uptime = since the MCU reset (fw ms count from the Timer2 start)
-    }
-    if((long)s_ulLnMs < 0)
-    {
-        AwtoPutStr("-0:00:00.");                // another boot's line made before its Timer2 start: its base is not kept
-        AwtoPutNum((WORD)(0 - s_ulLnMs), 3);
-        return;
-    }
     s_ulAwtoT = s_ulLnMs / AWTO_LN_PER_S;
     if((s_ulAwtoT / (AWTO_LN_PER_H / AWTO_LN_PER_S)) < AWTO_LN_UP_H_W)
     {
@@ -190,9 +180,9 @@ static void AwtoLnDelta(BYTE ucSeq)             // s_lLnD / s_ucLnStart / s_ucLn
     if(s_ucLnStart != 0)
     {
 #if(_AWTO_DRAM_LOG == _ON)
-        s_lLnD = (puc[0] == AWTO_SYNC_EV_BOOT) ? ((long)AWTO_LN_MS(puc) + ((s_ucLnBoot != 0) ? g_usAwtoBootBase : 0)) : 0;    // boot: since the MCU reset
+        s_lLnD = (puc[0] == AWTO_SYNC_EV_BOOT) ? (long)AWTO_LN_MS(puc) : 0;    // boot: since the MCU reset
 #else
-        s_lLnD = (puc[0] == AWTO_SYNC_EV_BOOT) ? ((long)(short)AWTO_LN_MS(puc) + g_usAwtoBootBase) : 0;      // boot: since the MCU reset (fw ms + base)
+        s_lLnD = (puc[0] == AWTO_SYNC_EV_BOOT) ? (long)AWTO_LN_MS(puc) : 0;      // boot: since the MCU reset
 #endif
         s_ucLnPrevOk = 1;
         return;
