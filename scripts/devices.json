@@ -27,7 +27,7 @@
     },
     "3": {
       "serial": "AWT26110003",
-      "settings": {"disp_rotate": "180", "console_mode": "Always"},
+      "settings": {"disp_rotate": "180", "console_mode": "After sync"},
       "input": "DP",
       "connector": "card1-DP-4",
       "gdctl": "DP-4",
