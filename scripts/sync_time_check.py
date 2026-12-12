@@ -98,14 +98,14 @@ def check(text: str) -> list[str]:
                 say(r, int(m[2]), timing_fw - epoch, "timing from the episode start")
         if m := re.search(r"\(fw \+(\d+) ms", t):
             say(r, int(m[1]), fw, "the host-time line states its own stamp")
-        if m := re.match(r"^slow pass stage (.+?) took (\d+)ms in (.+?) \(#\d+\)$", t):
-            if int(m[2]) > slow.get(m[3], (0, ""))[0]:
-                slow[m[3]] = (int(m[2]), m[1])
-        if m := re.match(r"^boot passes:(.+?) longest (\d+)ms in stage (.+)$", t):
-            if m[1] in slow:
-                ms, stage = slow[m[1]]
-                if int(m[2]) < ms or (stage == m[3] and int(m[2]) != ms):
-                    bad.append(f"fw {fw}: '{t}' vs the slow line 'stage {stage} took {ms}ms in {m[1]}'")
+        m = re.match(r"^slow pass stage (.+?) took (\d+)ms in (.+?) \(#\d+\)$", t)
+        if m and int(m[2]) > slow.get(m[3], (0, ""))[0]:
+            slow[m[3]] = (int(m[2]), m[1])
+        m = re.match(r"^boot passes:(.+?) longest (\d+)ms in stage (.+)$", t)
+        if m and m[1] in slow:
+            ms, stage = slow[m[1]]
+            if int(m[2]) < ms or (stage == m[3] and int(m[2]) != ms):
+                bad.append(f"fw {fw}: '{t}' vs the slow line 'stage {stage} took {ms}ms in {m[1]}'")
     return bad
 
 
