@@ -84,6 +84,7 @@ def test_failed_run2_marks_mixed_with_resume(dev, tmp_path, monkeypatch):
     monkeypatch.setattr(dev, "_dbg_py", _runs_dbg(dev, tmp_path, {1: 0, 2: 3}))
     monkeypatch.setattr(dev.flash_registry, "invalidate", lambda *a: reg.append(("invalidate", a)))
     monkeypatch.setattr(dev.flash_registry, "update", lambda s, **kv: reg.append(("update", kv)))
+    monkeypatch.setattr(dev, "_video_run_retry", lambda *a: False)         # no auto-repeat: the resume command is the way on
     rc = dev._video_flash_run("3", U, ["image", "--image", str(new), "--changed-from", str(old), "--map", "x.map"], False)
     assert rc == 3
     assert [c[0] for c in dev.calls] == ["prepare", "dbg", "dbg"]          # no record, no manifest step
@@ -92,6 +93,25 @@ def test_failed_run2_marks_mixed_with_resume(dev, tmp_path, monkeypatch):
     assert reg[0][0] == "invalidate" and reg[0][1][1] == new
     cmd = reg[1][1]["resume"]
     assert f"--image {new}" in cmd and f"--changed-from {old}" in cmd and cmd.endswith("--run 2") and f"--map {new.with_suffix('.map')}" in cmd
+
+
+def test_failed_run2_repeated_once(dev, tmp_path, monkeypatch):
+    """#491 / #496: run 2 failed with the unit alive: it is run again once; a second failure marks mixed."""
+    new, old = tmp_path / "n.bin", tmp_path / "o.bin"
+    new.write_bytes(b"\x22" * 64)
+    old.write_bytes(b"\x11" * 64)
+    new.with_suffix(".map").write_text("")
+    seq = iter([0, 1, 0])                                                   # run 1 ok, run 2 fails, run 2 repeated ok
+    inner = _runs_dbg(dev, tmp_path, {1: 0, 2: 0})
+
+    def dbg(*a, **k):
+        inner(*a, **k)
+        return next(seq)
+    monkeypatch.setattr(dev, "_dbg_py", dbg)
+    monkeypatch.setattr(dev, "_video_run_retry", lambda *a: True)
+    monkeypatch.setattr(dev.flash_registry, "invalidate", lambda *a: pytest.fail("mixed marked after a successful repeat"))
+    rc = dev._video_install_runs("3", U, "20", ["--image", str(new)], ["--map", "x.map"], ["image", "--changed-from", str(old)], new, old)
+    assert rc == 0 and [c[0] for c in dev.calls] == ["dbg", "dbg", "dbg"]
 
 
 def test_resumed_last_run_records(dev, tmp_path, monkeypatch):

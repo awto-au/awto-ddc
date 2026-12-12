@@ -1392,10 +1392,11 @@ def _isp_halted(bus: int) -> bool:
         return False
 
 
-@command("reboot the scaler MCU over ISP (0xEE <- 0x02), <1 s, after the flash prepare (pending settings saved, #486); falls back to nothing: use power-cycle if 0x4A is silent",
-         args="[--unit N]", kind="action")
+@command("reboot the scaler MCU over ISP (0xEE <- 0x02), <1 s, after the flash prepare (pending settings saved, #486); a dropped 0xEE ACK (AMD AUX errno 110) is checked by the ISP enable bit going off (#498); --synclog = save the new boot's sync log (units/<serial>-boot-*.log); use power-cycle if 0x4A is silent",
+         args="[--unit N] [--synclog]", kind="action")
 def cmd_reset(extra: list[str]) -> int:
     _layout_watch()
+    synclog = _flag(extra, "--synclog")
     _n, u = _unit(extra)
     _done(extra, "reset")
     m = _flashed(u).get("map")      # #486: the 0xEE reset is unseen by the firmware: pending settings saved first (= flash prepare)
@@ -1404,6 +1405,8 @@ def cmd_reset(extra: list[str]) -> int:
     rc = _py("rtd_reset.py", _bus(u), "--serial", u["serial"])
     if rc == 0:
         _host_time_now(_n)
+        if synclog:       # #498: the second warm reset after a flash, its boot read
+            _flash_synclog(u)
     return rc
 
 
@@ -1965,8 +1968,12 @@ def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: 
     rest = [x for i, x in enumerate(extra) if x != "--map" and (i == 0 or extra[i - 1] != "--map")]
     for k in (1, 2):
         mp = fwmap if k == 1 else ["--map", str(newmap)]
-        rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *mp, "--map-after", str(newmap),
-                     *rest, "--run", str(k), keep_console=True)    # #472: the run's self-reset boot keeps its post-flash console
+        for attempt in (1, 2):
+            rc = _dbg_py(b, "video_flash_check.py", "--unit", n, "--bus", b, "--connector", u["gdctl"], *img, *mp, "--map-after", str(newmap),
+                         *rest, "--run", str(k), keep_console=True)    # #472: the run's self-reset boot keeps its post-flash console
+            if rc and k > 1 and attempt == 1 and _video_run_retry(n, u, b, new, newmap, k):
+                continue
+            break
         if rc:
             if why := _host_off(u):
                 log(f"video-flash run {k} rc={rc}{why}", "WARN")
@@ -1980,6 +1987,31 @@ def _video_install_runs(n: str, u: dict, b: str, img: list, fwmap: list, extra: 
             return 0
         log(f"video-flash: run {k} of {res['runs']} done (copy {res.get('copy', '?').upper()}), unit on {new.name} except bank 14; run {k + 1} next")
     return 0
+
+
+def _video_run_retry(n: str, u: dict, b: str, new: Path, newmap: Path, k: int) -> bool:
+    """#491 / #496: run k (copy B) failed after run k-1 reset the unit into NEW. The same run rewrites the same sectors from the frame, so it
+    is repeated ONCE when the failed run left the unit alive and without an erase it did not finish (not isp_rescue). The failed boot's sync
+    log is saved first (units/<serial>-vfretry-*.log): the cause of the lost run. True = run again."""
+    try:
+        res = json.loads((REPO / "tmp/logs/video_flash_image.json").read_text())
+    except (OSError, ValueError):
+        return False
+    if res.get("isp_rescue") or res.get("not_active"):
+        return False
+    import unit_log
+    out = unit_log.LOGDIR / f"{u['serial']}-vfretry-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{new.stem}.log"
+    try:
+        _dbg_py(b, "sync_log.py", b, "--serial", u["serial"], "--map", str(newmap), "--save", out, keep_console=True)
+    except (SystemExit, OSError, i2cbus.NoHardware) as e:
+        log(f"video-flash: run {k} failed; its boot sync log not read ({e})", "WARN")
+        return False
+    if not out.exists():
+        log(f"video-flash: run {k} failed and the unit's sync log could not be read (tmp/logs/sync_log.log): not repeating the run", "WARN")
+        return False
+    log(f"video-flash: run {k} failed (writer did not finish; unit answers, state: {res.get('unit_state')}); sync log of the failed boot {out}; "
+        f"repeating run {k} once (same sectors, same checks, ACTIVE wait first)", "WARN")
+    return True
 
 
 def _video_rescue(n: str, u: dict, new: Path, k: int) -> bool:
