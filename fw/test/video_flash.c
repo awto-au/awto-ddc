@@ -52,17 +52,8 @@ typedef uint32_t u32;
 #define VF_E_CRC                3
 #define VF_CRC_INIT             0xFF
 #define VF_CRC_BYTES            4
-#define VF_BC_OFF               0                       // boot copy check g_ucAwtoVfBc (#466): phase | copy B bit | seq held bit
-#define VF_BC_DESC              1
-#define VF_BC_COMMON            2
-#define VF_BC_REST              3
-#define VF_BC_PHASE             0x0F
-#define VF_BC_COPY_B            0x10
-#define VF_BC_SEQ               0x80                    // a run's result waits for the check: ucSeq = record seq + 1 at its end
-#define VF_BC_D                 g_aucAwtoVfBcD          // the descriptor being checked (boot and run checks, one at a time)
-#define VF_BC_BANK(c)           ((u32)(((c) == VFW_COPY_A) ? VFW_A_BANK : VFW_B_BANK) << VF_BANK_SHIFT)
-#define VF_BC_CHUNK             512                     // flash bytes per main pass: the pass stays under AWTO_PSTG_NOTE_MS (#466)
-#define VF_BC_ALL               0xFFFF                  // VfBcRun budget: to the end (a run's own check)
+#define VF_COPY_ID              0x01                    // VfCopyCheck argument: VFW_COPY_A / B
+#define VF_COPY_DESC            0x80                    // VfCopyCheck argument flag: descriptor only (no CRC32 pass over the copy)
 #define VF_PAGE_BLANK_FILL      VF_BLANK
 
 enum { VF_S_IDLE, VF_S_ORIENT, VF_S_HDR, VF_S_ENTRY, VF_S_PAGE, VF_S_DONE, VF_S_ERASE, VF_S_PROG, VF_S_VERIFY, VF_S_ENGINE, VF_S_ARM };
@@ -208,50 +199,43 @@ static void VfCrcRead(u32 ulA, u16 usN)                 // CRC32 state s_aucVfCr
 }
 
 #pragma place group(vf_main)
-static u16 VfCopyDesc(u8 ucCopy)                        // descriptor into VF_BC_D; 0 = not this copy's, else its length (CRC32 state seeded)
-{
+static u8 VfCopyCheck(u8 ucCopy)                        // 1 = the copy's descriptor + bytes + its bank's common copy are this build's (CRC32 = tcAwtoVfCrc)
+{                                                       // ucCopy | VF_COPY_DESC: descriptor only, its CRC field vs this build's (boot, #466)
+    u8 XD ucBank = ((ucCopy & VF_COPY_ID) == VFW_COPY_A) ? VFW_A_BANK : VFW_B_BANK;
+    u32 XD ulB = (u32)ucBank << VF_BANK_SHIFT;
+    u8 XD d[VFW_DESC_B];
     u16 XD n;
     u8 XD i;
 
-    VfFlashAt(VF_BC_BANK(ucCopy) + VFW_BASE);
+    VfFlashAt(ulB + VFW_BASE);
     for(i = 0; i < VFW_DESC_B; i++)
     {
-        VF_BC_D[i] = AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT);
+        d[i] = AWTO_XB(AWTO_R_ACCESS_FLASH_DATA_PORT);
     }
     VfFlashOff();
-    n = ((u16)VF_BC_D[VFW_D_LEN] << 8) | VF_BC_D[VFW_D_LEN + 1];
-    if((VF_BC_D[VFW_D_MAGIC] != VFW_MAGIC0) || (VF_BC_D[VFW_D_MAGIC + 1] != VFW_MAGIC1) || (VF_BC_D[VFW_D_MAGIC + 2] != VFW_MAGIC2) ||
-       (VF_BC_D[VFW_D_MAGIC + 3] != VFW_MAGIC3) || (VF_BC_D[VFW_D_COPY] != ucCopy) || (VF_BC_D[VFW_D_BANK] != (u8)(VF_BC_BANK(ucCopy) >> VF_BANK_SHIFT)) ||
-       (n <= VFW_DESC_B) || (n > VFW_ZONE))
+    n = ((u16)d[VFW_D_LEN] << 8) | d[VFW_D_LEN + 1];
+    if((d[VFW_D_MAGIC] != VFW_MAGIC0) || (d[VFW_D_MAGIC + 1] != VFW_MAGIC1) || (d[VFW_D_MAGIC + 2] != VFW_MAGIC2) || (d[VFW_D_MAGIC + 3] != VFW_MAGIC3) ||
+       (d[VFW_D_COPY] != (ucCopy & VF_COPY_ID)) || (d[VFW_D_BANK] != ucBank) || (n <= VFW_DESC_B) || (n > VFW_ZONE))
     {
         return 0;
     }
+    if((ucCopy & VF_COPY_DESC) == 0)
+    {
+        for(i = 0; i < VF_CRC_BYTES; i++)
+        {
+            s_aucVfCrc[i] = VF_CRC_INIT;
+        }
+        AWTO_WDT_FEED(AWTO_WDT_S_POLL);
+        VfCrcRead(ulB, VFW_BASE);
+        for(i = 0; i < VFW_D_CRC; i++)
+        {
+            VF_CRC_STEP(s_aucVfCrc, d[i]);
+        }
+        VfCrcRead(ulB + VFW_BASE + VFW_DESC_B, n - VFW_DESC_B);
+    }
     for(i = 0; i < VF_CRC_BYTES; i++)
     {
-        s_aucVfCrc[i] = VF_CRC_INIT;
-    }
-    return n;
-}
-
-#pragma place group(vf_main)
-static void VfCopyDescCrc(void)                         // the descriptor's bytes before its CRC field, between the common part and the rest
-{
-    u8 XD i;
-
-    for(i = 0; i < VFW_D_CRC; i++)
-    {
-        VF_CRC_STEP(s_aucVfCrc, VF_BC_D[i]);
-    }
-}
-
-#pragma place group(vf_main)
-static u8 VfCopyCrcOk(u8 ucCopy)                        // 1 = CRC32 matches the descriptor and this build's (tcAwtoVfCrc)
-{
-    u8 XD i;
-
-    for(i = 0; i < VF_CRC_BYTES; i++)
-    {
-        if(((u8)~s_aucVfCrc[i] != VF_BC_D[VFW_D_CRC + i]) || (VF_BC_D[VFW_D_CRC + i] != tcAwtoVfCrc[ucCopy][i]))
+        if((((ucCopy & VF_COPY_DESC) == 0) && ((u8)~s_aucVfCrc[i] != d[VFW_D_CRC + i])) || (d[VFW_D_CRC + i] != tcAwtoVfCrc[ucCopy & VF_COPY_ID][i]))
         {
             return 0;
         }
@@ -259,112 +243,11 @@ static u8 VfCopyCrcOk(u8 ucCopy)                        // 1 = CRC32 matches the
     return 1;
 }
 
-static void VfBcRun(u16 usBudget);
-
-#pragma place group(vf_main)
-static u8 VfCopyCheck(u8 ucCopy)                        // 1 = the copy's descriptor + bytes + its bank's common copy are this build's (CRC32 = tcAwtoVfCrc)
-{
-    u16 XD n;
-
-    VfBcRun(VF_BC_ALL);                                 // a boot check still running ends first: it shares the CRC32 state and descriptor
-    n = VfCopyDesc(ucCopy);
-    if(n == 0)
-    {
-        return 0;
-    }
-    AWTO_WDT_FEED(AWTO_WDT_S_POLL);
-    VfCrcRead(VF_BC_BANK(ucCopy), VFW_BASE);
-    VfCopyDescCrc();
-    VfCrcRead(VF_BC_BANK(ucCopy) + VFW_BASE + VFW_DESC_B, n - VFW_DESC_B);
-    return VfCopyCrcOk(ucCopy);
-}
-
 #pragma place group(vf_main)
 static void VfCopies(void)                              // ucAOk / ucBOk, before every dispatch
 {
     g_stAwtoVf.ucAOk = VfCopyCheck(VFW_COPY_A);
     g_stAwtoVf.ucBOk = VfCopyCheck(VFW_COPY_B);
-}
-
-// #466 boot copy check: the same CRC32 as VfCopyCheck, VF_BC_CHUNK flash bytes per main pass (not one long first pass)
-#pragma place group(vf_main)
-static void VfBcStep(void)                              // phase end: descriptor -> common part -> rest -> result, A then B
-{
-    u8 XD ucCopy = ((g_ucAwtoVfBc & VF_BC_COPY_B) != 0) ? VFW_COPY_B : VFW_COPY_A;
-    u8 XD ucOk = 0;
-
-    if((g_ucAwtoVfBc & VF_BC_PHASE) == VF_BC_DESC)
-    {
-        g_usAwtoVfBcN = VfCopyDesc(ucCopy);
-        if(g_usAwtoVfBcN != 0)
-        {
-            g_ulAwtoVfBcA = VF_BC_BANK(ucCopy);
-            g_usAwtoVfBcN = VFW_BASE;
-            g_ucAwtoVfBc += VF_BC_COMMON - VF_BC_DESC;
-            return;
-        }
-    }
-    else if((g_ucAwtoVfBc & VF_BC_PHASE) == VF_BC_COMMON)
-    {
-        VfCopyDescCrc();
-        g_ulAwtoVfBcA = VF_BC_BANK(ucCopy) + VFW_BASE + VFW_DESC_B;
-        g_usAwtoVfBcN = (((u16)VF_BC_D[VFW_D_LEN] << 8) | VF_BC_D[VFW_D_LEN + 1]) - VFW_DESC_B;
-        g_ucAwtoVfBc += VF_BC_REST - VF_BC_COMMON;
-        return;
-    }
-    else
-    {
-        ucOk = VfCopyCrcOk(ucCopy);
-    }
-    if(ucCopy == VFW_COPY_A)
-    {
-        g_stAwtoVf.ucAOk = ucOk;
-        g_ucAwtoVfBc = (g_ucAwtoVfBc & VF_BC_SEQ) | VF_BC_COPY_B | VF_BC_DESC;
-        return;
-    }
-    g_stAwtoVf.ucBOk = ucOk;
-    AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
-    if((g_stAwtoVf.ucAOk == 0) || (g_stAwtoVf.ucBOk == 0))    // a writer bank from another build = an unfinished install (#437)
-    {
-        g_ucAwtoMixedBank = (g_stAwtoVf.ucAOk == 0) ? VFW_A_BANK : VFW_B_BANK;
-        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MIXED, g_ucAwtoMixedBank);
-    }
-    if((g_ucAwtoVfBc & VF_BC_SEQ) != 0)
-    {
-        g_stAwtoVf.ucSeq = g_stAwtoVfRes.ucSeq + 1;     // the host reads ucAOk / ucBOk with the result: the new seq only once they are set
-    }
-    g_ucAwtoVfBc = VF_BC_OFF;
-}
-
-#pragma place group(vf_main)
-static void VfBcRun(u16 usBudget)                       // boot copy check: up to usBudget flash bytes (VF_BC_ALL: to the end)
-{
-    u16 XD k;
-
-    while(g_ucAwtoVfBc != VF_BC_OFF)
-    {
-        if(g_usAwtoVfBcN == 0)
-        {
-            VfBcStep();
-            continue;
-        }
-        if(usBudget == 0)
-        {
-            return;
-        }
-        k = (g_usAwtoVfBcN < usBudget) ? g_usAwtoVfBcN : usBudget;
-        if(usBudget == VF_BC_ALL)
-        {
-            AWTO_WDT_FEED(AWTO_WDT_S_POLL);
-        }
-        else
-        {
-            usBudget -= k;
-        }
-        VfCrcRead(g_ulAwtoVfBcA, k);
-        g_ulAwtoVfBcA += k;
-        g_usAwtoVfBcN -= k;
-    }
 }
 
 #pragma place group(vf_main)
@@ -1221,12 +1104,22 @@ static void VfBoot(void)                                // first poll: which cop
     u8 XD i;
     u8 XD c = VFW_RES_SEED;
 
-    g_ucAwtoVfBc = VF_BC_DESC;                          // copy A then B over the next passes (VfBcRun, #466)
     for(i = 0; i < VFW_RES_N; i++)
     {
         c ^= p[i];
     }
     i = g_stAwtoVfRes.ucMagic;
+    if((i == VFW_RES_MAGIC) || (i == VFW_RES_MAGIC_V1) || (AwtoFlashedBoot() != 0))    // MIXED (#437) only after a flash / install (Dan 2026-12-12)
+    {
+        g_stAwtoVf.ucAOk = VfCopyCheck(VFW_COPY_A | VF_COPY_DESC);     // descriptors only (#466): every run checks the full CRC32 first (VfCopies)
+        g_stAwtoVf.ucBOk = VfCopyCheck(VFW_COPY_B | VF_COPY_DESC);
+        AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_COPIES, g_stAwtoVf.ucAOk | (g_stAwtoVf.ucBOk << 1));
+        if((g_stAwtoVf.ucAOk == 0) || (g_stAwtoVf.ucBOk == 0))    // a writer bank from another build = an unfinished install (#437)
+        {
+            g_ucAwtoMixedBank = (g_stAwtoVf.ucAOk == 0) ? VFW_A_BANK : VFW_B_BANK;
+            AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_MIXED, g_ucAwtoMixedBank);
+        }
+    }
     if((i != VFW_RES_MAGIC) && (i != VFW_RES_MAGIC_V1))
     {
         return;                                         // cold RAM or no run before this reset
@@ -1246,7 +1139,7 @@ static void VfBoot(void)                                // first poll: which cop
     g_stAwtoVf.usWrPages = g_stAwtoVfRes.usPages;
     g_stAwtoVf.ucWrCopy = g_stAwtoVfRes.ucCopy;
     g_stAwtoVf.usWrMs = g_stAwtoVfRes.usMs;
-    g_ucAwtoVfBc |= VF_BC_SEQ;                          // the host waits for a new seq, as without the reset: set by VfBcStep at the check's end
+    g_stAwtoVf.ucSeq = g_stAwtoVfRes.ucSeq + 1;         // the host waits for a new seq, as without the reset
     if(g_stAwtoVf.ucState == VF_ST_OK)
     {
         AwtoSyncPush(AWTO_SYNC_EV_VFLASH, VF_EV_RES_OK, g_stAwtoVfRes.ucCopy);
@@ -1269,7 +1162,6 @@ void AwtoVfPoll(void)                                   // main pass (entry poin
         s_ucVfBooted = 1;
         VfBoot();
     }
-    VfBcRun(VF_BC_CHUNK);
     if(((g_stAwtoVf.ucGo & VFW_GO_RUN) != 0) && (s_ucVfState == VF_S_IDLE))
     {
         AwtoVfStart();

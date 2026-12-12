@@ -36,7 +36,7 @@ COPIES = {"a": (0, 14, "vf_writer_a", "_A"), "b": (1, 13, "vf_writer_b", "_B")} 
 EXCLUSIVE = {14}                                # sdcc_layout.ZONES: bank 14 holds copy A only
 MAIN_CRC = "_tcAwtoVfCrc"                       # video_flash.c: expected CRC32 of A, B
 PROG_WIN = (0xE000, 0xE100)                     # vf_engine.inc VF_PROG_WIN + 256: the page engine's data window
-WINDOW_FREE = ("vf_writer_a", "vf_writer_b", "video_flash", "video_flash_buf", "video_flash_bc")  # XDATA the copies touch while the window is swapped in
+WINDOW_FREE = ("vf_writer_a", "vf_writer_b", "video_flash", "video_flash_buf")  # XDATA the copies touch while the window is swapped in
 CALL = re.compile(r"^\s+(?:lcall|ljmp|acall|ajmp)\s+(\S+)", re.MULTILINE)
 AREA = re.compile(r"^\s*\.area\s+(CH\w+)", re.MULTILINE)
 
