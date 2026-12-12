@@ -18,12 +18,12 @@ from pathlib import Path
 os.environ.setdefault("AWTO_SIM_CORE", "fast")
 os.environ.setdefault("AWTO_SDCC_BE", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _log import log_line as _log_line
 import osd_render as R
 import osd_test as OT
 import rgb_controls_sim as RG
 import settings_cli as C
 import settings_table as T
+from _log import log_line as _log_line
 
 LOG = R.ROOT / "tmp/logs/settings_persist_sim.log"
 TC_WDT_BITE = OT.CMD_ONLY["wdt-bite"]

@@ -461,7 +461,7 @@ def _devices_json() -> Path:
     return _devices_json_of(REPO)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _devices_json_of(repo: Path) -> Path:
     """One unit table for every worktree: the main checkout's (#486: a stale worktree copy re-applied old unit settings
     after its flashes; as flash_state.manifest_path, #434). Not a git checkout (tests) / no main copy: this checkout's."""
