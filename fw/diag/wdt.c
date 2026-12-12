@@ -372,15 +372,19 @@ __xdata BYTE g_ucAwtoMixedBank;                // unfinished video install (#437
 __xdata __at(AWTO_IMGSEEN_ADDR) BYTE g_pucAwtoImgSeen[AWTO_IMGSEEN_N];   // no-init: magic, image id 4 B, check
 static __xdata BYTE s_pucAwtoMan[4];
 
+BYTE AwtoManId(BYTE *pucId)                     // 1 = the committed manifest's image id (4 B) in pucId, 0 = none
+{
+    return (UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_COMMIT, 4, pucId) == _TRUE) && (pucId[0] == 'A') && (pucId[1] == 'W') &&
+           (pucId[2] == 'O') && (pucId[3] == 'K') && (UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_ADDR + AWTO_MAN_ID_OFS, 4, pucId) == _TRUE);
+}
+
 static BYTE AwtoImgNew(void)                     // manifest id read into s_pucAwtoMan: 0 same as the seen record, 1 differs, 2 no committed manifest
 {
     BYTE ucI;
     BYTE ucS = AWTO_IMGSEEN_SEED ^ AWTO_IMGSEEN_MAGIC;
     BYTE ucSame;
 
-    if((UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_COMMIT, 4, s_pucAwtoMan) == _FALSE) || (s_pucAwtoMan[0] != 'A') ||
-       (s_pucAwtoMan[1] != 'W') || (s_pucAwtoMan[2] != 'O') || (s_pucAwtoMan[3] != 'K') ||
-       (UserCommonFlashRead(AWTO_MAN_BANK, AWTO_MAN_ADDR + AWTO_MAN_ID_OFS, 4, s_pucAwtoMan) == _FALSE))
+    if(AwtoManId(s_pucAwtoMan) == 0)
     {
         return 2;                               // blank, or an install between its runs
     }

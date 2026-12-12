@@ -603,6 +603,7 @@ extern void SysPowerInitial(void);
 extern void SysPowerSwitch(EnumPowerAction enumSwitch);
 extern void SysPowerIdleProc(void);
 extern BYTE SysPowerGetPowerStatus(void);
+extern void SysPowerIoscTrim(void);
 extern void SysPowerMcuClock(BYTE ucClockSel);
 
 // __SYSTEM_SOURCE__

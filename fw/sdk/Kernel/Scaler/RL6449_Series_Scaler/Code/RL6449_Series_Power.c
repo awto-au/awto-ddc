@@ -246,6 +246,31 @@ void ScalerPowerAllGroupPowerCutReset(BYTE ucOn)
 }
 
 //--------------------------------------------------
+// Description  : Wait for the VCCK_OFF domain: write / read back _POLLING_VCCK_ADDR, 1 ms per try (SDK bound ucPolls + 1 tries).
+//                #477: a passed read-back = the domain holds data, no wait after it. Expiry: the SDK's blind settle
+//                (_VCCK_OFF_EXPIRED_SETTLE_MS, inherited, no datasheet value) + an EXPIRED poll line (wait ring / sync FB 11).
+// Input Value  : ucPolls --> retries (_VCCK_OFF_TIME_POLLING_POWER_ON)
+// Output Value : None
+//--------------------------------------------------
+void ScalerPowerVcckOffPoll(BYTE ucPolls)
+{
+    WORD usT0 = (WORD)AwtoMs();
+
+    ScalerSetByte(_POLLING_VCCK_ADDR, _POLLING_VCCK_VALUE);
+    while(ScalerGetByte(_POLLING_VCCK_ADDR) != _POLLING_VCCK_VALUE)
+    {
+        if(ucPolls-- == 0)
+        {
+            ScalerTimerDelayXms(_VCCK_OFF_EXPIRED_SETTLE_MS);
+            AwtoWaitLog(AWTO_WAIT_POLL | AWTO_WAIT_TIMEOUT, _POLLING_VCCK_ADDR, usT0, 0);
+            return;
+        }
+        ScalerSetByte(_POLLING_VCCK_ADDR, _POLLING_VCCK_VALUE);
+        ScalerTimerDelayXms(1);
+    }
+}
+
+//--------------------------------------------------
 // Description  : Group A Isolation on/off
 // Input Value  : ON --> Group A(Low Power) ; OFF --> Group A (Normal Operation)
 // Output Value : None

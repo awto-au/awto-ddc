@@ -21,6 +21,9 @@
 
 #include "ScalerFunctionInclude.h"
 
+#define _WHOLE_CHIP_RESET_MS                        7       // + _WHOLE_CHIP_RESET_US = 7.2 ms soft_reset pulse (regdb 8 ms min - 10 %, #477)
+#define _WHOLE_CHIP_RESET_US                        200
+
 //****************************************************************************
 // DEFINITIONS / MACROS
 //****************************************************************************
@@ -134,11 +137,11 @@ BYTE ScalerGlobalGetIRQControl(void)
 //--------------------------------------------------
 void ScalerGlobalWholeChipReset(void)
 {
-    // Whole chip reset
+    // #477: pulse = regdb HOST_CTRL soft_reset "at least 8ms" - 10 % = 7.2 ms (#449; SDK held 10 ms). A tick edge first: whole ms exact
+    ScalerTimerDelayXms(1);
     ScalerSetBit(P0_01_HOST_CTRL, ~_BIT0, _BIT0);
-
-    // For Delay 10 ms
-    ScalerTimerDelayXms(10);
+    ScalerTimerDelayXms(_WHOLE_CHIP_RESET_MS);
+    DELAY_XUS(_WHOLE_CHIP_RESET_US);
 
     // Clear to 0
     ScalerSetBit(P0_01_HOST_CTRL, ~_BIT0, 0x00);

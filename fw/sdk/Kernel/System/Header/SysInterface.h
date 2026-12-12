@@ -66,6 +66,7 @@ extern WORD SysModeFreeSyncDpGetDDCRamAddress(EnumSourceSearchPort enumSearchPor
 // Extern functions from SysPower.c
 //----------------------------------------------------------------------------------------
 extern BYTE SysPowerGetPowerStatus(void);
+extern void SysPowerIoscTrim(void);
 
 //----------------------------------------------------------------------------------------
 // Extern functions from SysSource.c

@@ -40,6 +40,8 @@
 // VARIABLE DECLARATIONS
 //****************************************************************************
 volatile StructPowerInfoType isr_g_stPowerInfo;
+static __xdata BYTE s_ucAcOnNoCut;              // #478: SysPowerInitial left the groups powered (boot target NORMAL)
+static __xdata BYTE s_ucIoscTrimmed;            // SysPowerIoscTrim done this boot (cleared with the chip reset in SysPowerInitial)
 
 //****************************************************************************
 // FUNCTION DECLARATIONS
@@ -52,6 +54,7 @@ void SysPowerIdleProc(void);
 #endif
 
 BYTE SysPowerGetPowerStatus(void);
+void SysPowerIoscTrim(void);
 void SysPowerSystemClockSelect(BYTE ucClockSel);
 void SysPowerMcuClock(BYTE ucClockSel);
 
@@ -86,12 +89,9 @@ void SysPowerInitial(void)
     // Scaler whole chip reset: it resets the M2PLL registers (regdb HOST_CTRL soft_reset), so the MCU is on the crystal across it
     SysPowerMcuClock(_EXT_XTAL_CLK);
     ScalerGlobalWholeChipReset();
-
-#if((_LC_TANK_SUPPORT != _ON) || (_XTALESS_SUPPORT != _ON))
-    // Internal oscillator trimming and on
+    s_ucIoscTrimmed = 0;
     AWTO_BPROF(0x35);
-    ScalerIOSCTrimming();
-#endif
+    // IOSC trimming: not here (#477): SysPowerIoscTrim before the first IOSC use (PS / OFF clock) or idle after the picture
     SysPowerMcuClock(_M2PLL_CLK);                   // #162: rest of SysMainSystemInitial on M2PLL
 
     // Initial PC99 System Control
@@ -271,7 +271,21 @@ void SysPowerInitial(void)
     // All Group Power Cut and Isolation //
     ///////////////////////////////////////
 
-    SysPowerIsolation(_POWER_ACTION_AC_ON_INITIAL);
+    // #478: boot target NORMAL (NVRAM power status, as SysMachineInit): no cut + restore; the groups stay powered from reset
+    // (regdb: isolation / power-cut cells default to normal). The recovery steps still run (flags as after a cut).
+    s_ucAcOnNoCut = (UserCommonNVRamGetSystemData(_MONITOR_POWER_STATUS) == _ON);
+    if(s_ucAcOnNoCut != 0)
+    {
+        SET_POWER_ISO_A_FLG();
+        SET_POWER_ISO_B_FLG();
+        SET_POWER_ISO_C_FLG();
+        SET_POWER_ISO_D_FLG();
+        SET_POWER_ISO_E_FLG();
+    }
+    else
+    {
+        SysPowerIsolation(_POWER_ACTION_AC_ON_INITIAL);
+    }
 }
 
 //--------------------------------------------------
@@ -292,6 +306,14 @@ void SysPowerSwitch(EnumPowerAction enumSwitch)
         UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(_BACKLIGHT_ON, AWTO_PNL_BY_PWR_WAKE));    // #162: backlight once VDD is up (Dan 2026-11-13); link trains during the search
     }
     AWTO_BPROF(0x40 + enumSwitch);
+    if(enumSwitch != _POWER_ACTION_AC_ON_TO_NORMAL)
+    {
+        s_ucAcOnNoCut = 0;                      // #478: any other first switch cuts / restores as the SDK does
+    }
+    if((enumSwitch == _POWER_ACTION_NORMAL_TO_PS) || (enumSwitch == _POWER_ACTION_NORMAL_TO_OFF) || (enumSwitch == _POWER_ACTION_AC_ON_TO_OFF))
+    {
+        SysPowerIoscTrim();                     // #477: before power saving / off (IOSC clock, PS wake logic)
+    }
     switch(enumSwitch)
     {
         case _POWER_ACTION_NORMAL_TO_PS:
@@ -511,8 +533,11 @@ void SysPowerSwitch(EnumPowerAction enumSwitch)
             // LDO to normal setting.
             ScalerLDOPowerControl(_POWER_STATUS_NORMAL);
 
-            // Disable all power cut area.
-            SysPowerIsolation(enumSwitch);
+            // Disable all power cut area (#478: nothing was cut at a boot towards NORMAL)
+            if((enumSwitch != _POWER_ACTION_AC_ON_TO_NORMAL) || (s_ucAcOnNoCut == 0))
+            {
+                SysPowerIsolation(enumSwitch);
+            }
 
 #if(_LC_TANK_SUPPORT == _ON)
 #if(_XTALESS_SUPPORT == _ON)
@@ -788,6 +813,23 @@ BYTE SysPowerGetPowerStatus(void)
 }
 
 //--------------------------------------------------
+// Description  : IOSC trimming once per boot (#477: off the power-up path). Users: the PS / OFF system clock
+//                (SysPowerSystemClockSelect _IOSC_CLK) and their entry; else idle after the picture (1 s diag tick).
+// Input Value  : None
+// Output Value : None
+//--------------------------------------------------
+void SysPowerIoscTrim(void)
+{
+#if((_LC_TANK_SUPPORT != _ON) || (_XTALESS_SUPPORT != _ON))
+    if(s_ucIoscTrimmed == 0)
+    {
+        s_ucIoscTrimmed = 1;
+        ScalerIOSCTrimming();
+    }
+#endif
+}
+
+//--------------------------------------------------
 // Description  : #162 boot: MCU / flash clock only (M2PLL or crystal), the MCU steps of SysPowerSystemClockSelect in its
 //                order; scaler-side clocks stay with SysPowerSystemClockSelect at AC_ON_TO_NORMAL.
 // Input Value  : ucClockSel    --> _M2PLL_CLK / _EXT_XTAL_CLK
@@ -822,6 +864,11 @@ void SysPowerMcuClock(BYTE ucClockSel)
 void SysPowerSystemClockSelect(BYTE ucClockSel)
 {
     BYTE ucGlobalIRQTemp = 0;
+
+    if(ucClockSel == _IOSC_CLK)
+    {
+        SysPowerIoscTrim();                     // #477: trimmed before its first use
+    }
 
     if(ucClockSel == _M2PLL_CLK)
     {

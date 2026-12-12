@@ -22,6 +22,7 @@
 //****************************************************************************
 #define _POLLING_VCCK_ADDR                          (P39_00_LVDS_DISP_TYPE)
 #define _POLLING_VCCK_VALUE                         (0x04)
+#define _VCCK_OFF_EXPIRED_SETTLE_MS                 10          // SDK blind wait, now only after a failed VCCK_OFF poll (#477)
 
 //****************************************************************************
 // STRUCT / TYPE / ENUM DEFINITTIONS

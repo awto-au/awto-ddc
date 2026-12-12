@@ -21,6 +21,7 @@ static __xdata WORD s_usNvPrev, s_usNvFirst, s_usNvLast;
 static __xdata BYTE s_ucNvSelPort, s_ucNvSelScan, s_ucNvSelItem;   // the input as last chosen in the selector (stored)
 static __xdata BYTE s_ucNvBriId, s_ucNvCtId;
 static __xdata BYTE s_pucNvBri[4], s_pucNvCt[6];
+static __xdata BYTE s_pucNvDcal[AWTO_NV_DCAL_LEN];  // delay cal item waiting for the gate (#243)
 
 extern int set_put(BYTE ucId, int iV, BYTE ucNow);
 extern WORD set_now_ms(void);
@@ -198,6 +199,11 @@ static void AwtoNvWrite(BYTE ucWhy)
         }
         AwtoNvGroup(AWTO_NV_LOG_G_AUX);
     }
+    if((s_ucNvMaskW & AWTO_NV_DCAL) != 0)
+    {
+        UserCommonFlashSaveItem((EnumFlashItemIDType)AWTO_NV_DCAL_ID, s_pucNvDcal, AWTO_NV_DCAL_LEN);     // SDK compare: unchanged = no write
+        AwtoNvGroup(AWTO_NV_LOG_G_AUX);
+    }
     s_ucNvFlushing = 0;
     if(((s_ucNvMaskW & ~AWTO_NV_PANEL) == 0) && (ucWhy != AWTO_NV_WHY_FLASH))
     {
@@ -297,6 +303,23 @@ void AwtoNvService(void)
         AwtoNvWrite(AWTO_NV_WHY_FORCED);
         s_ucNvCommit = 0;
     }
+}
+
+// #243 delay cal: the stored item (image id + result); written once per new image through the gate (quiet moment)
+BYTE AwtoNvDcalLoad(BYTE __xdata *pucBuf)
+{
+    if(UserCommonFlashLoadItem((EnumFlashItemIDType)AWTO_NV_DCAL_ID, pData, AWTO_NV_DCAL_LEN) == _FALSE)
+    {
+        return 0;
+    }
+    memcpy(pucBuf, pData, AWTO_NV_DCAL_LEN);
+    return 1;
+}
+
+void AwtoNvDcalStore(BYTE __xdata *pucBuf)
+{
+    memcpy(s_pucNvDcal, pucBuf, AWTO_NV_DCAL_LEN);
+    AwtoNvMark(AWTO_NV_DCAL);
 }
 
 void set_nv_dirty(void)

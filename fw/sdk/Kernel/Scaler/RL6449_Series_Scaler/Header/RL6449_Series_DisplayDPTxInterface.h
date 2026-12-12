@@ -22,6 +22,7 @@
 //****************************************************************************
 // INTERFACE DEFINITIONS / MACROS
 //****************************************************************************
+#define _DPTX_PHY_INIT_MS                           10      // PHY initial -> link training: SDK value, no datasheet (#477: waited in the HPD state)
 
 //****************************************************************************
 // INTERFACE VARIABLE DECLARATIONS
