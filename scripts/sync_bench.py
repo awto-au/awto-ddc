@@ -17,12 +17,12 @@ import subprocess
 import sys
 import time
 
+import sync_log
 from _log import log_line as _log_line
 from _repo import ROOT
 
 LOG = ROOT / "tmp/logs/sync_bench.log"
 RUN_LIMIT_S = 5.0       # picture comes ~1.5 s after the reset; synclog itself takes ~1.5 s per read: 3 reads max
-LINE = re.compile(r"^\S+\s+(\d+):(.*)$")
 COLS = ["first", "edid", "scan", "scan_start", "measure", "display", "colour", "picture", "to_picture"]
 
 
@@ -34,11 +34,10 @@ def parse(text: str) -> dict:
     """Times in ms (episode clock) of the lines that make up the timeline; None when the line is not there."""
     r: dict = dict.fromkeys(COLS)
     stages: list[str] = []
-    for ln in text.splitlines():
-        m = LINE.match(ln)
-        if not m:
-            continue
-        ms, t = int(m.group(1)), m.group(2)
+    eps = sync_log.episodes(sync_log.text_rows(text))         # the newest episode; ms from its start (a boot's: the MCU reset)
+    ep = eps[-1] if eps else []
+    for row, ms in zip(ep, sync_log.ep_ms(ep)):
+        t = row["text"]
         if t.startswith("boot:main() entered"):
             r["first"] = ms
         elif re.match(r"D\d EDID read", t) and r["edid"] is None:
@@ -46,7 +45,7 @@ def parse(text: str) -> dict:
         elif t.startswith("scan ok:"):
             mm = re.search(r"(\d+)ms$", t)
             r["scan"] = int(mm.group(1)) if mm else None
-            r["scan_start"] = ms - (r["scan"] or 0)
+            r["scan_start"] = None if ms is None else ms - (r["scan"] or 0)
         elif t.startswith("stage:measure took"):
             r["measure"] = int(re.search(r"(\d+)ms", t).group(1))
         elif t.startswith("stage:display setting took"):

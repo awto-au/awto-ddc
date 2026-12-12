@@ -760,6 +760,133 @@ def ring_rows(h: dict, lines: list[str], ht: dict | None, t2: int | None, join: 
     return out
 
 
+# ---- printed rows back (#468): the one reader of saved / captured synclog text (ontime_matrix, sync_bench, --stages) ----------
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# optional log stamp, then row_lines' columns: real (13), delta (7), ':', text, raw times [fw ms, ring ms16]
+TEXT_ROW = re.compile(r"^(?:\S+)?\s*?(?P<real>[ u][\d:. -]{12}) (?P<delta>[-+][ \d.]{3,4} (?:ms|s|h)| {7}):(?P<text>.*?)"
+                      r"(?:  \[fw (?P<fw>-?\d+|\?) ms, ring \d+\])?$")
+START_TAIL = f" {START_WORD} --"
+
+
+def text_rows(text: str) -> list[dict]:
+    """rows of printed sync log text (dev.py synclog output, a saved log): {real, fw (None = not known), start, text};
+    a start row's text without its '-- ' / ' started --'; other lines (host time, dev.py, i2cbus) skipped"""
+    out = []
+    for ln in text.splitlines():
+        m = TEXT_ROW.match(ANSI.sub("", ln))
+        if not m:
+            continue
+        t = m["text"]
+        st = t.startswith("-- ") and t.endswith(START_TAIL)
+        out.append({"real": m["real"].strip(), "fw": None if m["fw"] in (None, "?") else int(m["fw"]), "start": st,
+                    "text": t[3:-len(START_TAIL)] if st else t})
+    return out
+
+
+def episodes(rows: list[dict]) -> list[list[dict]]:
+    """rows split at start rows (boot / episode begin); rows before the first start row are a group of their own"""
+    out: list[list[dict]] = []
+    for r in rows:
+        if r["start"] or not out:
+            out.append([])
+        out[-1].append(r)
+    return out
+
+
+T2_START = re.compile(r"^Timer2 1ms tick running, (\d+)ms after the reset")    # sync.tsv D2 02: fw ms 0 = this many ms after the reset
+
+
+def is_boot(ep: list[dict]) -> bool:
+    return bool(ep) and ep[0]["start"] and ep[0]["text"].startswith("boot:")
+
+
+def ep_ms(ep: list[dict]) -> list[int | None]:
+    """ms from the episode start per row: a boot's from the MCU reset (fw ms + its Timer2 start line), else from the start row"""
+    base = next((int(m[1]) for r in ep if (m := T2_START.match(r["text"]))), None) if is_boot(ep) else None
+    if base is None:
+        base = -ep[0]["fw"] if ep and ep[0]["fw"] is not None else None
+    return [None if r["fw"] is None or base is None else r["fw"] + base for r in ep]
+
+
+# Boot stages (--stages): name, text pattern of the row that ends it (sync.tsv), group 1 = its own ms (None: the row has none)
+STAGE_ROWS = (
+    ("INITIAL", r"^system:in INITIAL for (\d+)ms->"),
+    ("scan", r"^scan ok:D\d, (\d+)ms"),
+    ("measure", r"^stage:measure took (\d+)ms"),
+    ("display setting", r"^stage:display setting took (\d+)ms"),
+    ("colour", r"^stage:colour set-up took (\d+)ms"),
+    ("ACTIVE wait tail", r"^ACTIVE wait:timer (\d+)ms"),
+    ("backlight on", r"^panel:backlight on\b(?:.*?(\d+)ms after power-up)?"),
+    ("stream on", r"^panel:in \S+ for (\d+)ms->VIDEO:.*stream on"),
+)
+HPD_HIGH, DP_TRAINED = r"^HPD: .*\bD(\d) high", r"^DP link trained:D{}\b"
+PICTURE = r"^system:in .* for \d+ms->ACTIVE:"
+STAGE_ORDER = ("pre-Timer2", "INITIAL", "HPD -> link trained", "scan", "measure", "display setting", "colour", "ACTIVE wait tail",
+               "backlight on", "stream on", "picture (ACTIVE)")
+
+
+def boot_stages(ep: list[dict]) -> dict:
+    """one boot episode -> {stage: (at, took)}: at = ms from the MCU reset when the stage ended, took = its own length;
+    first row of each kind; a stage without its row is left out. Empty without the Timer2 start line (no reset time)."""
+    t = ep_ms(ep)
+    base = next((int(m[1]) for r in ep if (m := T2_START.match(r["text"]))), None)
+    if base is None:
+        return {}
+
+    def find(pat: str, k0: int = 0):
+        return next(((k, m) for k in range(k0, len(ep)) if t[k] is not None and (m := re.search(pat, ep[k]["text"]))), (None, None))
+
+    out = {"pre-Timer2": (base, base)}
+    for name, pat in STAGE_ROWS:
+        k, m = find(pat)
+        if k is not None:
+            out[name] = (t[k], int(m[1]) if m.lastindex and m[1] else None)
+    k1, m1 = find(HPD_HIGH)
+    if k1 is not None:
+        k2, _ = find(DP_TRAINED.format(m1[1]), k1)
+        if k2 is not None:
+            out["HPD -> link trained"] = (t[k2], t[k2] - t[k1])
+    k, _ = find(PICTURE)
+    if k is not None:
+        out["picture (ACTIVE)"] = (t[k], t[k])
+    return out
+
+
+def log_boots(text: str) -> list[list[dict]]:
+    """boot episodes of a log; the same boot read twice (one row list a prefix of the other) counts once, the longer read kept"""
+    out: list[list[dict]] = []
+    for ep in (e for e in episodes(text_rows(text)) if is_boot(e)):
+        key = [(r["fw"], r["text"]) for r in ep]
+        same = next((i for i, o in enumerate(out) if [(r["fw"], r["text"]) for r in o][:len(key)] == key[:len(o)]), None)
+        if same is None:
+            out.append(ep)
+        elif len(ep) > len(out[same]):
+            out[same] = ep
+    return out
+
+
+def _num(x) -> str:
+    return "-" if x is None else f"{x:g}" if isinstance(x, float) else str(x)
+
+
+def stages_table(boots: list[list[dict]]) -> list[str]:
+    """one table: a row per stage, took per boot (column = the boot row's real time), median / min / max of took, median at"""
+    import statistics
+    st = [boot_stages(b) for b in boots]
+    heads = [b[0]["real"].split(".")[0] or f"boot {k + 1}" for k, b in enumerate(boots)]
+    w = max([9, *map(len, heads)])
+    out = [f"boot stages, ms: at = stage end from the MCU reset (median), took per boot (column = boot time), then over {len(boots)} boot(s)",
+           f"{'stage':<20}{'at':>6}  " + "".join(f"{h:>{w}}" for h in heads) + f"{'median':>8}{'min':>6}{'max':>6}"]
+    for name in STAGE_ORDER:
+        took = [s[name][1] if name in s else None for s in st]
+        at = [s[name][0] for s in st if name in s and s[name][0] is not None]
+        have = [x for x in took if x is not None]
+        stat = [statistics.median(have), min(have), max(have)] if have else [None] * 3
+        out.append(f"{name:<20}{_num(statistics.median(at) if at else None):>6}  " + "".join(f"{_num(x):>{w}}" for x in took)
+                   + f"{_num(stat[0]):>8}{_num(stat[1]):>6}{_num(stat[2]):>6}")
+    return out
+
+
 def read_note(io, map_path: Path) -> bytes | None:
     """the host note text slot over 0x35; None on an image without #273 or a failed read"""
     import dbg_xdata as X
@@ -810,8 +937,11 @@ def sym(map_path: Path, name: str) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("bus", type=int)
-    ap.add_argument("--map", type=Path, required=True)
+    ap.add_argument("bus", type=int, nargs="?")
+    ap.add_argument("--map", type=Path)
+    ap.add_argument("--stages", nargs="?", const=True, metavar="LOG",
+                    help="boot stages table (reset-relative, median / min / max over the boots): of a saved log (no unit), or alone after a live read")
+    ap.add_argument("--save", type=Path, metavar="FILE", help="live read: the printed rows also written to FILE (plain, for --stages FILE)")
     ap.add_argument("--tsv", type=Path)
     ap.add_argument("--serial", help="EDID serial the bus must belong to (i2cbus.require_unit)")
     ap.add_argument("--whole", action="store_true", help="every entry still in the ring (all episodes), times vs the current episode")
@@ -825,6 +955,16 @@ def main() -> int:
     ap.add_argument("--count", type=int, help="with --dram --since N: K entries from N on (a page of the history)")
     ap.add_argument("--since-gen", type=int, help="with --dram --since N: the DDR log generation N belongs to; another one restarts at its oldest entry")
     a = ap.parse_args()
+    if isinstance(a.stages, str):                        # offline: a saved log, no unit
+        boots = log_boots(Path(a.stages).read_text(errors="replace"))
+        if not boots:
+            log(f"stages: no boot episode in {a.stages}")
+            return 1
+        for ln in stages_table(boots):
+            log(ln)
+        return 0
+    if a.bus is None or a.map is None:
+        ap.error("BUS and --map are needed for a live read (only --stages LOG works without a unit)")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import dbg_xdata as X
     import i2cbus
@@ -907,8 +1047,17 @@ def main() -> int:
     log(ht_line(ht, t2))
     log(f"sync episode: {KINDS.get(h['kind'], h['kind'])}, {len(lines)} lines" + (f", {h['lost']} older lines overwritten" if h.get("lost") else "")
         + ("; the boot and earlier episodes: --whole / --dram" if h["kind"] != K_POWER_ON and not a.whole else ""))
+    printed = []
     for ln, pl in ring_rows(h, lines, ht, t2, rows=rows):
         log("  " + ln, "  " + pl)                         # as the console: real time, +delta, text; raw times last
+        printed.append("  " + ln)
+    if a.save:
+        a.save.parent.mkdir(parents=True, exist_ok=True)
+        a.save.write_text(f"{ht_line(ht, t2)}\n" + "\n".join(printed) + "\n")
+    if a.stages:
+        boots = log_boots("\n".join(printed))
+        for ln in stages_table(boots) if boots else ["stages: no boot episode in this read (--whole: every episode in the ring)"]:
+            log(ln)
     return 0
 
 
