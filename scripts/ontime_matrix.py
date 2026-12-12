@@ -6,7 +6,7 @@ usage (via dev.py): ./dev.py ontime --unit N --trigger reset|ddc|key|switch [--r
 - reset: ISP reset; ddc: DDC/CI power sleep then wake; key: POWER key off then on (test cmd 0x3E; the OFF -> NORMAL path); switch: input --away then --back (default D1 then D2; the --back episode is the row);
   dpms: host Mutter PowerSaveMode 3 then 0 once (all units wake together; scripts/host_dpms.py guard).
 - Row = the newest sync episode (`./dev.py synclog`) after the trigger, polled until its `sync DONE` line is there.
-- Columns (ms from the episode start): init = INITIAL length, reached = first search visit, scan_ok, timing, disp = display
+- Columns (ms from the episode start; a boot's = the MCU reset, as sync DONE's ACTIVE; rows by sync_log.text_rows): init = INITIAL length, reached = first search visit, scan_ok, timing, disp = display
   setting stage, tail = ACTIVE wait timer, active = sync DONE ACTIVE; from_cmd = ACTIVE minus the D6 wake command (DDC/CI wake only); slow = slow pass stage lines.
   active counts from the episode start, which can be minutes before the trigger (a DPMS-off unit still in its boot episode: #332);
   from_host (dpms) = host display-on command to the sync DONE line, by the log's poll join (--json poll_wall): the wake time.
@@ -25,6 +25,7 @@ import sys
 import time
 
 import isostamp
+import sync_log
 from _repo import ROOT
 
 OUT = ROOT / "tmp/logs/ontime"
@@ -52,7 +53,6 @@ COLS = [
     "from_host",
     "slow",
 ]
-LINE = re.compile(r"^\S+\s+(\d+):(.*)$")
 
 
 def say(s: str) -> None:
@@ -78,11 +78,10 @@ def synclog(unit: int) -> str:
 def parse(text: str) -> dict:
     r: dict = dict.fromkeys(COLS)
     slow: list[str] = []
-    for ln in text.splitlines():
-        m = LINE.match(ln)
-        if not m:
-            continue
-        ms, t = int(m.group(1)), m.group(2)
+    eps = sync_log.episodes(sync_log.text_rows(text))         # the newest episode; ms from its start (a boot's: the MCU reset)
+    ep = eps[-1] if eps else []
+    for row, ms in zip(ep, sync_log.ep_ms(ep)):
+        t = row["text"]
         mm = re.search(r"in INITIAL for (\d+)ms", t)
         if mm:
             r["init"] = int(mm.group(1))
@@ -115,7 +114,7 @@ def parse(text: str) -> dict:
     r["slow"] = ",".join(slow)
     r["from_cmd"] = (
         (r["active"] - r["cmd"])
-        if isinstance(r["active"], int) and r.get("cmd") is not None
+        if isinstance(r["active"], int) and isinstance(r.get("cmd"), int)
         else None
     )
     return r

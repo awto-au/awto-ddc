@@ -263,7 +263,10 @@ def settings(d, extra: list[str]) -> int:
 
 
 def synclog(d, extra: list[str]) -> int:
-    flags = [f for f in ("--whole", "--json", "--dram", "--all") if d._flag(extra, f)]
+    st = d._opt(extra, "--stages")                 # #468: boot stages; with a LOG = that saved log, no unit
+    if isinstance(st, str):
+        return d._py("sync_log.py", "--stages", st)
+    flags = [f for f in ("--whole", "--json", "--dram", "--all") if d._flag(extra, f)] + (["--stages"] if st else [])
     for opt in ("--last", "--boot", "--since", "--count", "--since-gen"):     # DRAM log (docs/dram-log-design.md): newest K entries / one boot / a page
         v = d._opt(extra, opt)
         if v not in (None, True):
