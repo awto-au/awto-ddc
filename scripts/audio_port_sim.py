@@ -51,7 +51,6 @@ def run(binp: Path, mapp: Path, inp: str, mode: str, after_ms: int, tone: bool) 
     m.stub("ScalerAudioD1DPAudioInitial", watch(lambda r: "D1"))
     m.stub("ScalerAudioHdmiAudioInitial", watch(lambda r: HDMI_IDX.get(r["a1"] & 0xFF, "?")))
     s.boot()
-    t_act = s.t0 * 1000
     s.bus.wait(after_ms / 1000)
     want_tone = tone
     if tone:
@@ -66,7 +65,7 @@ def run(binp: Path, mapp: Path, inp: str, mode: str, after_ms: int, tone: bool) 
     after = [p for md, p in calls if md == MODE_ACTIVE]
     extra = [p for p in after if p != want and not (tone and p == "D2")]
     ok = not before and after.count(want) == 1 and not extra and st in (1, 2) and (not want_tone or (tone and "D2" in after))
-    say(f"{binp.name} {inp}: {'PASS' if ok else 'FAIL'} ACTIVE at fw {t_act:.0f} ms; audio set-ups "
+    say(f"{binp.name} {inp}: {'PASS' if ok else 'FAIL'} ACTIVE reached; audio set-ups "
         + (", ".join(f"{p} in {FS.MODE_NAMES[md] if md < len(FS.MODE_NAMES) else md}" for md, p in calls) or "none") + f"; before ACTIVE {before or 'none'}; "
         f"audio state {STATE.get(st, st)}" + (" (tone sent)" if tone else (" (tone NOT sent)" if want_tone else "")))
     m.close()
