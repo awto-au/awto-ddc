@@ -233,7 +233,12 @@ def full_tail_reset(r: Run, ref: list[dict], boot: int) -> None:
             "full-tail reset: the 32 pending lines of the previous boot written, no index gap", f"{len(old)} old lines from index {base}")
     lost = [e for e in new if e["id"] == ID_LOGLOST and e["arg"] == 0]
     at = D.signed32(lost[0]["ms"]) if lost else 0
-    want = sum(1 for e in ref if D.signed32(e["ms"]) < at)
+    # the lines the overflow stood in for = the clean boot's lines before the first line this boot wrote after it, matched by content:
+    # the two boots' stamps differ by a ms, so a stamp cut at `at` miscounts the line on the boundary
+    after = next((e for e in new if lost and e["abs"] > lost[0]["abs"] and e["id"] != ID_LOGLOST), None)
+    key = (after["id"], after["arg"], after["val"]) if after else None
+    cut = next((i for i, e in enumerate(ref) if (e["id"], e["arg"], e["val"]) == key), None)
+    want = cut if cut is not None else sum(1 for e in ref if D.signed32(e["ms"]) < at)
     got = sum(1 for e in new if D.signed32(e["ms"]) < at)
     n = sum(e["val"] for e in lost)
     r.check(bool(lost) and n >= want - got + lost0 and x[17] == 0, "full-tail reset: the new boot's lines without tail room counted in 'log overflow' (#428)",
