@@ -97,7 +97,7 @@ def shot(s: W.Sim, name: str, out: Path) -> int:
     (out / f"{name}.txt").write_text("\n".join(r.rstrip() for r in t) + "\n")
     R.render_snap(st, "black", 1).save(out / f"{name}.png")
     want: dict[str, set] = {}
-    for r in s.con_rows(ht(s)):
+    for r in s.con_rows(ht(s)) + s.con_rows(ht(s), whole=False, ep_abs=0):       # a start row shown may be older than the 88-line ring window (DDR index 0 = the boot)
         want.setdefault(W.norm(r["text"]), set()).add((r["real"], SL.fmt_delta(r["delta"]), r["start"]))
     lay = M.layout_rows(st, M.frame_geometry(st))
     bad, rules, n = [], 0, 0
