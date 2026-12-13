@@ -173,7 +173,11 @@ def main():
         txt = "\n".join(lines)
         r.check(h.get("lost", 0) == 0, "ring holds every power-on line (none overwritten)", f"{len(lines)} lines in {h['n']} slots, lost {h.get('lost', 0)}")
         if a.console == "always":
-            r.check(first_con is not None, "console shown during power-on", f"first at {first_con:.0f} ms" if first_con else "never")
+            # stepped open (#463) can finish after ACTIVE when boot is fast: judge the open's start, not its end
+            t_open = next((int(ln.split(":", 1)[0]) for ln in lines if "console opened" in ln), None)
+            t_act = next((int(ln.split(":", 1)[0]) for ln in lines if "->ACTIVE:" in ln), None)
+            r.check(t_open is not None and t_act is not None and t_open <= t_act, "console open started during power-on (before ACTIVE)",
+                    f"opened {t_open} ms, ACTIVE {t_act} ms, fully drawn {f'{first_con:.0f} ms' if first_con else 'after ACTIVE'}")
             r.check(con_at_ds is not None and con_at_ds[:2] == (CON_COLS, CON_MAP_ROWS),
                     f"console ({CON_COLS} x {CON_MAP_ROWS} map) under way when display setting starts (stepped open, #311)", str(con_at_ds))
         else:                                       # #216: the picture first; the settled-episode open draws the console from the ring
