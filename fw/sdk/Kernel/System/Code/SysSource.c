@@ -190,6 +190,7 @@ BYTE SysSourceGetAudioPlaybackPort(void);
 void SysSourceSwitchInputPort(BYTE ucInputPort);
 void SysSourceInfoReset(void);
 void SysSourceSearchLastPort(void);
+static __xdata BYTE s_ucWakeAfter;           // search index + 1 to continue from once the wake port is left, 0 = none (#510)
 void SysSourceCableDetection(void);
 static void SysSourceCableRead(void);
 
@@ -287,6 +288,11 @@ void SysSourceHandler(void)
                 SysSourceSwitchPort();
                 if(g_ucSearchIndex != ucAwtoOld)
                 {
+                    if(s_ucWakeAfter != 0)              // left the wake port: on from the last used port (boot order)
+                    {
+                        g_ucSearchIndex = s_ucWakeAfter - 1;
+                        s_ucWakeAfter = 0;
+                    }
                     AwtoSyncVisit(GET_INPUT_PORT(GET_INPUTPORT_TYPE(ucAwtoOld)));
                 }
             }
@@ -3668,9 +3674,18 @@ void SysSourceSwitchInputPort(BYTE ucInputPort)
 // Input Value  : None
 // Output Value : None
 //--------------------------------------------------
-void SysSourceSearchLastPort(void)      // wake: search from the port in use before the sleep, not where the wake poll left the index
+void SysSourceSearchLastPort(void)      // wake: the trigger's port first, then the boot order from the port in use before the sleep
 {
+    BYTE ucWakePort = AwtoPsWakePortTake();
+
     g_ucSearchIndex = SysSourceConvertSearchPort(UserCommonNVRamGetSystemData(_SEARCH_PORT));
+    s_ucWakeAfter = 0;
+    if((ucWakePort != 0) && (GET_SOURCE_SCAN_TYPE() != _SOURCE_SWITCH_FIXED_PORT) && !AWTO_PORT_OFF(ucWakePort) &&
+       (SysSourceConvertSearchPort(ucWakePort) != g_ucSearchIndex))
+    {
+        s_ucWakeAfter = g_ucSearchIndex + 1;
+        g_ucSearchIndex = SysSourceConvertSearchPort(ucWakePort);
+    }
     SET_SOURCE_SEARCH_PORT_INITIAL();
     SET_SOURCE_SEARCH_TIME_INITIAL();
 }
@@ -3678,6 +3693,8 @@ void SysSourceSearchLastPort(void)      // wake: search from the port in use bef
 void SysSourceInfoReset(void)
 {
     BYTE ucCnt = 0x00;
+
+    s_ucWakeAfter = 0;
 
     SET_SOURCE_SEARCH_PORT_INITIAL();
 

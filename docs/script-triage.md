@@ -23,6 +23,7 @@ Scan 2026-11-22 on 2949ca69: module-name word match over tracked text files (exc
 | ctemp_regs | colour-temperature presets -> CTS coefficients read back from a unit | #278* | keep |
 | ctemp_sim | colour-temperature presets in fw_sim | #278* | keep |
 | dptx_lt_sim | eDP link training in the sim with a DPCD sink model | #295 | keep |
+| wakesearch_sim | wake search order: wake-trigger port first, then the boot order | #510 | keep |
 | drm_conn_prop | read-only DRM connector properties (Broadcast RGB, max bpc) | - | keep |
 | gen_flash_wren | ScalerFlashWREN per-chip table generator + host proof | #296 | keep (generator) |
 | hot_data | rank small XSEG objects by `mov dptr` loads: `__data` candidates | #335* | keep |

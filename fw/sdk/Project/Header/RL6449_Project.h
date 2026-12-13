@@ -2050,6 +2050,7 @@ extern unsigned long AwtoTmdsIdleKhz(unsigned char ucPage);
 extern __xdata unsigned char g_ucAwtoSyncPwr;
 #if(_AWTO_PS_WAKE == _ON)
 extern __xdata unsigned char g_ucAwtoPsWakeCon;
+extern unsigned char AwtoPsWakePortTake(void);                // port of the trigger that woke the monitor (0 = none), cleared on read (#510)
 extern void AwtoPsWakePoll(void);
 extern void AwtoPsWakeArm(void);
 extern void AwtoPsWakeReset(void);
@@ -2089,6 +2090,7 @@ extern unsigned char AwtoPortSearchSkip(unsigned char ucPort);   // 1 = the auto
 #define AWTO_PORT_SEARCH_GATE(idx)                              { BYTE ucAwtoP = GET_INPUT_PORT(GET_INPUTPORT_TYPE(idx)); if(AWTO_PORT_OFF(ucAwtoP) || (AwtoPortSearchSkip(ucAwtoP) != 0)) { AwtoPortSkipSearch(); } }
 #else
 #define AwtoPortClass(p)                                        2
+#define AwtoPsWakePortTake()                                    0
 #define AWTO_PORT_SEARCH_GATE(idx)                              { if(AWTO_PORT_OFF(GET_INPUT_PORT(GET_INPUTPORT_TYPE(idx)))) { AwtoPortSkipSearch(); } }
 #endif
 extern __xdata unsigned char g_ucAwtoConAuto;  // the open console opened itself: SOURCE closes it for the selector (#132)

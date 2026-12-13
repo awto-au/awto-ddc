@@ -1256,6 +1256,15 @@ __xdata WORD g_usAwtoPsPolls;                       // #150: wake polls since po
 __xdata WORD g_usAwtoPsGap;                         // longest ms between two wake polls this episode (test readout)
 static __xdata WORD s_usWakeAt;                     // usT2Isr of the last wake poll
 static __xdata BYTE s_ucWakeArmed;                  // 1 = AwtoPsWakeArm ran: the freq detectors are ours
+static __xdata BYTE s_ucWakePort;                   // port of the accepted wake trigger, 0 = none (the wake search tries it first, #510)
+
+unsigned char AwtoPsWakePortTake(void)
+{
+    BYTE ucP = s_ucWakePort;
+
+    s_ucWakePort = 0;
+    return ucP;
+}
 
 // HDMI freq detector, SDK sequence of ScalerTMDSRx2TMDSPSPreDetect (regdb HDMI_FREQDET_CTRL / ERROR_TH, P71 = D2, P72 = D3):
 // start E6[7] on the TMDS clock (E6[5:4] 0), W1C stable EF[6] and unstable E6[2]. Read back >= AWTO_PS_POLL_MS later.
@@ -1434,6 +1443,7 @@ void AwtoPsWakeArm(void)                              // power saving entered: b
     g_usAwtoPsTmdsRun = 0;
     s_ucTmdsRun = 0;
     s_ucPsSaid = 0;
+    s_ucWakePort = 0;
     s_usWakeAt = (WORD)AwtoMs();
     AwtoPsTmdsStart(0x7100);                        // pre-PS stable latches must not count (SDK PS bounds are set by now)
     AwtoPsTmdsStart(0x7200);
@@ -1491,6 +1501,7 @@ bit AwtoPsWakeFire(BYTE ucT, BYTE ucI, WORD usVal)   // trigger AWTO_WAKE_T_*, p
     AwtoSyncPush(ucId, _D1_INPUT_PORT + ucI, usVal);
     g_ucAwtoPsWakeCon = 1;
     s_ucWakeArmed = 0;
+    s_ucWakePort = _D1_INPUT_PORT + ucI;
     SysMachineRequest(_POWER_STATUS_NORMAL, AWTO_SYS_BY_WAKEPOLL);
     return 1;
 }
