@@ -111,9 +111,10 @@ class Sim:
             self.bus.wait(step)
         return cond()
 
-    def con_rows(self, ht: dict | None = None) -> list[dict]:
-        """the ring as console rows (sync_log.con_rows: 32-bit times of a DRAM log image, joined groups)"""
-        h, lines = SL.decode(SL.read_ring(self.m.rd, self.a_sync), self.rows, whole=True)
+    def con_rows(self, ht: dict | None = None, whole: bool = True, ep_abs: int | None = None) -> list[dict]:
+        """the ring as console rows (sync_log.con_rows: 32-bit times of a DRAM log image, joined groups);
+        whole=False: the lines from DDR index ep_abs on (a start row past the 88-line window)"""
+        h, lines = SL.decode(SL.read_ring(self.m.rd, self.a_sync, whole, ep_abs), self.rows, whole=whole)
         ts = SL.unwrap(h["events"], None, h.get("ms32"))
         return SL.con_rows(h["events"], [x.split(":", 1)[1] for x in lines], ts, ht)
 
@@ -171,11 +172,12 @@ class Sim:
         bad, wraps, rules = [], 0, 0
         dmap = self.ring_deltas()
         body0 = lambda g: RULE.sub(r"\1", g[0][HEAD.match(g[0]).end():].rstrip())    # after the delta column, a rule unwrapped
-        for g in groups:
+        ddr_off = self.m.rd(self.m.addr("g_ucAwtoDdrOff"))[0] != 0      # memory off: the redraw reads no DDR line, its first row follows no row (blank delta)
+        for gi, g in enumerate(groups):
             if RULE.match(g[0][HEAD.match(g[0]).end():].rstrip()):
                 rules += 1
             col = HEAD.match(g[0]).group(2)
-            if norm(body0(g)) in dmap and col not in dmap[norm(body0(g))] and len(g) == 1:
+            if norm(body0(g)) in dmap and col not in dmap[norm(body0(g))] and len(g) == 1 and not (gi == 0 and ddr_off and not col.strip()):
                 bad.append(f"delta {col!r} not the ring's {dmap[norm(body0(g))]}: {body0(g)[:50]}")
             if len(g) > 2:
                 bad.append(f"{len(g)} rows: {g[0].strip()[:60]}")
