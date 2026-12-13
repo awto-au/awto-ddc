@@ -532,13 +532,18 @@ def ring(k):
 
 
 def fresh(old, new):
-    """lines of `new` after the last 3 lines of `old`: compared by text, the ring's times are relative to the current episode"""
+    """lines of `new` after the last 3 lines of `old`: compared by text, the ring's times are relative to the current episode.
+    The ring is a window sliding over `old`: of the places where old's last 3 lines occur, the one that lines the most of old up
+    with new wins (the new episode ends in the same pop-up / console opened lines as old)"""
     txt = lambda ls: [ln.split(":", 1)[-1] for ln in ls]
-    o, n = txt(old)[-3:], txt(new)
-    for i in range(len(n) - len(o), -1, -1):
-        if o and n[i:i + len(o)] == o:
-            return new[i + len(o):]
-    return new
+    o, n = txt(old), txt(new)
+    best = None
+    for i in range(len(n) - 3, -1, -1):
+        if o and n[i:i + 3] == o[-3:]:
+            same = sum(1 for a, b in zip(o[max(0, len(o) - i - 3):], n) if a == b)
+            if best is None or same > best[0]:
+                best = (same, i)
+    return new[best[1] + 3:] if best else new
 
 
 def take(k, frm, to, how):
