@@ -109,8 +109,7 @@ def run_case(a, case: str, say, rig) -> bool:
             if bus.m.rd(bus.addr("g_stAwtoGpio") + 3)[0] | bus.m.rd(bus.addr("g_stAwtoKey") + 3)[0]:
                 tap(bus, KEY_MENU)                  # the sync console opened by itself at ACTIVE: MENU closes it, the rest is swallowed
             tap(bus, KEY_SOURCE)
-            tap(bus, KEY_DOWN)                      # opens on Auto (auto scan): DOWN wraps to D3, then D2
-            tap(bus, KEY_DOWN)
+            tap(bus, KEY_UP)                        # opens on Auto (auto scan); rows Auto, D2, D3, D1 (#137 q1): UP = forward = D2
             tap(bus, KEY_AUTO)
         else:
             bus.m.wr(TESTCMD, bytes([0x32]))
