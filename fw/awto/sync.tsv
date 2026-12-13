@@ -86,11 +86,11 @@ BA	25	n	flash frame write before this reset:run record unreadable (magic %, chec
 BA	26	n	flash frame armed:no frame ladder at DDR line 0 in time, last probe why % (6 none, 17 wrong range)	warning
 BA	27	n	MIXED image:bank % is from another build (unfinished video install: run its resume command)	error
 BA	28	n	flash frame write before this reset:flags % (1 erased, 4 verified, 8 status register open, 16 byte path, 32 WRSR, 64 a sector retried)	warning
-BA	29	msn	boot after a flash (video):flash frame writer copies ok, copy A written, phase took %, % sector(s) written + verified	flash
-BA	2A	msn	boot after a flash (video):flash frame writer copies ok, copy B written, phase took %, % sector(s) written + verified	flash
+BA	29	msn	boot after a flash (video):copy A written, phase took %, % sector(s) written + verified	flash
+BA	2A	msn	boot after a flash (video):copy B written, phase took %, % sector(s) written + verified	flash
 D0	01	-	boot:cold power-up (RAM canary gone)	boot
 D0	02	pc	boot:watchdog bite, %	error
-D0	03	-	boot:warm reset (RAM canary kept), no capture (host ISP 0xEE, or a hardware watchdog reset with interrupts off)	warning
+D0	03	-	boot:warm reset (RAM canary kept), no capture (host ISP 0xEE, or a hardware watchdog reset)	warning
 D0	04	-	boot:watchdog probe reset (test cmd 0x49 / 0x4F)	warning
 D0	05	-	boot:hardware watchdog reset, no capture (an early warning IRQ came)	error
 D1	01	-	boot:main() entered	boot
@@ -215,6 +215,9 @@ FA	12	vport	% TMDS clock lost	timing
 FA	13	vport	% TMDS clock stable	timing
 FA	14	vport	% DP link down	timing
 FA	19	vport	% DP AUX seen	timing
+FA	21	msn	D1 DP link down:% span, % more	timing
+FA	22	n	D1 DP DPCD 2200h reads:%	timing
+AA	*	dplt	D1 DP training:%	timing
 E8	01	n	OSD SRAM probe done:% addresses written and read back from M1 / M2 on the MCU, results in g_stAwtoOsdProbe
 E8	03	-	OSD SRAM probe refused:the OSD is on	warning
 EA	*	mon	health: %
@@ -366,7 +369,7 @@ E3	11	n	memory select:frame-sync frame buffer (force %)
 E3	12	n	memory select:free-run frame buffer (force %)
 E3	13	n	memory select:M/N frame-sync frame buffer (force %)
 E3	14	n	memory select:free run, no input (force %)
-E3	20	n	memory re-init:% frame-buffer M-domain set-ups failed; DDR power cycled (PLLs, DC SYS / PHY, DRAM init), retrying	warning
+E3	20	n	memory re-init:% frame-buffer M-domain set-ups failed; DDR power cycled, retrying	warning
 E3	21	n	memory re-init:display setting passed after it (set-up try %)
 E3	22	n	memory kept on (DDR2 PLL, MPLL, crystal; MCU stays on M2PLL):power action %
 E3	23	res	memory kept:DC set-up intact (DC_PHY_TMCTRL3 tmfaw A x B = %, decimal), no re-init

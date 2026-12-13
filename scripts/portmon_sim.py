@@ -5,6 +5,7 @@ usage: portmon_sim.py BIN MAP [--case status|order|all] [--mode 1080p60]
   status  boot to ACTIVE on D3: g_pucAwtoPortSt D3 = cable + clock, D1 / D2 = valid only; then a cable appears on D2 and goes again:
           the word follows and the FA lines (`cable pin: D2 high`, one per poll, #359) are in the sync log.
   nolive  no cable on any port: every port is still searched (the full pass, no port skipped).
+  dplt    #506: a scripted DP training record (isr_g_pucAwtoDpLt) and cap reads become the `D1 DP training:` / `DPCD 2200h reads:` lines.
   order   boot with D2 uncabled (dead: the search never reaches it) and with D2 cabled but silent (left within SILENT_MAX_MS,
           not the 2 s HDMI dwell); both end ACTIVE on D3.
 Log: tmp/logs/portmon_sim.log
@@ -34,7 +35,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("bin", type=Path)
     ap.add_argument("map", type=Path)
-    ap.add_argument("--case", choices=["status", "order", "nolive", "all"], default="all")
+    ap.add_argument("--case", choices=["status", "order", "nolive", "dplt", "all"], default="all")
     ap.add_argument("--mode", default="1080p60")
     ap.add_argument("--sync-tsv", dest="sync_tsv", type=Path)
     a = ap.parse_args()
@@ -77,6 +78,18 @@ def main() -> int:
             for want in ("D2 high", "D2 low", "D3 high", "D3 TMDS clock stable"):
                 ok = any(want in ln for ln in lines) if "TMDS" in want else any(want in c.split(", ") for c in cab)
                 say(f"status line '{want}': {'PASS' if ok else 'FAIL'}")
+                rc |= 0 if ok else 1
+        if a.case in ("dplt", "all"):
+            base = bus.addr("isr_g_pucAwtoDpLt")
+            rec = [0x14, 4, 0x11, 0x11, 0x00, 12, 2, 0, 2, 5, 1, 3]           # AWTO_DPLT_*: EQ failed, 2 attempts, 3 cap reads
+            for i, v in enumerate(rec):
+                bus.m.put(f"set memory xram 0x{base + i:x} 0x{v:x}")
+            bus.wait(0.6)
+            lines = DP.synclog(a, bus, lambda _s: None)
+            for want in ("D1 DP training:HBR2 x4 failed at EQ, lanes CR 4/4 EQ 0/4 lock 0/4, not aligned, 2 tries",
+                         "D1 DP DPCD 2200h reads:3"):
+                ok = any(want in ln for ln in lines)
+                say(f"dplt line '{want}': {'PASS' if ok else 'FAIL'}")
                 rc |= 0 if ok else 1
         bus.close()
         if a.case in ("order", "all"):

@@ -375,6 +375,7 @@ AwtoLnPart:                                     // a joined line goes on here af
         case 23: AwtoPutMon(puc[1]); break;                                                        // mon: health monitor row (fw/diag/monitor.c)
         case 31: AwtoPutSdone(puc[1]); break;                                                      // sdone: sync DONE
         case 32: AwtoPutSlink(puc[1]); break;                                                      // slink: link health after ACTIVE
+        case 40: AwtoPutDplt(puc[1]); break;                                                       // dplt: DP training attempt (#506)
         case 33: AwtoPutVisit(puc[1]); break;                                                      // visit: search reached / left a port
         case 34: AwtoPutPass(puc[0], puc[1]); break;                                               // pass: main-loop stage timing (#311)
         case 35: AwtoPutPins(puc[6], puc[7]); break;                                               // pins: HPD / cable levels of one poll (#359)

@@ -612,6 +612,7 @@ BYTE ScalerDpAuxJudgeHandler_EXINT0(void)
 
             ucLength = (ScalerGetByte_EXINT(PBA_D5_AUX_RXLEN) & 0x0F) + 1;
             g_pucDpRxAuxAddressBackup_P(_DP_RX1_PORT_INDEX) -= ucLength;
+            AWTO_DPLT_CAP_READ()
 
             if(g_pucDpRxAuxAddressBackup_P(_DP_RX1_PORT_INDEX) <= 0x0F)
             {
@@ -698,6 +699,7 @@ BYTE ScalerDpAuxJudgeHandler_EXINT0(void)
 
             // Clear Flag
             ScalerSetBit_EXINT(PBA_DD_AUX_DPCD_IRQ, ~(_BIT7 | _BIT6 | _BIT5), (_BIT7 | _BIT6 | _BIT5)); AWTO_LT_LOG_I(0x10 | g_pucDpRxTrainingPatternSet_P(_DP_RX1_PORT_INDEX))
+            AWTO_DPLT_WRITE(g_pucDpRxTrainingPatternSet_P(_DP_RX1_PORT_INDEX))
 
             switch(g_pucDpRxTrainingPatternSet_P(_DP_RX1_PORT_INDEX))
             {
@@ -858,6 +860,7 @@ BYTE ScalerDpAuxJudgeHandler_EXINT0(void)
                 default:
                     break;
             }
+            AWTO_DPLT_STEP(g_pucDpRxTrainingPatternSet_P(_DP_RX1_PORT_INDEX))
         }
 
         ScalerSetByte_EXINT(PBA_C1_DPCD_ADDR_PORT_H, g_ppucDpRxBackup_P(_DP_RX1_PORT_INDEX)[0]);

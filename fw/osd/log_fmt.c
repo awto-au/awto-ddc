@@ -454,6 +454,33 @@ void AwtoPutVisit(BYTE ucArg)
     }
 }
 
+static __xdata BYTE s_ucDpT;                    // dplt: attempts (3 = 3+), then the result code
+
+void AwtoPutDplt(BYTE ucArg)                    // fmt dplt (#506): DP training attempt; host copy scripts/sync_log.py sync_dplt
+{
+    s_ucSdN = ucArg & 7;
+    s_ucDpT = ucArg >> 6;
+    AwtoPutDpRate((BYTE)(s_ulAwtoLnV >> 24), s_ucSdN);
+    ucArg = (ucArg >> 3) & 7;
+    AwtoPutStr((ucArg == 0) ? " trained" : (ucArg == 1) ? " failed at CR" : (ucArg == 2) ? " failed at EQ" : (ucArg == 3) ? " stopped in CR" : " stopped in EQ");
+    AwtoPutStr(", lanes");
+    for(s_ucSdK = 0; s_ucSdK < 3; s_ucSdK++)       // DPCD 202h (lanes 0 / 1) and 203h (lanes 2 / 3), bit k of each lane's nibble
+    {
+        AwtoPutStr((s_ucSdK == 0) ? " CR " : (s_ucSdK == 1) ? " EQ " : " lock ");
+        ucArg = 0;
+        for(s_ucSdI = 0; s_ucSdI < s_ucSdN; s_ucSdI++)
+        {
+            ucArg += (((BYTE)(s_ulAwtoLnV >> ((s_ucSdI < 2) ? 16 : 8)) >> (4 * (s_ucSdI & 1))) >> s_ucSdK) & 1;
+        }
+        AwtoPutNum(ucArg, 1);
+        AwtoPutChar('/');
+        AwtoPutNum(s_ucSdN, 1);
+    }
+    AwtoPutStr(((BYTE)s_ulAwtoLnV & 1) ? ", aligned, " : ", not aligned, ");
+    AwtoPutSat(s_ucDpT, 3);
+    AwtoPutStr((s_ucDpT == 1) ? " try" : " tries");
+}
+
 void AwtoPutSlink(BYTE ucArg)
 {
     AwtoPutSdHead(ucArg);
