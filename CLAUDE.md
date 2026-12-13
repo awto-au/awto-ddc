@@ -3,6 +3,7 @@
 Global rules apply (`~/.claude/CLAUDE.md`). Repo specifics:
 
 - Taking over: open issues + `docs/history.md` (its last section is the former handover, frozen 2026-11-16, Dan). Hardware tests on the `test` unit in `scripts/devices.json` only (unit 3, top monitor, since 2026-11-13); debug link off before any flash.
+- **Flash over video every time (Dan, 2026-12-12/13).** I2C `dev.py flash` only when required: video-flash refuses the image, a video run and its retry failed, rescue (no picture), or Dan asks. A big diff or convenience is not a reason. State which one and quote the log line.
 - Writes to a monitor's flash/ISP are never default; `--allow-write` style flags stay opt-in.
   - Dump twice and compare only before the FIRST write over vendor firmware; keep that one original per unit in `~/vendors/realtek/analysis/dumps/`.
   - Reflashing our own builds: `rtd_flash_image.py ... --write --no-backup`. Never keep dumps of our own builds (Dan, 2026-11-05).
