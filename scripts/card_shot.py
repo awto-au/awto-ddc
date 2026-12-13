@@ -37,8 +37,9 @@ SHOTS = [
     ("nosignal", [0x50]), ("nocable", [0x51]), ("nosupport", [0x52]), ("failsafe", [0x53]), ("autoadjust", [0x54]),
     ("info", [0x55]), ("autocolour", [0x56]), ("ddcci_port", [0x57]), ("powersaving", [0x58]), ("panel", [0x59]),
     ("info_down", [K_DOWN]), ("console", [0x20]), ("console_info", [0x20, 0x55]), ("gpio", [0x43]), ("backlight", [CON_CLOSE, K_UP]), ("selector_key", [K_SOURCE]),
-    ("awto_menu", [K_MENU, K_MENU]), ("menu", [K_AUTO]), ("selector", [0x17]),
+    ("awto_menu", [K_MENU, K_MENU]), ("menu", [K_AUTO, 0x55]), ("selector", [0x17]),
 ]
+# menu: AUTO re-syncs in ~12 ms and the NV gate's Saving card (~0.3 s) may land before or after the info card, build timing decides; 0x55 shows the info card after it (#490)
 CHAIN = {"selector_up", "selector_up2", "selector_down", "backlight", "selector_key", "awto_menu"}   # after gpio: console closed, UP /
 # SOURCE with nothing open; MENU closes the selector, MENU again opens the awto menu
 
