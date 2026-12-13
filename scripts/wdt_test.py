@@ -432,7 +432,7 @@ class Runner:
         raise OSError("record read failed (0x35 silent)")
 
     WANT: ClassVar = {"cold": "cold", "stall": "watchdog bite", "ea_off": "no capture", "probe": "probe",
-            "clear": "cold", "prio": "watchdog bite"}            # cause words, not the exact text
+            "clear": "canary kept", "prio": "watchdog bite"}            # cause words, not the exact text; clear = record wiped, canary kept: warm without history (#138 q9)
 
     def after_reset(self, label: str):
         """#29: snapshot + first sync-log line of this boot (images that have them)"""
