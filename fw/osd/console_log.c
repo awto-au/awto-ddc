@@ -393,6 +393,7 @@ AwtoLnNext:
     {
         AwtoPutStr(AWTO_LN_MON(puc[0], puc[1]) ? ", " : " | ");     // heartbeat fields read as one sentence (#416)
         s_ucLnJ = AWTO_SYNC_NEXT(s_ucLnJ);
+        s_ucLnCur = s_ucLnJ;                    // AwtoPutCec reads the joined line's entry, not the row's first
         s_ucLnJoinN++;
         puc = AwtoSyncAt(s_ucLnJ);
         usRow = AwtoSyncRow(puc[0], puc[1]);

@@ -782,6 +782,7 @@ void AwtoSyncBegin(BYTE ucKind, BYTE ucPort)
     s_ucVisitPort = 0;
     s_ucVisitFlags = 0;
     s_ucVisitFlap = 0;
+    if(ucKind != AWTO_SYNC_K_LOST)              // a lost picture keeps the DONE flag: its FAILED:signal lost line follows the BEGIN
     {
         AwtoSdReset();
     }
