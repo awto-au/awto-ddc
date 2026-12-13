@@ -241,7 +241,7 @@ def test_dev_flash_refuses_other_unit_image_before_bus(dev, tmp_path, monkeypatc
     img = _img(tmp_path, "AWT26110002-abc-be.bin", b"AWT26110002")
     monkeypatch.setattr(dev, "_bus", lambda u: pytest.fail("bus touched"))
     with pytest.raises(SystemExit):
-        dev.cmd_flash(["--unit", "3", str(img)])
+        dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", str(img)])
 
 
 def test_deploy_uses_shared_image_then_programs_unit_edid(dev, tmp_path, monkeypatch):
@@ -253,7 +253,7 @@ def test_deploy_uses_shared_image_then_programs_unit_edid(dev, tmp_path, monkeyp
     monkeypatch.setattr(dev, "cmd_flash", lambda a: calls.append(("flash", a)) or 0)
     monkeypatch.setattr(dev, "_py", lambda script, *a, env=None, shield=False:
                         calls.append((script, list(a), shield)) or 0)
-    assert dev.cmd_deploy(["--unit", "3", "--force", "--force-ungated", str(img)]) == 0
+    assert dev.cmd_deploy(["--reason", "dan-asked", "--unit", "3", "--force", "--force-ungated", str(img)]) == 0
     flash = next(x for x in calls if x[0] == "flash")
     assert "--any-image" in flash[1] and "--force-ungated" in flash[1]
     sector = next(x for x in calls if x[0] == "rtd_flash_sector.py")
@@ -291,7 +291,7 @@ def test_dev_flash_bus_passes_identity(dev, tmp_path, monkeypatch):
         def __enter__(s): return 1000
         def __exit__(s, *a): return False
     monkeypatch.setattr(dev.i2cbus, "fast_bus", FB)
-    assert dev.cmd_flash(["--unit", "3", "--bus", "11", "--force-ungated", str(img)]) == 0
+    assert dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", "--bus", "11", "--force-ungated", str(img)]) == 0
     assert "--identity" in seen[0]
 
 
@@ -318,7 +318,7 @@ def test_failed_flash_leaves_no_stale_tag(dev, tmp_path, monkeypatch):
     import json
     img, fj = _flash_setup(dev, tmp_path, monkeypatch)
     monkeypatch.setattr(dev, "_py", lambda *a, env=None, shield=False: 7)
-    assert dev.cmd_flash(["--unit", "3", "--force-ungated", str(img)]) == 7
+    assert dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", "--force-ungated", str(img)]) == 7
     d = json.loads(fj.read_text())
     assert d["tag"] == "" and d["attempted_image"] == str(img)
     with pytest.raises(SystemExit):                 # dbg/osd/health map lookup refuses
@@ -331,7 +331,7 @@ def test_budget_refusal_keeps_the_old_record(dev, tmp_path, monkeypatch):
     img, fj = _flash_setup(dev, tmp_path, monkeypatch)
     before = json.loads(fj.read_text())
     monkeypatch.setattr(dev, "_py", lambda *a, env=None, shield=False: 8)
-    assert dev.cmd_flash(["--unit", "3", "--force-ungated", str(img)]) == 8
+    assert dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", "--force-ungated", str(img)]) == 8
     assert json.loads(fj.read_text()) == before
 
 
@@ -343,7 +343,7 @@ def test_flash_exception_leaves_no_stale_tag(dev, tmp_path, monkeypatch):
         raise KeyboardInterrupt
     monkeypatch.setattr(dev, "_py", boom)
     with pytest.raises(KeyboardInterrupt):
-        dev.cmd_flash(["--unit", "3", "--force-ungated", str(img)])
+        dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", "--force-ungated", str(img)])
     assert json.loads(fj.read_text())["tag"] == ""
 
 
@@ -351,7 +351,7 @@ def test_successful_flash_records_new_tag(dev, tmp_path, monkeypatch):
     import json
     img, fj = _flash_setup(dev, tmp_path, monkeypatch)
     monkeypatch.setattr(dev, "_py", lambda *a, env=None, shield=False: 0)
-    assert dev.cmd_flash(["--unit", "3", "--force-ungated", str(img)]) == 0
+    assert dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", "--force-ungated", str(img)]) == 0
     d = json.loads(fj.read_text())
     assert d["tag"] == "AWT26110003-new-be" and d["sha256"] == __import__("hashlib").sha256(img.read_bytes()).hexdigest()
     assert (dev.TMP / "flashed" / "images" / d["images_dir"] / "AWT26110003-new-be.bin").is_file()
@@ -568,33 +568,33 @@ def _gated_setup(dev, tmp_path, monkeypatch, gates=None, sha_of=None, complete=T
 def test_flash_refuses_image_without_gate_record(dev, tmp_path, monkeypatch):
     img, ran = _gated_setup(dev, tmp_path, monkeypatch, write=False)
     with pytest.raises(SystemExit, match="no AWT26110003-new-be.gates.json"):
-        dev.cmd_flash(["--unit", "3", str(img)])
+        dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", str(img)])
     assert ran == []
 
 
 def test_flash_refuses_gate_record_for_changed_image(dev, tmp_path, monkeypatch):
     img, ran = _gated_setup(dev, tmp_path, monkeypatch, sha_of=b"another build")
     with pytest.raises(SystemExit, match="SHA-256 mismatch"):
-        dev.cmd_flash(["--unit", "3", str(img)])
+        dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", str(img)])
     assert ran == []
 
 
 def test_flash_refuses_failed_gate(dev, tmp_path, monkeypatch):
     img, ran = _gated_setup(dev, tmp_path, monkeypatch, gates={"link": {"result": "PASS"}, "wake": {"result": "FAIL"}})
     with pytest.raises(SystemExit, match="FAILED: wake"):
-        dev.cmd_flash(["--unit", "3", str(img)])
+        dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", str(img)])
     assert ran == []
 
 
 def test_flash_refuses_partial_gate_record(dev, tmp_path, monkeypatch):
     img, _ran = _gated_setup(dev, tmp_path, monkeypatch, complete=False)
     with pytest.raises(SystemExit, match="partial"):
-        dev.cmd_flash(["--unit", "3", str(img)])
+        dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", str(img)])
 
 
 def test_flash_accepts_pass_and_skip(dev, tmp_path, monkeypatch):
     img, ran = _gated_setup(dev, tmp_path, monkeypatch)
-    assert dev.cmd_flash(["--unit", "3", str(img)]) == 0
+    assert dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", str(img)]) == 0
     assert "rtd_flash_image.py" in ran
 
 
@@ -602,7 +602,7 @@ def test_force_ungated_flashes_and_logs_loudly(dev, tmp_path, monkeypatch):
     img, _ran = _gated_setup(dev, tmp_path, monkeypatch, gates={"link": {"result": "FAIL"}})
     lines = []
     monkeypatch.setattr(dev, "log", lambda msg, level="INFO": lines.append((level, msg)))
-    assert dev.cmd_flash(["--unit", "3", "--force-ungated", str(img)]) == 0
+    assert dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", "--force-ungated", str(img)]) == 0
     assert any(l == "ALERT" and "UNGATED IMAGE FLASHED ON PURPOSE" in m and "FAILED: link" in m for l, m in lines)
 
 
@@ -610,7 +610,7 @@ def test_archived_image_needs_no_gate_record(dev, tmp_path, monkeypatch):
     img, _ran = _gated_setup(dev, tmp_path, monkeypatch, write=False)
     (tmp_path / "build-debris" / "images").mkdir(parents=True)                   # fw_archive.py DEST
     (tmp_path / "build-debris" / "images" / img.name).write_bytes(img.read_bytes())
-    assert dev.cmd_flash(["--unit", "3", str(img)]) == 0
+    assert dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", str(img)]) == 0
 
 
 def test_archived_name_with_other_bytes_is_not_accepted(dev, tmp_path, monkeypatch):
@@ -618,7 +618,7 @@ def test_archived_name_with_other_bytes_is_not_accepted(dev, tmp_path, monkeypat
     (tmp_path / "build-debris" / "images").mkdir(parents=True)
     (tmp_path / "build-debris" / "images" / img.name).write_bytes(b"different")
     with pytest.raises(SystemExit, match="flash refused"):
-        dev.cmd_flash(["--unit", "3", str(img)])
+        dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", str(img)])
 
 
 def test_deploy_refuses_ungated_before_any_step(dev, tmp_path, monkeypatch):
@@ -626,7 +626,7 @@ def test_deploy_refuses_ungated_before_any_step(dev, tmp_path, monkeypatch):
     dev.FW.mkdir(parents=True)
     monkeypatch.setattr(dev, "_py", lambda *a, **k: pytest.fail("ran a tool"))
     with pytest.raises(SystemExit, match="flash refused"):
-        dev.cmd_deploy(["--unit", "3", "--force", str(img)])
+        dev.cmd_deploy(["--reason", "dan-asked", "--unit", "3", "--force", str(img)])
 
 
 # --- #177 bus kind + write mode from devices.json; #179 build uses the rolled compiler -------------------------
@@ -639,7 +639,7 @@ def _flash_args(dev, tmp_path, monkeypatch, unit, bus, kind, *extra):
     monkeypatch.setattr(dev.i2cbus, "fast_bus", _FB)
     monkeypatch.setattr(dev.i2cbus, "bus_kind", lambda b, hint=None: kind or hint or "unknown")
     monkeypatch.setattr(dev, "_py", lambda script, *a, env=None, shield=False: seen.append(list(map(str, a))) or 0)
-    assert dev.cmd_flash(["--unit", unit, "--force-ungated", *extra, str(img)]) == 0
+    assert dev.cmd_flash(["--reason", "dan-asked", "--unit", unit, "--force-ungated", *extra, str(img)]) == 0
     a = seen[0]
     return {k: a[a.index(k) + 1] for k in ("--write-mode", "--max-min", "--bus-kind") if k in a}
 
@@ -681,7 +681,7 @@ def test_stop_before_isp_after_prepare_resets_the_unit(dev, tmp_path, monkeypatc
     monkeypatch.setattr(dev, "_flash_prepare", lambda u, bus: True)
     monkeypatch.setattr(dev, "_py", lambda script, *a, env=None, shield=False:
                         calls.append(script) or (rc if script == "rtd_flash_image.py" else 0))
-    dev.cmd_flash(["--unit", "3", "--force-ungated", str(img)])
+    dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", "--force-ungated", str(img)])
     assert ("rtd_reset.py" in calls) == reset
     if reset:
         assert calls.index("rtd_reset.py") > calls.index("rtd_flash_image.py")
@@ -697,5 +697,5 @@ def test_record_error_after_prepare_resets_the_unit(dev, tmp_path, monkeypatch):
         raise OSError("disk")
     monkeypatch.setattr(dev.flash_registry, "invalidate", boom)
     with pytest.raises(OSError):
-        dev.cmd_flash(["--unit", "3", "--force-ungated", str(img)])
+        dev.cmd_flash(["--reason", "dan-asked", "--unit", "3", "--force-ungated", str(img)])
     assert calls[-1] == "rtd_reset.py" and "rtd_flash_image.py" not in calls

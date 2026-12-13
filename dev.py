@@ -1028,13 +1028,30 @@ def _settings_restore(u: dict, bus: int, snap, m: Path, tbl: Path | None) -> Non
         log(f"flash: settings restore incomplete (rc {rc}); snapshot {snap} kept: settings_keep.py restore --snapshot {snap}", "WARN")
 
 
+FLASH_REASONS = ("video-refused", "video-failed", "rescue", "dan-asked")
+
+
+def _flash_reason(extra: list[str], who: str) -> str:
+    """--reason R (removed from extra), R in FLASH_REASONS; else refused before anything runs (CLAUDE.md 'Flash over video every time')"""
+    r = _opt(extra, "--reason")
+    if r in FLASH_REASONS:
+        return r
+    got = "missing" if r is None else repr(r)
+    raise SystemExit(
+        f"{who}: I2C flash needs --reason {{{'|'.join(FLASH_REASONS)}}} ({got}); nothing done. "
+        f"Rule 'Flash over video every time' (CLAUDE.md): use ./dev.py video-flash; I2C only when video-flash refuses the image, "
+        f"a video run and its retry failed, rescue (no picture), or Dan asks.")
+
+
 @command("flash an image to a unit over ISP (default: last build); incremental by the on-device manifest (docs/flash-registry.md); GMBUS fallback auto-reset",
-         args="[--unit N] [--full] [--any-image] [--force-ungated] [--banks 14] [--truth-check] [--slow-ddc] "
+         args="--reason video-refused|video-failed|rescue|dan-asked [--unit N] [--full] [--any-image] [--force-ungated] [--banks 14] [--truth-check] [--slow-ddc] "
               "[--verify crc|readback] [--write-mode byte|burst] [--aux-fast auto|off] [--max-min M] [image.bin]", kind="action")
 def cmd_flash(extra: list[str]) -> int:
     """the ONE flash implementation (also deploy / recover); holds the unit flock (long: waiters refused) for the whole run, the
     shielded rtd_flash_image child inherits it (#376)"""
+    reason = _flash_reason(extra, "flash")
     _layout_watch()
+    log(f"flash: I2C flash reason: {reason}")
     _n, u = _unit(extra)
     full = _flag(extra, "--full")
     verify = _opt(extra, "--verify", "crc")
@@ -1250,7 +1267,7 @@ def _log_unit_state(u: dict, bus: int, img: Path, rc: int) -> bool:
     st = flash_state.FlashState.load(flash_state.manifest_path(u["serial"]), u["serial"], lambda _m: None)
     if st is not None and st.source in ("write-in-progress", "write-failed"):
         log(f"flash rc={rc}: {u['serial']} holds a MIXED image ({st.image}); the scaler is HALTED in ISP (no reset sent). "
-            f"Continue: ./dev.py flash --unit <n> --bus {bus} {img}. Do not power-cycle: it boots the mix "
+            f"Continue: ./dev.py flash --reason rescue --unit <n> --bus {bus} {img}. Do not power-cycle: it boots the mix "
             f"(over DP that kills the bus; then recover over an HDMI DDC cable)", "FATAL")
         return True
     if rc == 8:
@@ -1259,7 +1276,7 @@ def _log_unit_state(u: dict, bus: int, img: Path, rc: int) -> bool:
 
 
 @command("deploy one shared firmware image, then separately program this monitor's unique EDID tables",
-         args="[--unit N] [--force] [--force-ungated] [--full] [--verify crc|readback] [--write-mode byte|burst] image.bin",
+         args="--reason video-refused|video-failed|rescue|dan-asked [--unit N] [--force] [--force-ungated] [--full] [--verify crc|readback] [--write-mode byte|burst] image.bin",
          kind="action")
 def cmd_deploy(extra: list[str]) -> int:
     """Safe production deployment: common firmware first, per-unit EDID second.
@@ -1269,6 +1286,7 @@ def cmd_deploy(extra: list[str]) -> int:
     shared image regardless of the serial compiled into its EDID tables, then
     replaces only the EDID-table sector for the selected physical monitor.
     """
+    reason = _flash_reason(extra, "deploy")
     n, u = _unit(extra)
     full = _flag(extra, "--full")
     verify = _opt(extra, "--verify", "crc")
@@ -1289,7 +1307,7 @@ def cmd_deploy(extra: list[str]) -> int:
     # Resolve identity while the unit still has its own EDID.  The shared
     # image may temporarily expose its build serial until the sector step.
     bus = _bus(u)
-    flash_args = ["--unit", n, "--bus", str(bus), "--any-image",
+    flash_args = ["--unit", n, "--bus", str(bus), "--any-image", "--reason", reason,
                   "--verify", verify, *(["--write-mode", wmode] if isinstance(wmode, str) else []),
                   *(["--full"] if full else []),
                   *(["--force"] if not u.get("test") else []), *(["--force-ungated"] if ungated else []), str(img)]
@@ -2025,7 +2043,7 @@ def _video_rescue(n: str, u: dict, new: Path, k: int) -> bool:
     if not res.get("isp_rescue"):
         return False
     flash_registry.invalidate(u["serial"], new, f"video install run {k} failed after an erase: {res.get('unit_state')}")
-    log(f"video-flash: run {k} failed: {u['serial']} {res.get('unit_state')}. ISP rescue needed: ./dev.py flash --unit {n} --full", "FATAL")
+    log(f"video-flash: run {k} failed: {u['serial']} {res.get('unit_state')}. ISP rescue needed: ./dev.py flash --reason rescue --unit {n} --full", "FATAL")
     return True
 
 
@@ -2202,7 +2220,7 @@ def cmd_recover(extra: list[str]) -> int:
         bus = None
     if bus is not None and _py("rtd_reset.py", bus, "--serial", u["serial"]) == 0:
         log("recover: ISP reset sent (fast path, no mains cycle)")   # 0x4A answered: no 8 s relay cycle needed
-        return cmd_flash(["--unit", n, "--bus", str(bus), *wm,
+        return cmd_flash(["--unit", n, "--bus", str(bus), "--reason", "rescue", *wm,
                           *(["--any-image"] if any_image else []),
                           *(["--force-ungated"] if ungated else []), *img])
     rc = cmd_power_cycle(["--unit", n])
@@ -2220,7 +2238,7 @@ def cmd_recover(extra: list[str]) -> int:
                 + ("--bus" if given_bus else f"connector {u['connector']}'s ddc link (devices.json)")
                 + "; identity from this unit's own relay", "WARN")
     # no safe-window hold in the current firmware (StAwtoSafe retired; 0xF6B0 is the WDT record, #131): flash over ISP
-    return cmd_flash(["--unit", n, "--bus", str(bus), *wm, *(["--any-image"] if any_image else []),
+    return cmd_flash(["--unit", n, "--bus", str(bus), "--reason", "rescue", *wm, *(["--any-image"] if any_image else []),
                           *(["--force-ungated"] if ungated else []), *img])
 
 

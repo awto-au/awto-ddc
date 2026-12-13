@@ -1163,7 +1163,7 @@ def flash_main(a) -> int:
             f"Bring it to an active input, or rerun at 100 kHz (#71)")
         return 5
     except Exception as e:  # noqa: BLE001  last resort: logged with the rerun command; finally re-protects / resets
-        again = f"./dev.py flash --unit <n> {a.image}" if a.no_backup else f"rtd_flash_image.py {a.bus} <backup> --serial {a.serial} --write"
+        again = f"./dev.py flash --reason dan-asked --unit <n> {a.image}" if a.no_backup else f"rtd_flash_image.py {a.bus} <backup> --serial {a.serial} --write"
         if INCOMPLETE:
             log(f"ERROR: {e!r}. Image INCOMPLETE: MCU left halted in ISP (no reset into a partial image). Rerun: {again}")
             return RC_INCOMPLETE

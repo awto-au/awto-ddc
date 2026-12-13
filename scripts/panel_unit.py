@@ -2,7 +2,7 @@
 """Panel machine on unit 2 (awto-ddc#162 step 2): cold boots and POWER-key off / on, ring per run, panel facts per run.
 
 usage: panel_unit.py TAG [--cold 3] [--power-key 1] [--switch 0] [--no-flash]      (TAG = tmp/fw/AWT26110002-<tag>-be.bin, gated images only)
-- Flash: ./dev.py flash --unit 2 <bin> (refuses an ungated image). Debug link off first (dbg_link.py off 11).
+- Flash: ./dev.py flash --reason dan-asked --unit 2 <bin> (refuses an ungated image). Debug link off first (dbg_link.py off 11).
 - Cold boot: hass_power.py cycle --unit 2; ring polled (dbg_link on, sync_log.py, dbg_link off) until '->ACTIVE:'.
 - POWER key: test cmd 0x3E (soft off), OFF_S, 0x3E (soft on); ring polled until '->ACTIVE:' of the power-key episode;
   then the whole ring (off + on episodes) to <tag>-keyN-whole.txt.
