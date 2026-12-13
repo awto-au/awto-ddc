@@ -2,7 +2,7 @@
 #common 0x2800
 #local 1
 #mode dev
-#resid_end 0x890
+#resid_end 0x920
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
 const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1470	11	0x404b	19
@@ -121,7 +121,7 @@ const	___str_console_log_0	7	0x0241	12
 const	___str_console_log_1	7	0x024d	11
 const	___str_console_log_10	12	0x851f	11
 const	___str_console_log_11	12	0x2222	12
-const	___str_console_log_12	C	0x0909	20
+const	___str_console_log_12	C	0x09f8	20
 const	___str_console_log_13	C	0x09c2	15
 const	___str_console_log_14	12	0x222e	11
 const	___str_console_log_15	12	0x2239	18
@@ -330,7 +330,7 @@ const	_tAwtoCecOp	7	0x1246	33
 const	_tAwtoDdcCaps	11	0x0dfd	108
 const	_tAwtoDdcReg	7	0x1e44	14
 const	_tAwtoDemoRgb	9	0x00c9	35
-const	_tAwtoIicBase	C	0x091f	10
+const	_tAwtoIicBase	C	0x0a0c	10
 const	_tAwtoInA	7	0x1c7b	57
 const	_tAwtoInAddr	7	0x1cb4	107
 const	_tAwtoInB	7	0x1d1f	57
@@ -360,7 +360,7 @@ const	_tAwtoPstId	5	0x02bc	11
 const	_tAwtoRbPage	2	0x00a8	90
 const	_tAwtoSdCed	C	0x0929	28
 const	_tAwtoSrcType	7	0x144c	11
-const	_tAwtoStyle	C	0x08fd	12
+const	_tAwtoStyle	C	0x247c	13
 const	_tAwtoStyleB	C	0x23ff	12
 const	_tAwtoSyncCls	7	0x209a	566
 const	_tAwtoSyncFmt	10	0x70a9	681
@@ -414,7 +414,7 @@ const	_tIDITHER_SEQ_TABLE	13	0x9774	35
 const	_tIDITHER_TABLE_FIFO10	13	0x7c5f	35
 const	_tIDITHER_TABLE_FIFO8	13	0x7c82	35
 const	_tIDITHER_TEMPOFFSET_TABLE	13	0x35ea	12
-const	_tINPUT_PORT_TYPE	C	0x089a	14
+const	_tINPUT_PORT_TYPE	C	0x09ea	14
 const	_tLUTGAMMA_18_TABLE	8	0x0011	6933
 const	_tLUTGAMMA_20_TABLE	8	0x1b26	6933
 const	_tLUTGAMMA_22_TABLE	8	0x363b	6933
@@ -426,7 +426,7 @@ const	_tOSD_FACTORY_ON_OFF_TABLE	3	0x0d08	12
 const	_tOSD_FACTORY_PAGE_1_TABLE	3	0x0d14	41
 const	_tOSD_FACTORY_PAGE_TABLE	3	0x0d3d	55
 const	_tOSD_FACTORY_RGB_TABLE	3	0x0d74	14
-const	_tOSD_FACTORY_WIN0	C	0x0890	10
+const	_tOSD_FACTORY_WIN0	C	0x09e0	10
 const	_tPALETTE_MAIN_MENU	9	0x0000	62
 const	_tPALETTE_RTD_LOGO	9	0x003e	62
 const	_tSD_H_COEF_128_TAPS	10	0x6fae	152

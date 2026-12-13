@@ -76,6 +76,22 @@ ___sdcc_external_startup:
 	movx	a,@dptr			; FFEA[7] / FFE9[7] / FF3A[6] ORed, all 1; never cleared (docs/watchdog.md)
 	orl	a,#0xC7
 	movx	@dptr,a
+	anl	0x8E,#0xF8		; #471: CKCON MOVX stretch 0 (SDK _CKCON_MOVX_DEFAULT_CYCLE, ScalerMcuInitial) + crystal clock, for the RAM clear
+	mov	dptr,#0xFFED		; = ScalerMcuFlashClockGroupSetting(_EXT_XTAL_CLK): FFED[5:2] 1 (reset 2), FFEE[5:2] 1, FFE9[3:0] 1, source bit1 = 0; FF6C tune already the slow value (stock 0x60)
+	movx	a,@dptr
+	anl	a,#0xC1
+	orl	a,#0x04
+	movx	@dptr,a
+	mov	dptr,#0xFFE9
+	movx	a,@dptr
+	anl	a,#0xF0
+	orl	a,#0x01
+	movx	@dptr,a
+	mov	dptr,#0xFFEE
+	movx	a,@dptr
+	anl	a,#0xC3
+	orl	a,#0x04
+	movx	@dptr,a
 	mov	dpl,#0			; 0 = let SDCC initialise RAM (crtstart before awto-sdcc#18 reads dpl)
 	mov	r7,#0			; same, Keil convention (sc3 crtstart reads r7, awto-sdcc#18; #92)
 	ret

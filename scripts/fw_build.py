@@ -102,12 +102,18 @@ def holes():
 
 
 def xclear_asm():
-    """Startup RAM clear: one loop per XDATA hole at the fixed bounds (DDC RAM skipped); no l_XSEG, so no size reaches common."""
+    """Startup RAM clear: one loop per XDATA hole at the fixed bounds (DDC RAM skipped); no l_XSEG, so no size reaches common.
+    8 stores per loop pass (#471): the loop overhead was 2 of 5 cycles per byte; the remainder is straight-line."""
     out = []
     for i, (a, b) in enumerate(holes()):
-        n = b - a
-        out += [f"\tmov\tr1,#0x{n & 255:02x}", f"\tmov\tr2,#0x{(n + 255) >> 8:02x}", f"\tmov\tdptr,#0x{a:04x}", "\tclr\ta",
-                f"0000{i + 1}$:", "\tmovx\t@dptr,a", "\tinc\tdptr", f"\tdjnz\tr1,0000{i + 1}$", f"\tdjnz\tr2,0000{i + 1}$"]
+        q, r = divmod(b - a, 8)
+        body = ["\tmovx\t@dptr,a\n\tinc\tdptr"] * 8
+        if q:
+            out += [f"\tmov\tr1,#0x{q & 255:02x}", f"\tmov\tr2,#0x{(q + 255) >> 8:02x}", f"\tmov\tdptr,#0x{a:04x}", "\tclr\ta",
+                    f"0000{i + 1}$:", *body, f"\tdjnz\tr1,0000{i + 1}$", f"\tdjnz\tr2,0000{i + 1}$"]
+        else:
+            out += [f"\tmov\tdptr,#0x{a:04x}", "\tclr\ta"]
+        out += ["\tmovx\t@dptr,a\n\tinc\tdptr"] * r
     return "\n".join(out)
 
 
