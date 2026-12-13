@@ -40,6 +40,7 @@ static __xdata BYTE s_ucSysModeBy;              // who asked for the pending mod
 static __xdata DWORD s_ulSysEntry;              // AwtoMs() at the state's entry
 volatile __xdata BYTE g_ucAwtoSysOwn;           // volatile: the set and the clear around one view write both stay
 static __xdata _Bool s_bSysLogged;                        // SYS_AT pushed the line: the next SysMachineGo applies it without a line
+static __bit d_s_bSysDsLog;                      // #473: display-setting log lines owed to the first ACTIVE pass
 static __xdata BYTE s_ucSysDsTries;             // #353 M-domain set-ups in this display setting episode
 static __xdata BYTE s_ucSysMemReinit;           // #353 1 = the memory power cycle ran in this episode
 static __xdata BYTE s_ucSysConf;                // #467 frame confirm: 0 = not armed, 1 + IVS edges seen, AWTO_SYS_CONF_OFF = done / expired
@@ -1009,8 +1010,7 @@ void SysMachineWork(void)
                     UserCommonInterfaceAdjustColorProc();
                     AwtoStageMs(AWTO_STG_COLOUR);
 
-                    AwtoSyncFreq();
-                    AwtoSyncDisplay();
+                    d_s_bSysDsLog = 1;
                     AwtoSwEvent(AWTO_SW_EV_PROBE, 16);
                     SET_MODE_DISPLAY_SETTING_READY();
                     ScalerTimerCancelTimerEvent(_SYSTEM_TIMER_EVENT_JUDGE_NOSUPPORT_STATE);
@@ -1031,6 +1031,12 @@ void SysMachineWork(void)
                 AwtoSwEvent(AWTO_SW_EV_PROBE, 12);
                 AwtoStageMs(AWTO_STG_ACTIVE);
                 SysSourceFirstActiveProc();
+                if(d_s_bSysDsLog)                 // #473: the display-setting lines after the picture is set up, not in its pass
+                {
+                    d_s_bSysDsLog = 0;
+                    AwtoSyncFreq();
+                    AwtoSyncDisplay();
+                }
             }
 
             ScalerSyncActiveProc(GET_SOURCE_TYPE(g_ucSearchIndex));
