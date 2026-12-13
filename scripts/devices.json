@@ -10,8 +10,8 @@
       "write_mode": "burst",
       "be": true,
       "relay": null,
-      "test": false,
-      "note": "2026-12-13: Dan removed unit 1's display from the host (NVIDIA now: unit 2 DP-1, unit 3 DP-3, Philips DP-2); unit 1 is not connected, so dev.py finds no bus for it (flash / health need it recabled). 2026-11-27: Dan: tests on unit 3 only; finished images go on units 1/2 (with --force) only when Dan asks. 2026-11-19: Dan: units 1, 2 and 3 all free for flashing and tests, no restrictions. 2026-11-08T14:00: Dan's working screen again, hands off (tests on unit 2 only, memory units-test-policy).2026-11-06 10:41: NVIDIA HDMI-A-3 (I2C bus via EDID scan, e.g. 18). 2026-11-07: test unit too (Dan), still his working screen: no relay, keep layout; cable in monitor input D3 (isp_port.py)"
+      "test": true,
+      "note": "2026-12-13: Dan: unit 1 is a test unit again (3 cables: HDMI-1 on this host = D2, dock cables on D1/D3; #506). 2026-11-27: Dan: tests on unit 3 only; finished images go on units 1/2 (with --force) only when Dan asks. 2026-11-19: Dan: units 1, 2 and 3 all free for flashing and tests, no restrictions. 2026-11-08T14:00: Dan's working screen again, hands off (tests on unit 2 only, memory units-test-policy).2026-11-06 10:41: NVIDIA HDMI-A-3 (I2C bus via EDID scan, e.g. 18). 2026-11-07: test unit too (Dan), still his working screen: no relay, keep layout; cable in monitor input D3 (isp_port.py)"
     },
     "2": {
       "serial": "AWT26110002",
