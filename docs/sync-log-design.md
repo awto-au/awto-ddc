@@ -115,6 +115,14 @@ Existing sync lines stay (C1 / C6 / C2 / F0..F4 / FC / system machine); the new 
 - Host join (#284): `synclog --json` carries `fw_now` and per entry `fw` / `poll_wall` (read time of the fw clock minus the ms since the entry); `unit_log` lines without a host sync use it (marked `~`). A warm reset restarts the fw clock: dev.py sends host time after every reset path it runs, the service's 30 s boot check covers the rest ([ddcci.md](ddcci.md) "Host time").
 - Cost: XDATA 18 B (visit 3, INITIAL 8, tail 5, EDID 2), no new delay; per pass: one compare in `AwtoSyncDetect`, one call in the INITIAL judge pass.
 
+## D1 DP link-training rows (#506)
+- `D1 DP training:<rate> x<lanes> trained|failed at CR|failed at EQ|stopped in CR|stopped in EQ, lanes CR a/n EQ b/n lock c/n, aligned|not aligned, N try|tries` (AA, fmt `dplt`): one line per attempt batch; rate / lanes = DPCD 100h / 101h as the source wrote them, lane bits = DPCD 202h / 203h, aligned = 204h bit 0 after the last pattern step; tries = attempts since the last line (3+).
+  - EXINT0 (`RL6449_Series_DP_INT.c`, `AWTO_DPLT_*` in `ScalerCommonSyncCommonInclude.h`) fills `isr_g_pucAwtoDpLt`; `AwtoDpLtPoll` (sync.c, once per awake pass) writes the line when the source ended the attempt (pattern 0) or went quiet for `AWTO_DPLT_IDLE_MS` (DP 1.4 EQ loop 5 x 16 ms x 1.25).
+  - A new attempt = pattern 1 after any other pattern.
+- `D1 DP link down` (FA 14) is written for the first link-down of a streak; repeats within `AWTO_DP_DOWN_GAP_MS` (265 ms x 1.25) are counted into `D1 DP link down:<span>ms span, N more` (FA 21, fmt `msn`) when the streak ends.
+- `D1 DP DPCD 2200h reads:N` (FA 22): source reads of the extended receiver cap, one line when they stop. DPCD 000-00Fh and EDID over AUX are served by hardware without an interrupt: not counted (E7 `EDID read` = the D1 DDC latch).
+- Cost: XDATA 13 B + 12 B, per pass one poll call, EXINT0 3 DPCD reads per pattern step during training.
+
 ## Main-loop stage timing (#311: where a slow pass goes; no behaviour change)
 - `AWTO_PSTG(id)` (RL6449_Project.h) after each stage of `SysMainPass` (SysMain.c; the pass body moved out of `main()`: common bank full) and after the sub-calls of the console open (`AwtoDiagConsole`, `osd_tc_open`, `AwtoTextOpen`). `AwtoPassStamp` (sync.c, pinned common) reads the Timer2 ms counter (`usT2Isr`, re-read when torn); under `AWTO_PSTG_NOTE_MS` (4 ms) it only stores the stamp.
 - A segment >= `AWTO_PSTG_SLOW_MS` (20 ms, `#ifndef` constant, `-D` overrides; no registry row: XDATA / NVRAM) writes `slow pass stage <name> took Nms in <STATE> (#C)` (id 96, arg = stage id, value = state << 24 | per-boot count << 16 | ms). The count makes every line unique: it never collapses. State = system state when the segment ended.

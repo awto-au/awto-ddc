@@ -261,6 +261,15 @@ extern __xdata BYTE isr_g_ucAwtoLtIdx;
 #define AWTO_LT_LOG_V(id, v)
 #endif
 
+// #506 DP Rx1 training record (EXINT0): step = pattern the source wrote (DPCD 102h [1:0]); fields RL6449_Project.h AWTO_DPLT_*
+#define AWTO_DPLT_REG(f)            isr_g_pucAwtoDpLt[AWTO_DPLT_##f]
+#define AWTO_DPLT_WRITE(pat)        {if(((pat) == _DP_TRAINING_PATTERN_1) && (AWTO_DPLT_REG(PAT) != _DP_TRAINING_PATTERN_1)) {AWTO_DPLT_REG(ATT)++; AWTO_DPLT_REG(MAXPAT) = 0; AWTO_DPLT_REG(DONE) = 0;}\
+                                     if((pat) > AWTO_DPLT_REG(MAXPAT)) {AWTO_DPLT_REG(MAXPAT) = (pat);}\
+                                     AWTO_DPLT_REG(PAT) = (pat); AWTO_DPLT_REG(RATE) = g_pucDpRxLinkRate_P(_DP_RX1_PORT_INDEX); AWTO_DPLT_REG(LANES) = g_pucDpRxLaneCount_P(_DP_RX1_PORT_INDEX);}
+#define AWTO_DPLT_STEP(pat)         {if((pat) == _DP_TRAINING_PATTERN_END) {AWTO_DPLT_REG(DONE) = 1; AWTO_DPLT_REG(PASS) = ((GET_DP_RX1_LINK_TRAINING_STATUS() == _DP_NORMAL_TRAINING_PATTERN_2_PASS) || (GET_DP_RX1_LINK_TRAINING_STATUS() == _DP_FAKE_TRAINING_PATTERN_2_PASS) || (GET_DP_RX1_LINK_TRAINING_STATUS() == _DP_NORMAL_LINK_TRAINING_PASS) || (GET_DP_RX1_LINK_TRAINING_STATUS() == _DP_FAKE_LINK_TRAINING_PASS) || (GET_DP_RX1_LINK_TRAINING_STATUS() == _DP_NORMAL_TRAINING_PATTERN_END_REBUILD_PHY)) ? 1 : 0;} else {AWTO_DPLT_REG(S202) = ScalerDpRx1GetDpcdInfo_EXINT0(0x00, 0x02, 0x02); AWTO_DPLT_REG(S203) = ScalerDpRx1GetDpcdInfo_EXINT0(0x00, 0x02, 0x03); AWTO_DPLT_REG(S204) = ScalerDpRx1GetDpcdInfo_EXINT0(0x00, 0x02, 0x04);}\
+                                     AWTO_DPLT_REG(SEQ)++;}
+#define AWTO_DPLT_CAP_READ()        {if(AWTO_DPLT_REG(CAP) != 0xFF) {AWTO_DPLT_REG(CAP)++;}}
+
 #ifndef AWTO_DPCD_PROBE
 #define AWTO_DPCD_PROBE 0
 #endif

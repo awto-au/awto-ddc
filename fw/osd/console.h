@@ -265,6 +265,7 @@ void AwtoPutPart(BYTE ucMs);
 void AwtoPutPins(BYTE ucCh, BYTE ucLv);
 void AwtoPutVisit(BYTE ucArg);
 void AwtoPutSlink(BYTE ucArg);
+void AwtoPutDplt(BYTE ucArg);
 
 // osd_cards.c
 extern __xdata WORD s_usCardOpenMs;

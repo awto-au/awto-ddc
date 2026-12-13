@@ -2009,6 +2009,36 @@ extern __xdata unsigned int g_usAwtoSyncMs;        // time to sync of the pictur
 extern unsigned char AwtoSdKind(unsigned char ucPort);    // 0 DVI, 1 HDMI 1.4 (TMDS 1:10), 2 HDMI 2.0 (1:40), AWTO_SD_KIND_DP
 #define AWTO_SD_KIND_DP                                         3
 extern volatile __xdata unsigned char isr_g_ucAwtoDpLtN;
+// #506 DP Rx1 training record: EXINT0 writes (ScalerCommonSyncCommonInclude.h AWTO_DPLT_*), AwtoDpLtPoll (sync.c) logs FA 20 / 21 / 22
+#define AWTO_DPLT_RATE                                          0       // DPCD 100h as the source wrote it
+#define AWTO_DPLT_LANES                                         1       // DPCD 101h [4:0]
+#define AWTO_DPLT_S202                                          2       // DPCD 202h / 203h / 204h after the last pattern step
+#define AWTO_DPLT_S203                                          3
+#define AWTO_DPLT_S204                                          4
+#define AWTO_DPLT_STATUS                                        5       // reserved
+#define AWTO_DPLT_MAXPAT                                        6       // highest pattern of this attempt (1 = CR only, 2+ = EQ reached)
+#define AWTO_DPLT_PAT                                           7       // last pattern the source wrote (0 = ended)
+#define AWTO_DPLT_ATT                                           8       // attempts started (free running)
+#define AWTO_DPLT_SEQ                                           9       // bumped at every step
+#define AWTO_DPLT_DONE                                          10      // 1 = the source ended the attempt (pattern 0)
+#define AWTO_DPLT_CAP                                           11      // source reads of DPCD 2200h (extended receiver cap), saturating
+#define AWTO_DPLT_PASS                                          12      // 1 = the attempt ended with a passing status
+#define AWTO_DPLT_N                                             13
+#define AWTO_DPLT_PAT_EQ                                        2       // DPCD 102h [1:0] training pattern 2: the EQ phase
+extern volatile __xdata unsigned char isr_g_pucAwtoDpLt[AWTO_DPLT_N];
+// FA 20 arg = lanes | result << 3 | attempts (3+) << 6
+#define AWTO_DPLT_R_OK                                          0
+#define AWTO_DPLT_R_CR_FAIL                                     1
+#define AWTO_DPLT_R_EQ_FAIL                                     2
+#define AWTO_DPLT_R_CR_STOP                                     3       // no end by the source, silent for AWTO_DPLT_IDLE_MS, only pattern 1 seen
+#define AWTO_DPLT_R_EQ_STOP                                     4
+// Silence that ends an attempt: DP 1.4 EQ loop = 5 tries x 16 ms max AUX_RD_INTERVAL = 80 ms, x 1.25
+#define AWTO_DPLT_IDLE_MS                                       100
+// Link-down repeats within this gap are one streak: the dock's retry period 265 ms (#506) x 1.25
+#define AWTO_DP_DOWN_GAP_MS                                     330
+#define AWTO_SYNC_EV_DPTRAIN                                    0xAA    // #506 D1 training attempt: arg = lanes | result << 3 | attempts (3+) << 6, value = DPCD 100h << 24 | 202h << 16 | 203h << 8 | 204h (fmt dplt)
+#define AWTO_DPLT_LINE_DOWN                                     0x21    // FA arg: D1 link-down repeats of a streak, value = count << 16 | span ms (fmt msn)
+#define AWTO_DPLT_LINE_CAP                                      0x22    // FA arg: the source read DPCD 2200h (extended receiver cap), value = reads since the last line
 #define AWTO_SD_PHY_BEGIN()                                     { if((isr_g_ucTMDSRxPhyPend[0] | isr_g_ucTMDSRxPhyPend[1]) != 0) { AwtoSdPhy(0); } }
 #define AWTO_SD_PHY_END()                                       AwtoSdPhy(1)
 #define AWTO_SD_TICK()                                          { if((g_ucAwtoSdFlags & AWTO_SD_F_HEALTH) != 0) { AwtoSdTick(); } }

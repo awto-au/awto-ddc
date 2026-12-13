@@ -126,6 +126,19 @@ def sync_link(a: int, v: int) -> str:
             f"scrambling bit {f & 1}, errors {e[0]}/{e[1]}/{e[2]}, {after}")
 
 
+DPLT_RESULT = ("trained", "failed at CR", "failed at EQ", "stopped in CR", "stopped in EQ")
+
+
+def sync_dplt(a: int, v: int) -> str:
+    """fmt dplt (#506; firmware copy: fw/osd/log_fmt.c AwtoPutDplt): arg = lanes | result << 3 | attempts (3+) << 6,
+    value = DPCD 100h (rate the source wrote) << 24 | 202h << 16 | 203h << 8 | 204h (nibble per lane: bit 0 CR, 1 EQ, 2 symbol lock; 204h bit 0 aligned)"""
+    n, res = a & 7, DPLT_RESULT[min((a >> 3) & 7, 4)]
+    r = v >> 24
+    cnt = [sum(((v >> (16 if i < 2 else 8)) >> (4 * (i % 2)) >> k) & 1 for i in range(n)) for k in range(3)]
+    return (f"{DP_RATE.get(r, f'{r:02X}')} x{n} {res}, lanes CR {cnt[0]}/{n} EQ {cnt[1]}/{n} lock {cnt[2]}/{n}, "
+            f"{'aligned' if v & 1 else 'not aligned'}, {_sat(a >> 6, 3)} {'try' if a >> 6 == 1 else 'tries'}")
+
+
 def sync_visit(a: int, v: int) -> str:
     """fmt visit (firmware copy: fw/osd/log_fmt.c AwtoPutVisit): arg bit 7 = reached (bit 0 predetect on, bit 1 cable detected), else left
     (bit 2 predetect seen, bit 1 port disabled, bit 3 dwell re-armed); value = predetect edges << 24 | port << 16 | ms on the port"""
@@ -157,6 +170,8 @@ def value(fmt: str, arg: int, v: int) -> str:
         return SRC.get(v, str(v))
     if fmt == "visit":
         return sync_visit(arg, v)
+    if fmt == "dplt":
+        return sync_dplt(arg, v)
     if fmt == "ms3":                                     # #216 three parts' ms from bit 23, 255 = "255+" (console AwtoPutPart)
         return "/".join(f"{b}+" if b == 255 else str(b) for b in ((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF))
     if fmt == "ms4":                                     # #497 four parts' ms, part 0 in bits 31..24 (console case 39)
