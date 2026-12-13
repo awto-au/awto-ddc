@@ -81,7 +81,7 @@ def main() -> int:
         def push(m_, r):
             if (r["a1"] & 0xFF) == EV_SEL:
                 evs.append(((r["a2"] & 0xFF), round(bus.now(), 3)))
-            elif (r["a1"] & 0xFF) == EV_CONSOLE:
+            elif ((r["a1"] & 0xFF) == EV_CONSOLE) and ((r["a2"] & 0xFF) == 0):     # arg 0 = open started; arg 1 = stepped open done (#463)
                 evs.append((EV_CONSOLE, round(bus.now(), 3)))
                 con_modes.append(bus.mode_state())         # mode state at the open: 3 = ACTIVE
 

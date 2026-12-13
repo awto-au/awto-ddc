@@ -192,6 +192,32 @@ void osd_tc_b_show(void)
 // Map + palette + font: blank cells get the font's width (a part-written row keeps blanks; at Rotate 180, map mirrored, they
 // come before its text, and blanks of another width shifted it sideways, Dan's photo 2026-11-13).
 // Three parts, one per main-loop pass in the stepped console open (#311): map, palette, font.
+// Blank cells of a new map, written in AWTO_MAP_CHUNK cells per call (#463): ~1/4 of the console map each pass
+__xdata BYTE g_ucAwtoMapDefer;
+static __xdata WORD s_usMapAt, s_usMapLeft;
+static __xdata BYTE s_ucMapB0, s_ucMapCol;
+
+void AwtoMapCellsDefer(BYTE ucB0, BYTE ucColor, WORD usCells)
+{
+    s_usMapAt = g_usFontSelectStart;
+    s_usMapLeft = usCells;
+    s_ucMapB0 = ucB0;
+    s_ucMapCol = ucColor;
+}
+
+BYTE osd_tc_map_cells(void)                     // next chunk; non-zero while cells are left
+{
+    WORD usN = (s_usMapLeft > AWTO_MAP_CHUNK) ? AWTO_MAP_CHUNK : s_usMapLeft;
+
+    if(usN != 0)
+    {
+        ScalerOsdCharCommandAllByteSeries(s_usMapAt, s_ucMapB0, 0, s_ucMapCol, usN);
+        s_usMapAt += usN;
+        s_usMapLeft -= usN;
+    }
+    return (s_usMapLeft != 0);
+}
+
 static void osd_tc_open_map(BYTE ucChars, BYTE ucLines, BYTE ucFont)
 {
     AwtoOsdEnsure();
@@ -204,6 +230,7 @@ static void osd_tc_open_map(BYTE ucChars, BYTE ucLines, BYTE ucFont)
     OsdFuncCloseWindow(_OSD_WINDOW_ALL);
     SET_OSD_DOUBLE_SIZE(GET_OSD_NVRAM_DOUBLE_SIZE());
     OsdFuncApplyMap(WIDTH(ucChars), HEIGHT(ucLines), COLOR(0, 0), osd_font_cw(ucFont));
+    g_ucAwtoMapDefer = 0;
     AWTO_PSTG(AWTO_PSTG_CON_MAP);
     AwtoOsdOrient(HEIGHT(ucLines));                                                            // also: roll-up (viewport scroll) off
     AWTO_PSTG(AWTO_PSTG_CON_ORIENT);
@@ -236,6 +263,7 @@ void osd_tc_open_part(BYTE ucPart, BYTE ucChars, BYTE ucLines, BYTE ucFont)
 {
     if((ucPart == 0) || (ucPart == 0xFF))
     {
+        g_ucAwtoMapDefer = (ucPart == 0);       // the stepped open: cells follow in osd_tc_map_cells passes
         osd_tc_open_map(ucChars, ucLines, ucFont);
     }
     if((ucPart == 1) || (ucPart == 0xFF))

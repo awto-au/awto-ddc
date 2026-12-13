@@ -100,18 +100,21 @@ def shot(s: W.Sim, name: str, out: Path) -> int:
     for r in s.con_rows(ht(s)) + s.con_rows(ht(s), whole=False, ep_abs=0):       # a start row shown may be older than the 88-line ring window (DDR index 0 = the boot)
         want.setdefault(W.norm(r["text"]), set()).add((r["real"], SL.fmt_delta(r["delta"]), r["start"]))
     lay = M.layout_rows(st, M.frame_geometry(st))
-    bad, rules, n = [], 0, 0
+    bad, rules, n, prev = [], 0, 0, ""
     for r, lr in zip(t[1:], lay[1:]):
         r = r[W.LOG_COL:]
         m = W.HEAD.match(r)
         if not m:
             continue
         body = r[m.end():].rstrip()
+        after_cut, prev = ("lines not shown" in prev), body      # the row under a cut-off marker has no delta: its predecessor is not shown (#463)
         rule = W.RULE.match(body)
         txt = W.norm(rule.group(1) if rule else body)
         if txt not in want:
             continue                                     # a wrapped first row (its text is a prefix): con_wrap_sim checks those
         n += 1
+        if after_cut and m.group(2).strip() == "":
+            want[txt] = {(a, m.group(2), c) for a, _b, c in want[txt]}
         if (m.group("real"), m.group(2), bool(rule)) not in want[txt]:
             bad.append(f"{m.group('real')!r} {m.group(2)!r} rule {bool(rule)} vs ring {sorted(want[txt])}: {txt[:50]}")
         if rule:

@@ -10,9 +10,8 @@ UserCommonNVRamSystem	0xd700	743	85
 ScalerCec	0xd700	828	83
 RL6449_Series_TMDSRx2	0xd700	911	80
 ScalerDisplayDPTx	0xd700	991	78
-text_layer	0xd700	1069	71
+console	0xd700	1069	68
 ScalerMeasure	0xd700	1140	67
-console	0xd700	1207	67
 ScalerCommonTimerFunction	0xd700	1274	64
 awto_nvram_nvram	0xd700	1338	64
 console_log	0xd700	1402	64
@@ -23,6 +22,7 @@ diag	0xd700	1652	55
 awto_settings_vcp	0xd700	1707	52
 delaycal	0xd700	1759	51
 awto_arith_arith	0xd700	1810	50
+info_card	0xd700	1860	6
 ScalerSync	0xd700	1908	48
 awto_osd_font	0xd700	1956	43
 monitor	0xd700	1999	43
@@ -132,9 +132,9 @@ SysAudio	0xe380	155	1
 SysCec	0xe380	156	1
 __ovl	0xe380	157	1
 flash_screen	0xe380	158	1
-info_card	0xe380	159	1
 osd_rot	0xe380	160	1
 ScalerDPRx1_SeptPhy	0xe380	161	60
+text_layer	0xe580	0	78
 sync	0xe780	37	807
 ScalerCommonDebug	0xe780	844	363
 awto_settings_settings	0xe780	1207	327

@@ -129,7 +129,14 @@ void OsdFuncApplyMap(BYTE ucWidth, BYTE ucHeight, BYTE ucColor, BYTE ucCellW)   
         ucTmp = AWTO_OSD_CHAR_1BIT_W(ucCellW);
     }
 
-    ScalerOsdCharCommandAllByteSeries(g_usFontSelectStart, ucTmp, 0, ucColor, (WORD)ucWidth * ucHeight);
+    if(g_ucAwtoMapDefer != 0)                   // awto: the stepped console open writes the blank cells in chunks, one per pass (#463)
+    {
+        AwtoMapCellsDefer(ucTmp, ucColor, (WORD)ucWidth * ucHeight);
+    }
+    else
+    {
+        ScalerOsdCharCommandAllByteSeries(g_usFontSelectStart, ucTmp, 0, ucColor, (WORD)ucWidth * ucHeight);
+    }
 
     g_ucOsdWidth = ucWidth; // for calculation (unit: word count)
     g_ucOsdHeight = ucHeight;

@@ -421,6 +421,8 @@ __xdata BYTE g_ucAwtoConStep;                   // 0 idle, else the next step (1
 #ifndef AWTO_CON_INIT_STEPS
 #define AWTO_CON_INIT_STEPS 0                   // steps run inside AwtoBootConsole (#311: 4 = console done ~0.6 s but ACTIVE +200 ms); 0 = one step per pass
 #endif
+static __xdata BYTE s_ucConMapMore;             // the map's blank cells are still being written (step 3 repeats)
+static_assert(AWTO_CON_STEPS == 10 + (AWTO_CON_COLS * (AWTO_CON_ROWS + 1) + AWTO_MAP_CHUNK - 1) / AWTO_MAP_CHUNK, "AWTO_CON_STEPS = 10 steps + the map cell chunks");
 static __xdata WORD s_usConStepMs;              // AwtoMs() at the start, for the 'console open done' line
 __xdata BYTE s_ucCardPend;               // a card asked while the stepped open runs: message + 1, shown when it is done (#357)
 #define AWTO_CON_STEP_BEGIN()   { isr_g_stAwtoDiag.ucHold |= AWTO_HOLD_POPUP; s_usConStepMs = (WORD)AwtoMs(); g_ucAwtoConStep = 1; }   // from now nothing disables the OSD under the open
@@ -434,8 +436,15 @@ void AwtoConStepRun(void)
         ucS = 1;                                // another screen replaced the map: start over
     }
     g_ucAwtoConStep = ucS + 1;
+    if((ucS == 3) && (s_ucConMapMore != 0))
+    {
+        s_ucConMapMore = osd_tc_map_cells();    // the map's blank cells, a chunk per pass (#463)
+        g_ucAwtoConStep = 3;
+        return;
+    }
     if(ucS == 1)
     {
+        s_ucConMapMore = 0;
         menu_close();
         AwtoSaverTaken();                       // the hold blocks OsdDispDisableOsd: the console ends a boot splash itself (its stop closed the OSD at ACTIVE, #357)
         OsdDispDisableOsd();
@@ -446,6 +455,7 @@ void AwtoConStepRun(void)
         AwtoTextOpenInit(AWTO_CON_COLS);
         g_ucAwtoMapBAsk = 1;
         osd_tc_open_part(0, AWTO_CON_COLS, AWTO_CON_ROWS + 1, AwtoDiagFont(AWTO_CON_FONT));
+        s_ucConMapMore = 1;
     }
     else if(ucS == 3)
     {
@@ -613,6 +623,10 @@ void AwtoSyncConPoll(void)
     {
         return;                                 // every episode ends in one of the settled modes (search time-outs); lost picture: at once (#489)
     }
+    if(g_ucAwtoInfoStep != 0)
+    {
+        return;                                 // the info card is being drawn: the open would disable it
+    }
     if((d_s_ucConOpen != 0) && (AwtoConLost() == 0))
     {
         BYTE ucP = d_s_ucConOpen;                 // open since power-on: display setting's panel cycle blanks the OSD;
@@ -640,7 +654,8 @@ void AwtoSyncConPoll(void)
     AwtoLap(AWTO_PH_OSD, 3);
     AwtoPhasePush(AWTO_PH_OSD);
     AwtoSyncPush(AWTO_SYNC_EV_CONSOLE, 0, 0);
-    AwtoDiagConsole(1);                         // its log backfills the episode (AwtoConLogInit)
+    osd_tc_b_keep(g_ucAwtoMapB);                // a map B card stays through the open (#357); the last step ends the keep
+    AWTO_CON_STEP_BEGIN();                      // stepped as at power-on, one bounded pass per step (#463); the log backfills the episode
 }
 
 #if(_AWTO_BOOT_PANEL_EARLY == _ON)
@@ -719,6 +734,11 @@ void AwtoOsdSyncPoll(void)
         {
             return;
         }
+    }
+    if(g_ucAwtoInfoStep != 0)
+    {
+        AwtoInfoCardStep();                     // info card: one item this pass (#463); the console draw is paused while map B is drawn
+        return;
     }
     if(d_s_ucConOpen != 0)
     {

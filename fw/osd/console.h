@@ -6,6 +6,7 @@
 // awto OSD screens on the text layer: diagnostic console, debug pop-up (#34), message cards (#124), source selector (#134),
 // backlight bar (#132), key test (#39), GPIO table (#139), watchdog panel (#131), NVRAM flush line (#151).
 extern void osd_tc_open(BYTE ucChars, BYTE ucLines, BYTE ucFont);
+extern BYTE osd_tc_map_cells(void);
 extern void osd_tc_open_part(BYTE ucPart, BYTE ucChars, BYTE ucLines, BYTE ucFont);
 extern void osd_tc_bar(BYTE ucWin, WORD usX0, WORD usY0, WORD usX1, WORD usY1, BYTE ucColour);
 extern void osd_tc_place(BYTE ucH, BYTE ucV, BYTE ucBig);
@@ -274,6 +275,7 @@ void AwtoCardShow(void);
 
 // info_card.c
 void AwtoInfoCard(void);
+void AwtoInfoCardStep(void);                    // one item of the info card per main-loop pass (#463)
 
 // selector.c
 extern __xdata WORD s_usSrcPoll;
