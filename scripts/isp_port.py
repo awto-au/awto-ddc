@@ -90,13 +90,14 @@ def main() -> int:
                   f"RESULT=0x{r['fres']:06x}")
         P.log(f"IIC engine: FF22 ch_sel {ch} = {CH.get(ch, '?')}, FF23 slave 0x{slave:02x} (7-bit 0x{slave >> 1:02x})")
         hw = [k for k, r in rx.items() if r["scdc21"] & 1 or r["scdc20"] & 3]
-        verdict = f"ACTIVE PORT (HW SCDC): {' + '.join(hw) if hw else 'NONE SCRAMBLED'}"
+        verdict = (f"HDMI 2.0 scrambling (SCDC) on: {' + '.join(hw)}" if hw else
+                   "HDMI 2.0 scrambling (SCDC) off on every HDMI port (no 4K60 HDMI signal; 1080p, DP and no signal look the same)")
         P.log(verdict)
         if a.draw:
             L = [("h", "AWTO PORT CHECK (ISP)"),
                  ("kv", f"UNIT|{a.serial}"),
                  ("kv", f"FIRMWARE|{a.tag.upper() or '?'}"),
-                 ("kv", f"HW ACTIVE|{' + '.join(hw) if hw else 'NONE'} (SCDC SCRAMBLE)"),
+                 ("kv", f"HDMI2 SCRAMBLING|{' + '.join(hw) if hw else 'OFF ON ALL PORTS'}"),
                  ("kv", f"FW PORT|{PORTS.get(fw_port, '?')}"),
                  ("kv", f"DEBUG IIC|{CH.get(ch, '?')} SLAVE 0X{slave >> 1:02X}")]
             for k, r in rx.items():
