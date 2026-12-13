@@ -693,7 +693,7 @@ FW_FIXED_S = 3.0                         # orientation probe, header, struct pol
 WR_PAGES_OFF = VF_BYTES + 2 * 2          # g_stAwtoVf.usWrPages (VF_WR_FIELDS[2]): the poll's progress counter
 # no page programmed for this long while the run reads RUN = stalled: a sector retry (2 erases at tSE max) + one byte-path page, x1.25, + one poll period
 STALL_S = round(FW_MARGIN * (2 * (SE_MAX_S + FW_REC_S) + PAGE_B * TBP_MAX_S) + POLL_IMAGE_S, 2)
-ISP_RESCUE = "ISP rescue needed: ./dev.py flash --unit {unit} --full"
+ISP_RESCUE = "ISP rescue needed: ./dev.py flash --reason rescue --unit {unit} --full"
 
 
 def parse_vf(b: bytes) -> dict:

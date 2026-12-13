@@ -32,7 +32,7 @@ Status 2026-11-18. Seen on unit 3 (Dan: "looked great").
 - Picture of old vs new, upright and Rotate 180, in the sim: `python scripts/flash_screen_pic.py OLD.bin NEW.bin` (`tmp/flash_screen_pic.png`). Rotate 180: text and Pac-Man turned, mouth to the left, as the panel is mounted.
 - Dry run of the screen without a flash: `python scripts/flash_screen.py test --bus 11`.
 
-## Screen cost (2026-11-20, `dev.py flash --full`, 224 sectors, gated images, main 505a3fd)
+## Screen cost (2026-11-20, `dev.py flash --reason dan-asked --full`, 224 sectors, gated images, main 505a3fd)
 
 - Old = origin/main (72 x 72 px Pac-Man, mouth every 2 sectors, text per sector, DP duty cap 10 %), new = static 36 x 36 px Pac-Man + text at most 1 x / s, off = new image with `AWTO_FLASH_SCREEN_OFF=1`.
 - Seconds of `rtd_flash_image` total (`DONE:` line); in brackets the `screen` bucket of its time split. One run per variant, units flashed in parallel; repeats where listed.

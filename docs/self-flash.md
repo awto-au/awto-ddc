@@ -122,7 +122,7 @@ Rejected:
 
 ## 8. Test plan (unit 3 only, `scripts/devices.json` test unit)
 
-Preconditions: debug link off (`scripts/dbg_link.py off 11`); known-good image archived (`build-debris/images/`) and its manifest; HDMI DDC cable + `./dev.py flash --unit 3 --bus 11` (burst, 1 MHz) ready as ISP recovery; relay does not feed unit 3 (`hass_power.py cycle`); rest mode after each step (unit 3 at 4K60). Hardware flashes of the test image through the normal gated path.
+Preconditions: debug link off (`scripts/dbg_link.py off 11`); known-good image archived (`build-debris/images/`) and its manifest; HDMI DDC cable + `./dev.py flash --reason dan-asked --unit 3 --bus 11` (burst, 1 MHz) ready as ISP recovery; relay does not feed unit 3 (`hass_power.py cycle`); rest mode after each step (unit 3 at 4K60). Hardware flashes of the test image through the normal gated path.
 
 - T0 read-only: firmware reads a code sector through FF7B and returns CRC over DDC/CI; compare with the ISP dump CRC. Measures read path and CRC-16 speed.
 - T1 spare sector: erase + program + verify the retired sector 0xFE000 with a pattern (0xFD000 is the device manifest, do not touch); check SR = 0x9C afterwards; time each halt (Timer2 ticks, FFEA pokes); screen shown and animated during the loop; DDC/CI behaviour during halts (NAK pattern).

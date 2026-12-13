@@ -353,7 +353,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 
 ### Hardware procedure for the stage 3 run (unit 3 only, needs Dan's OK; nothing is written to flash by the command)
 1. `./dev.py health --unit 3` = 13 / 13; unit on the main image (rotate 180).
-2. Flash the gated stage 3 image incrementally over NVIDIA DP-3: `./dev.py flash --unit 3 tmp/fw/<image>.bin` (34 sectors / 161 pages differ from the running 8e0703fb image: the common sector of every bank + bank 14; the tool prints its own projection first, [estimate] 3-6 min at #380 speeds); the unit shows the flash screen meanwhile. Afterwards health 13 / 13, `disp_rotate` still 180, host time re-sent.
+2. Flash the gated stage 3 image incrementally over NVIDIA DP-3: `./dev.py flash --reason dan-asked --unit 3 tmp/fw/<image>.bin` (34 sectors / 161 pages differ from the running 8e0703fb image: the common sector of every bank + bank 14; the tool prints its own projection first, [estimate] 3-6 min at #380 speeds); the unit shows the flash screen meanwhile. Afterwards health 13 / 13, `disp_rotate` still 180, host time re-sent.
 3. `./dev.py video-flash --unit 3 fw --sectors 1,2,3`: frame mode 0x0C, flash frame on the screen, freeze, test cmd 0x12, poll `g_stAwtoVf`, restore; expect state 2, sectors 3, pages 48, sectors ok 3, lost 0; screen time ~3-5 s (hold limit is computed and printed). Sync lines: `./dev.py diag --sync` (`flash frame check` rows).
 4. Optional second run, whole image: `--sectors all` (3 201 page records, ~14 s of flash frame on screen).
 5. Restore: the tool unfreezes, sets test cmd 0x0D (SDK memory mode) and clears the console; confirm health 13 / 13, `disp_rotate` 180, port B / A untouched. Reflash of the normal image is not needed (the test command is inert unless called).
@@ -381,7 +381,7 @@ The earlier "the hardware ISP slave always works" holds for HDMI DDC only. Over 
 ### Two write paths
 - SDK path (0x13): `UserCommonFlashErasePage` / `UserCommonFlashWrite` / `ScalerFlashReadSR`; on MX25L8006E `AwtoFlashWren` / `AwtoFlashWrDis` (ScalerCommonNVRam.c) only gate FF6D, no WRSR (block protect off; SE / PP get WREN from the engine); boot `AwtoFlashOpenBoot` writes SR = 0 once if BP is set, slow SPI clock (`AwtoFlashWrBegin`). `ScalerFlashWrite` runs WREN / WRDis twice per 256 B page (an empty second page iteration).
 - Bank-14 engine (0x14 / 0x15): re-coded in bank 14 (`Vfu*`): SE + WIP poll, FF7B byte programs (the page engine FF70 / FF6F prog_en started from the MCU hung unit 3, #403 2026-12-02), EA = 0 for the whole write phase; calls only bank 14 + the common area (bank 14's own common copy is never written). No sync push / SDK call / AwtoMs inside; time from TF2 polls (Timer2 1 ms). Checked from the listing: callees = `Vf*` (bank 14), `AwtoMs` / `AwtoWdtPoke` / runtime library (common).
-- Image write failed after an erase -> `VfuHalt`: WDT poked, LED slow blink, EA = 0 for ISP rescue (`dev.py flash --unit 3 --full`); no reset onto a mixed image.
+- Image write failed after an erase -> `VfuHalt`: WDT poked, LED slow blink, EA = 0 for ISP rescue (`dev.py flash --reason rescue --unit 3 --full`); no reset onto a mixed image.
 
 ### Flash mode (Dan 2026-12-02)
 - `g_ucAwtoFlashMode`, set at the write-run start (pre-pass included: no mode set may unfreeze the frame), cleared in `VfFinish` (every exit).
@@ -565,7 +565,7 @@ Design (Dan): ISP writes once a minimal sector 0 (boot stub) and a stand-alone r
 - Host (`video_flash_check`):
   - Hold limit: no record pre-pass unless `--verify`; + one sector retry.
   - Stall: while state = RUN, `usWrPages` is polled; no change for `STALL_S` (2 erases at tSE max + 1 byte-path page, x 1.25, + one poll) = stall.
-  - On failure: `UNIT STATE:` line (refused before erase / halted after erase at sector X / no answer) and `ISP rescue needed: ./dev.py flash --unit N --full` when the flash is mixed; `dev.py` marks the flash record invalid and logs FATAL.
+  - On failure: `UNIT STATE:` line (refused before erase / halted after erase at sector X / no answer) and `ISP rescue needed: ./dev.py flash --reason rescue --unit N --full` when the flash is mixed; `dev.py` marks the flash record invalid and logs FATAL.
 
 ## 16. Install overhead: device manifest in the frame, one-command arm (Dan 2026-12-02, #403; offline, not on hardware)
 Before (hardware, 14-19 changed sectors): 35-38 s per install = firmware write ~2 s + ISP manifest step 12-15 s (`rtd_flash_image --manifest-only`: final CRC 4.7 s, manifest 2.8 s, ISP enter / exit) + ~9 s host set-up before the frame.
