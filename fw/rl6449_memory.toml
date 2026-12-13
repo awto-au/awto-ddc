@@ -7,7 +7,7 @@ banks       = 16           # 1 MB flash
 code_banks  = 15           # banks 0-14 may hold code: dev layout spreads over all, release uses the fewest that fit (image ends with the last used bank; above: not flashed); 15 = NVRAM / manifest / spare (#44)
 common_end  = 0x2800       # [0, common_end) copied into every bank image
 vectors_end = 0x53         # vectors 0..9 (0x03 + 8n, 3 B each)
-resid_end   = 0x890        # common bytes kept for vectors / HOME / GSINIT / library / XINIT before pinned areas (#209)
+resid_end   = 0x920        # common bytes kept for vectors / HOME / GSINIT / library / XINIT before pinned areas (#209)
 bank_reg    = 0xFFFF       # XDATA bank-select register
 
 [[code.reserved]]          # fixed debug-message block, never code (#56); fixed at the top of bank 9 so both layouts (release >= 10 banks) share it; fw_build fails if the table outgrows it
