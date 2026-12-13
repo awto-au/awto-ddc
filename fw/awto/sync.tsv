@@ -162,6 +162,7 @@ C0	05	vport	picture lost on %
 11	*	harg	panel:state change % (not a listed transition)	warning
 12	00	-	panel:no eDP-1 HPD within T2, link training anyway	warning
 12	01	-	eDP-1:link training FAIL	error
+12	05	-	eDP-1:link training clock recovery stopped at the 10 loop limit	error
 12	02	-	panel VDD pin off, written outside the panel machine	warning
 12	12	-	panel VDD pin on, written outside the panel machine	warning
 12	22	-	panel VDD pin off again (already off), written outside the panel machine	warning

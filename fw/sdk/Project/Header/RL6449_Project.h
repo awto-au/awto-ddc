@@ -2050,6 +2050,7 @@ extern unsigned long AwtoTmdsIdleKhz(unsigned char ucPage);
 extern __xdata unsigned char g_ucAwtoSyncPwr;
 #if(_AWTO_PS_WAKE == _ON)
 extern __xdata unsigned char g_ucAwtoPsWakeCon;
+extern unsigned char AwtoPsWakePortTake(void);                // port of the trigger that woke the monitor (0 = none), cleared on read (#510)
 extern void AwtoPsWakePoll(void);
 extern void AwtoPsWakeArm(void);
 extern void AwtoPsWakeReset(void);
@@ -2089,6 +2090,7 @@ extern unsigned char AwtoPortSearchSkip(unsigned char ucPort);   // 1 = the auto
 #define AWTO_PORT_SEARCH_GATE(idx)                              { BYTE ucAwtoP = GET_INPUT_PORT(GET_INPUTPORT_TYPE(idx)); if(AWTO_PORT_OFF(ucAwtoP) || (AwtoPortSearchSkip(ucAwtoP) != 0)) { AwtoPortSkipSearch(); } }
 #else
 #define AwtoPortClass(p)                                        2
+#define AwtoPsWakePortTake()                                    0
 #define AWTO_PORT_SEARCH_GATE(idx)                              { if(AWTO_PORT_OFF(GET_INPUT_PORT(GET_INPUTPORT_TYPE(idx)))) { AwtoPortSkipSearch(); } }
 #endif
 extern __xdata unsigned char g_ucAwtoConAuto;  // the open console opened itself: SOURCE closes it for the selector (#132)
@@ -2253,6 +2255,8 @@ extern unsigned char g_pucSourceSearchPriority[];
 #define AWTO_PNL_X_VDD                                          2       // 2 + resource: written outside the machine
 #define AWTO_PNL_X_BL                                           3
 #define AWTO_PNL_X_PWM                                          4
+#define AWTO_PNL_X_LTCAP                                        5       // eDP link training stopped at the TP1 loop limit (AWTO_DPTX_TP1_MAX_LOOPS)
+#define AWTO_DPTX_TP1_MAX_LOOPS                                 10      // DP spec clock recovery: 10 TP1 loops, then the link fails (the SDK loop had no bound)
 #define AWTO_PNL_X_ON                                           0x10    // pin args (X_VDD / X_BL): + level on
 #define AWTO_PNL_X_SAME                                         0x20    // pin args: + no edge (written to the level it had)
 // #162 s3b panel requests: UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(event, AWTO_PNL_BY_*)), who in bits 7..2

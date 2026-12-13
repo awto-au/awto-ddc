@@ -5,9 +5,9 @@
 #resid_end 0x920
 #stubs 39
 # kind	name	region	offset	slot    (dev layout: scripts/sdcc_layout.py; region C = common, n = bank n)
-const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1471	11	0x404b	18
+const	_AwtoDdcRequest_tAwtoDdcFwStr_30000_1472	11	0x404b	19
 const	_OperationFactoryTable	13	0x93ca	827
-const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1449	C	0x23a5	90
+const	_UserInterfaceGetOverScanStatus_tusOverscanEnTable_10000_1450	C	0x23a5	90
 const	___str_con_panels_0	7	0x9a70	14
 const	___str_con_panels_1	7	0xa78d	10
 const	___str_con_panels_10	7	0x02bf	13
@@ -332,7 +332,7 @@ const	_pent	5	0x0149	153
 const	_pinfo	5	0x01e2	58
 const	_ptitle	5	0x021c	41
 const	_s_aucRev	6	0x3148	296
-const	_set_ap_rotate_tFlipToSdk_10000_1483	5	0x02b0	12
+const	_set_ap_rotate_tFlipToSdk_10000_1484	5	0x02b0	12
 const	_tAwtoAudioTestAmp	13	0x6af4	14
 const	_tAwtoAudioTestGain	13	0x9797	21
 const	_tAwtoAudioTestMute	13	0x7ca5	14
@@ -892,6 +892,7 @@ fn	_AwtoPsWakeAux	2	0x9dae	168
 fn	_AwtoPsWakeCables	0	0x94e7	60
 fn	_AwtoPsWakeFire	0	0x9523	374
 fn	_AwtoPsWakePoll	0	0x9699	597
+fn	_AwtoPsWakePortTake	5	0x8f0a	29
 fn	_AwtoPsWakeReset	5	0x7d38	31
 fn	_AwtoPsWakeState	0	0x98ee	276
 fn	_AwtoPutAdc	7	0x6668	172
@@ -1689,7 +1690,7 @@ fn	_ScalerDisplayDPTx1EnhanceFramingMode	4	0x8216	42
 fn	_ScalerDisplayDPTx1HpdInitial	7	0x2832	63
 fn	_ScalerDisplayDPTx1Initial	7	0x2871	53
 fn	_ScalerDisplayDPTx1LinkConfig	4	0x8240	293
-fn	_ScalerDisplayDPTx1LinkTraining	9	0x42bf	318
+fn	_ScalerDisplayDPTx1LinkTraining	9	0x2534	416
 fn	_ScalerDisplayDPTx1MLPHYSet	4	0x8365	351
 fn	_ScalerDisplayDPTx1MeasureInputInfo	6	0x75fc	713
 fn	_ScalerDisplayDPTx1NativeAuxRead	4	0x84c4	65
@@ -2445,7 +2446,7 @@ fn	_SysSourceJudge	0	0x6135	243
 fn	_SysSourceKeepDetectingCheck	6	0x8c8e	50
 fn	_SysSourcePowerOffProc	2	0x8c40	68
 fn	_SysSourceScanPortInitial	1	0x9cfd	182
-fn	_SysSourceSearchLastPort	2	0x8c84	31
+fn	_SysSourceSearchLastPort	2	0xb29f	129
 fn	_SysSourceSearchTimeInitial	0	0x6228	275
 fn	_SysSourceSetDefaultSearchTime	13	0x4ff5	44
 fn	_SysSourceSetNoCableSearchTime	13	0x5021	44
@@ -3519,6 +3520,7 @@ stub	2__AwtoFastScalerStatus	2	0xa35f	8
 stub	2__AwtoFlashOpenBoot	2	0x70d8	8
 stub	2__AwtoLap	2	0xa357	8
 stub	2__AwtoLapStart	2	0xa37f	8
+stub	2__AwtoPsWakePortTake	2	0x04d0	8
 stub	2__AwtoSyncBegin	2	0xa377	8
 stub	2__AwtoSyncPushL	2	0x0000	8
 stub	2__AwtoSyncPushW	2	0x0008	8

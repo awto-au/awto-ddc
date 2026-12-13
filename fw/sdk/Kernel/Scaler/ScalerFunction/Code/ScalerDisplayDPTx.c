@@ -636,6 +636,8 @@ void ScalerDisplayDPTx1LinkTraining(void)
 {
     if(GET_DISPLAY_DP_TX1_LINK_CONFIG() == _TRUE)
     {
+        BYTE ucAwtoTp1Loops = 0;
+
         ScalerDisplayDPTx1TPInitialSet();
 
         while((GET_DISPLAY_DP_TX1_LT_RESULT() != _DISPLAY_DP_TX_TRAINING_PASS) && (GET_DISPLAY_DP_TX1_LT_RESULT() != _DISPLAY_DP_TX_TRAINING_FAIL))
@@ -643,6 +645,14 @@ void ScalerDisplayDPTx1LinkTraining(void)
             switch(GET_DISPLAY_DP_TX1_LT_STATE())
             {
                 case _DISPLAY_DP_TX_TRAINING_PATTERN1:
+
+                    if(++ucAwtoTp1Loops > AWTO_DPTX_TP1_MAX_LOOPS)      // #510: a sink that keeps changing its request never ends the SDK loop (STALL C:1E01)
+                    {
+                        AwtoSwEvent(AWTO_SW_EV_PANEL_X, AWTO_PNL_X_LTCAP);
+                        SET_DISPLAY_DP_TX1_LT_RESULT(_DISPLAY_DP_TX_TRAINING_PATTERN1_ADJUST_FAIL);
+                        SET_DISPLAY_DP_TX1_LT_STATE(_DISPLAY_DP_TX_TRAINING_PATTERN_END);
+                        break;
+                    }
 
                     SET_DISPLAY_DP_TX1_LT_RESULT(ScalerDisplayDPTx1TrainPattern1());
 

@@ -7,6 +7,7 @@ usage: dptx_lt_sim.py BIN MAP [--scenario ramp|fast|steps] [--json OUT]
   Records per image: every AUX transaction (addr, len, data), TrainPattern1/2 calls, lane Adjust calls (old per-lane or new
   generic names), instructions + cycles from LinkSequence entry to exit. Equal transcripts on two images = same call sequence.
   Scenarios (sink): fast = request vol 2 pre 0, CR done once it is written, EQ at once; ramp = requests 1, 2, then 2 / pre 1 ...
+  flap = CR never done, the request flips between level 1 and 2 on every read (#510 STALL: gate, pass = bounded loops, ACTIVE reached)
 Log: ./tmp/logs/dptx_lt_sim.log
 """
 
@@ -48,6 +49,7 @@ WATCH = (
     "ScalerDisplayDPTx1TP2Lane2Adjust",
     "ScalerDisplayDPTx1TP2Lane3Adjust",
 )
+LT_TRIES, TP1_MAX_LOOPS = 5, 10   # ScalerDisplayDPTxLinkSequence retries, AWTO_DPTX_TP1_MAX_LOOPS
 SINK_CAPS = bytes([0x12, 0x14, 0x84, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 
 
@@ -63,7 +65,7 @@ class Sink:
         self.lanes = [0, 0, 0, 0]
 
     def need(self):
-        return {"fast": (2, 0), "ramp": (3, 1), "steps": (2, 1)}[self.scenario]
+        return {"fast": (2, 0), "ramp": (3, 1), "steps": (2, 1), "flap": (3, 1)}[self.scenario]
 
     def write(self, addr, data):
         for i, b in enumerate(data):
@@ -87,6 +89,11 @@ class Sink:
 
     def status(self):
         nv, npre = self.need()
+        if self.scenario == "flap":       # CR never done; the request flips between level 1 and 2 on every read
+            self.n_reads += 1
+            v = 1 + (self.n_reads & 1)
+            r = v | (v << 4)
+            return bytes([0, 0, 0, 0, r, r])
         cr = [1 if (self.lanes[k] & 3) >= min(nv, 3) else 0 for k in range(4)]
         eq = [
             1 if cr[k] and self.tp == 2 and ((self.lanes[k] >> 3) & 3) >= npre else 0
@@ -125,7 +132,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("bin", type=Path)
     ap.add_argument("map", type=Path)
-    ap.add_argument("--scenario", default="fast", choices=("fast", "ramp", "steps"))
+    ap.add_argument("--scenario", default="fast", choices=("fast", "ramp", "steps", "flap"))
     ap.add_argument("--mode", default="1080p60")
     ap.add_argument("--json", type=Path)
     ap.add_argument(
@@ -238,6 +245,11 @@ def main() -> int:
     if a.json:
         a.json.write_text(json.dumps(res, indent=1))
     m.close()
+    if a.scenario == "flap":      # #510: CR never completes, the request keeps changing: 5 tries x 10 TP1 loops, no more
+        n = counts.get("ScalerDisplayDPTx1TrainPattern1", 0)
+        good = ok and n <= LT_TRIES * TP1_MAX_LOOPS
+        say(f"{'PASS' if good else 'FAIL'} {a.scenario}: {n} TP1 loops (limit {LT_TRIES} tries x {TP1_MAX_LOOPS}), mode ACTIVE {ok}")
+        return 0 if good else 1
     return 0 if ok else 1
 
 
