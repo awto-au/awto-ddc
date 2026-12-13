@@ -3,7 +3,7 @@
 
 usage: AWTO_SIM_CORE=fast mon_sim_test.py BIN MAP [--mode 1080p60] [--no-beat]
 - LSADC result cells FF09..FF0C are set by the test; the sync ring rows are decoded by scripts/sync_log.py (the host copy of the console text).
-- First sample AWTO_MON_MS after boot: g_stAwtoMon filled, heartbeat rows (IOSC trim, loop + watchdog gap, uptime + stack; headroom
+- First sample AWTO_MON_MS after boot: g_stAwtoMon filled, heartbeat rows (IOSC trim, loop + watchdog gap, cache miss rate #422, uptime + stack; headroom
   on a paced image); no ADC row: the first sample is the ADC reference level (Dan 2026-11-27: ADC only when a channel moves).
 - Nothing changed: no row. A2 moved one code (8): no row. A2 moved 2 codes (AWTO_MON_ADC_STEP): one ADC row "A2 ... old -> new", no other.
 - Registry monitor off (set_get stub): no sample, no row; on again: the first sample is a heartbeat (a new ADC reference).
@@ -26,6 +26,7 @@ from _repo import ROOT
 LOG = ROOT / "tmp/logs/mon_sim_test.log"
 ADC = 0xFF09                                    # A0..A3 = FF09..FF0C
 SET_ID_MONITOR = 124                            # registry id monitor (AwtoSetIds.h)
+CACHE_WARM_S = 2                                 # whole-second cache meter samples before its first row (monitor.c AwtoMonCache: drop one, log the second)
 HDR = ROOT / "fw/sdk/Project/Header/RL6449_Project.h"
 
 
@@ -85,7 +86,7 @@ def kinds(ln):
     for x in ln:
         t = x.split("health: ", 1)[1]
         out.append("ADC" if t.startswith("ADC") else "IOSC" if t.startswith("IOSC") else "headroom" if t.startswith("CPU busy")
-                   else "uptime" if t.startswith("up ") else "main loop")
+                   else "cache" if t.startswith("cache miss") else "uptime" if t.startswith("up ") else "main loop")
     return sorted(out)
 
 
@@ -106,7 +107,9 @@ def main():
         a.bin.parent.mkdir(parents=True, exist_ok=True)
         a.bin.write_bytes(img)
         pad = 0.3
-    beat_rows = sorted(["IOSC", "main loop", "uptime"] + (["headroom"] if "_g_stAwtoHead" in a.map.read_text(errors="replace") else []))   # a paced image adds the headroom row
+    beat_rows = sorted(["IOSC", "cache", "main loop", "uptime"] + (["headroom"] if "_g_stAwtoHead" in a.map.read_text(errors="replace") else []))   # a paced image adds the headroom row
+    # cache row: the 1 s meter drops its first sample and logs the second's rate with the next heartbeat (monitor.c); a sample period <= 2 s has none yet
+    first_rows = beat_rows if ms / 1000.0 > CACHE_WARM_S else [x for x in beat_rows if x != "cache"]
     say(f"mon_sim_test {a.bin.name}: period {ms} ms, heartbeat every {k} samples")
     r = Rig(a)
     try:
@@ -120,7 +123,7 @@ def main():
         r.check("first sample: g_stAwtoMon 'MN', on, A0..A3 = the cells", magic == b"MN" and r.m.rd(r.mon + 3)[0] == 1
                 and bytes(r.m.rd(r.mon + 5, 4)) == bytes([0xF8, 0xF8, 0x58, 0x20]), f"{magic!r} {bytes(r.m.rd(r.mon + 5, 4)).hex()}")
         r.check("first sample: the heartbeat rows (+ headroom on a paced image), no ADC row (the reference level, Dan 2026-11-27)",
-                kinds(first) == beat_rows, str(kinds(first)))
+                kinds(first) == first_rows, str(kinds(first)))
         r.check("first sample: loop rate > 0 and a watchdog gap are in the row",
                 any(re.search(r"health: loop [1-9]\d*/s, longest watchdog gap \d+\.\d ms", x) for x in first))
         c0 = r.calls
@@ -143,7 +146,7 @@ def main():
         r.on[SET_ID_MONITOR] = 1
         r.wait(ms / 1000.0 + pad)
         n = r.new()
-        r.check("monitor on again: the first sample is a heartbeat (no ADC row: a new reference)", kinds(n) == beat_rows, str(n))
+        r.check("monitor on again: the first sample is a heartbeat (no ADC row: a new reference)", kinds(n) == first_rows, str(n))
         if not a.no_beat:
             r.wait(k * ms / 1000.0 - ms / 2000.0)          # the K-th sample after the heartbeat lands inside this window
             n = r.new()
