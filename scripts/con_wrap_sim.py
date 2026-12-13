@@ -105,10 +105,10 @@ class Sim:
         _h, lines = SL.decode(SL.read_ring(self.m.rd, self.a_sync), self.rows, whole=True)
         return any(text in x for x in lines)
 
-    def until(self, cond, sec: float) -> bool:
+    def until(self, cond, sec: float, step: float = 0.05) -> bool:
         t_end = self.bus.now() + sec
         while not cond() and self.bus.now() < t_end:
-            self.bus.wait(0.05)
+            self.bus.wait(step)
         return cond()
 
     def con_rows(self, ht: dict | None = None) -> list[dict]:

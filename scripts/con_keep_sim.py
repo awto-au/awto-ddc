@@ -38,6 +38,9 @@ _DEF = {k: int(re.search(rf"^#define {k}\s+(\d+)", _CON, re.MULTILINE).group(1))
 VIEW_N = _DEF["AWTO_VIEW_ROWS"] - (_DEF["AWTO_LOG_HDR"] + 1) - 2    # console.h AWTO_LOG_VIEW_N: backfill under the episode start row
 
 
+CLOSE_LINES = 1                         # "console closed by the host (test cmd 0x27)" (#472) is the newest ring line after the flood: one of the view's lines
+
+
 class KSim(C.Sim):
     """con_wrap_sim.Sim with the DDR model of fw_sim (kept over the chip reset)"""
 
@@ -74,7 +77,7 @@ def ring_marks(s: C.Sim) -> list[int]:
 def ddr_marks(s: C.Sim) -> list[int]:
     """marks in the DRAM log history (the XDATA ring holds only the newest 88 lines, a boot episode is ~80 of them)"""
     import dram_log as D
-    rd = lambda u: s.ddr.mem.get(u)
+    rd = lambda u: s.ddr.mem.get(u, bytes(16))                   # an unwritten burst reads as zeros (None = no answer; dram_log_sim)
     h = D.header(rd)
     return [e["arg"] for e in D.entries(rd, h, D.newest(rd, h), 4000) if e["id"] == MARK] if h else []
 
@@ -148,8 +151,9 @@ def main() -> int:
     reopen(s, lambda m: m[-27:] == want)
     on = marks_on(s)
     s.check(on[-27:] == want, "keep-flood: newest 27 marks on the reopened console, contiguous, newest last", f"{len(on)} marks, tail {on[-3:]}")
-    s.check(len(on) == VIEW_N - 1 and on == sorted(on), f"keep-flood: the episode start row + the newest AWTO_LOG_VIEW_N - 1 = {VIEW_N - 1} lines, in ring order (#358)",
-            f"{len(on)} marks")
+    marks_n = VIEW_N - 1 - CLOSE_LINES
+    s.check(len(on) == marks_n and on == sorted(on), f"keep-flood: the episode start row + the newest AWTO_LOG_VIEW_N - 1 = {VIEW_N - 1} lines (the last is the host-close line), in ring order (#358)",
+            f"{len(on)} marks, want {marks_n}")
 
     # keep-warm
     held = ddr_marks(s)

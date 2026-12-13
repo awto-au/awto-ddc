@@ -33,6 +33,8 @@ EV_CARD, MAPB_OPEN, MAPB_TIMEOUT = 0xED, 0x7D, 0x7C
 FONTX2 = 0x08                           # FRAME_CTRL_18 fontx2_en (regdb)
 BUDGET_INSTR = 160_000_000              # boot to ACTIVE ~75 M instructions (boot_sim.py); x2; expiry = FAIL
 STEP = 100_000                          # instructions per sample (~1-2 ms fw time)
+CELL_W, CELL_H = 16, 36                 # font B cell on the panel (the card is 34 x 15 cells = 544 x 540 px)
+VARY_ROWS, VARY_COL = (9, 10), 13       # info card rows Sync time / Firmware, from the value column
 TIME_SLACK_MS = 50                      # as info_card_sim: timer list polled per main-loop pass + one pass, x~1.25
 CARD_WAIT_S = 3.0                       # ACTIVE -> card open: the one-time OSD event runs within a few passes; 3 s = a slow display set
 
@@ -61,6 +63,31 @@ def b_box(st):
     x0 = (g["hd2"] * g["step"] + g["fhb"]) * g["sx"]
     y0 = (g["vd2"] + g["fvb"]) * g["sy"]
     return x0, y0, x0 + w * g["sx"] - 1, y0 + h * g["sy"] - 1
+
+
+def vary(crop, rot: bool):
+    """the sync-time and firmware-tag value cells painted black (change per image; osd_golden.py VARY), at the card's own end after Rotate 180"""
+    img, (h, w) = crop.copy(), crop.shape[:2]
+    for row in VARY_ROWS:
+        y0 = h - (row + 1) * CELL_H if rot else row * CELL_H
+        if rot:
+            img[y0:y0 + CELL_H, :w - VARY_COL * CELL_W] = 0
+        else:
+            img[y0:y0 + CELL_H, VARY_COL * CELL_W:] = 0
+    return img
+
+
+def console_glyph_words(st) -> set:
+    """font SRAM words of every glyph the console (map A) shows: 1-bit 9 words, 2-bit 18, 4-bit 36 (osd_model glyph_* layouts)"""
+    g = M.frame_geometry(st)
+    off2 = (st.reg(M.FRAME + 0x21) >> 1 & 1) << 8 | st.reg(M.FRAME + 0x22)
+    off4 = (st.reg(M.FRAME + 0x21) & 1) << 8 | st.reg(M.FRAME + 0x23)
+    words = set()
+    for row in M.layout_rows(st, g):
+        for ch in row["chars"]:
+            base, n = {"1bit": (9 * ch["id"], 9), "2bit": (18 * (off2 + ch["id"]), 18), "4bit": (36 * (off4 + ch["id"]), 36)}.get(ch["kind"], (0, 0))
+            words.update(range(g["font_base"] + base, g["font_base"] + base + n))
+    return words
 
 
 def main():
@@ -152,11 +179,11 @@ def main():
     say(f"  png {a.out / f'card_window{tag}.png'}, card {bx1 - bx0 + 1}x{by1 - by0 + 1} px at ({bx0},{by0}) -> {a.out / f'card_window{tag}_card.png'}")
     if a.golden and a.update:
         a.golden.parent.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(crop).save(a.golden)
+        Image.fromarray(vary(crop, a.rotate)).save(a.golden)
         say(f"  golden written: {a.golden}")
     elif a.golden:
         g = np.array(Image.open(a.golden).convert("RGB")) if a.golden.is_file() else None
-        check(g is not None and g.shape == crop.shape and bool((g == crop).all()), "card crop = golden", str(a.golden))
+        check(g is not None and g.shape == crop.shape and bool((g == vary(crop, a.rotate)).all()), "card crop = golden", str(a.golden))
     s.bus.wait(want_ms / 1000.0 + 1.0)
     evs = S.read_ring(m.rd, ring)
     _h, lines = S.decode(evs, rows)
@@ -177,7 +204,12 @@ def main():
         s0, s1 = snaps[k0], snaps[k1]
         out0 = {k: v for k, v in s0.font.items() if k not in inb}
         out1 = {k: v for k, v in s1.font.items() if k not in inb}
-        check(out0 == out1 and s0.win == s1.win, f"card {what}: no SRAM / window word outside map B written")
+        diff = sorted(k for k in out0.keys() | out1.keys() if out0.get(k) != out1.get(k))
+        used = console_glyph_words(s0)
+        bad = [k for k in diff if k < M.frame_geometry(s0)["font_base"] or k in used]      # glyph slots the console does not show may load (card icons, #443)
+        check(not bad and s0.win == s1.win, f"card {what}: no SRAM / window word outside map B written, none of the console's rows or glyphs",
+              f"{len(bad)} of {len(diff)} changed words in use at {bad[:8]}, window {'differs' if s0.win != s1.win else 'same'}" if bad or s0.win != s1.win else
+              f"{len(diff)} glyph-slot words loaded, none in use by the console")
         check(s0.ovl[0] & 1 == s1.ovl[0] & 1 == 1, f"card {what}: overlay port on before and after")
         r0, r1 = np.array(R.render_snap(s0, "grey", 1)), np.array(R.render_snap(s1, "grey", 1))
         d = np.any(r0 != r1, axis=2)

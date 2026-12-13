@@ -37,7 +37,8 @@ LOG = ROOT / "tmp/logs/con_delta_sim.log"
 CMD_CON = 0x26                          # test cmd: console open
 CMD_CLOSE = 0x27                        # test cmd: console closed, holds cleared
 MODE_DISPLAY, MODE_ACTIVE = 2, 3        # SysModeGetModeState (fw_sim.SimBus.mode_state)
-FIRST_LINES_S = 0.4                     # cold boot -> a few ring lines (MCU set-up, INITIAL): sim s, the 0x26 open follows
+FIRST_LINES_S = 0.13                    # cold boot -> a few ring lines (MCU set-up, first pass, INITIAL; display setting starts at ~0.135 s): sim s, the 0x26 open follows
+DISPLAY_STEP_S = 0.005                  # DISPLAY SETTING lasts ~50 ms since #467 / #477: poll at a tenth of it
 UP_HI_OFF = 14                          # StAwtoHt.usUpHi (RL6449_Project.h; sync_log.ht_decode b[14:16])
 GAP_UNITS = 2                           # the gap: 2 x 65.536 s = 131.072 s, over the 16-bit ring time
 OFS = 44                                # +11:00, 15 min units
@@ -178,6 +179,9 @@ def starts_of(ents: list[tuple]) -> list[tuple]:
                                                                      and e[4] >> 24 != HDEF["AWTO_SYNC_BEGIN_IN"])]
 
 
+MON_JOIN_RE = r", (?:CPU busy|cache miss|up \d|IOSC trim)"      # the heartbeat rows after the first (log text, sync_log.mon_text)
+
+
 def rule_rows(s: W.Sim) -> list[str]:
     """console rule rows (episode starts) in view, text only, top first"""
     out = []
@@ -213,7 +217,8 @@ def seq_deltas(s: W.Sim, name: str, a0: int):
     for col, body in reversed(rows[-20:]):
         rb = W.RULE.match(body)
         head = W.norm((rb.group(1) if rb else body).split(" | ")[0])[:20]
-        for k in range(body.count(" | ") + 2):            # a joined row (" | " per line; D8 sits on the D7 host time row): its first entry k up
+        joins = body.count(" | ") + len(re.findall(MON_JOIN_RE, body))      # heartbeat rows join with ", " (sync_log.MON_JOIN)
+        for k in range(joins + 2):            # a joined row (" | " per line; D8 sits on the D7 host time row): its first entry k up
             if a - k in by and same(txt(by[a - k]), head):
                 a -= k
                 break
@@ -250,7 +255,7 @@ def main() -> int:
     s = PowerSim(a.bin, mapp)
     s.bus.wait(FIRST_LINES_S)
     s.cmd(CMD_CON)
-    s.check(s.until(lambda: s.bus.mode_state() == MODE_DISPLAY, W.ON_S + W.PS_S), "cold boot: DISPLAY SETTING")
+    s.check(s.until(lambda: s.bus.mode_state() == MODE_DISPLAY, W.ON_S + W.PS_S, DISPLAY_STEP_S), "cold boot: DISPLAY SETTING")
     s.check(shot(s, "1-boot-display-setting", out) >= 1, "boot: the boot line is a red rule in view")
     s.check(s.until(lambda: s.bus.mode_state() == MODE_ACTIVE, W.ON_S), "cold boot: ACTIVE")
     s.bus.wait(W.DRAW_S)
