@@ -86,7 +86,7 @@ LOG = LOGS / "dev.log"
 #   Python  test  [sys.executable,"-m","pytest","-q"]  lint ["ruff","check","."]
 #   Zephyr  build ["west","build"]     test ["west","build","-t","run_tests"]
 STEPS: dict[str, tuple[str, list[str], bool]] = {
-    "test":      ("dev.py contract tests",        [sys.executable, "-m", "pytest", "-q", "tests"], True),
+    "test":      ("dev.py contract tests",        [sys.executable, "-m", "pytest", "-q", "-n", "8", "tests"], True),
     "lint":      ("ruff on scripts/ + dev.py",    ["ruff", "check", "dev.py", "scripts"], True),
     "fmt-check": ("formatting check (no writes)", [], False),
     "fmt":       ("reformat in place",            [], False),
