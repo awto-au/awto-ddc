@@ -2,7 +2,7 @@
 """Cold-boot variance on unit 2 (#162): per image N x (hass_power cycle, ring read), POWER OFF / SEARCH / ACTIVE and the predetect flap count.
 
 usage: boot_variance.py TAG [TAG ...] [--runs 3] [--unit 2]      (TAG = tmp/fw/AWT26110002-<tag>-be.bin; each image flashed once, gated images only)
-- Flash: ./dev.py flash --reason dan-asked --unit N <bin>. Boot: hass_power.py cycle --unit N; ring: dbg_link on, sync_log.py, dbg_link off (bus 11 = unit 2).
+- Flash: ./dev.py flash --reason <video-refused|video-failed|rescue|dan-asked> --unit N <bin>. Boot: hass_power.py cycle --unit N; ring: dbg_link on, sync_log.py, dbg_link off (bus 11 = unit 2).
 - Wait: the ring is polled until the episode holds 'mode ACTIVE' (BOOT_WAIT_S: boot 2.4 s + HDMI scan variance, x2.5 = 6 s; expiry = run FAIL).
 - Flap count = 'D2 signal lost' lines (each repeat of the predetect pair collapsed into '(the 2 lines above repeated N more times)': + N).
 Log: tmp/logs/boot_variance.log
