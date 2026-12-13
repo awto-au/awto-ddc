@@ -2,7 +2,7 @@
 """Worst main-loop pass with the console held open, fw_sim (awto-ddc#463): busy time per pass, top passes.
 
 usage: AWTO_SIM_CORE=fast con_pass_sim.py BIN MAP [--mode 2160p60] [--secs 14] [--top 8] [--fn A,B,...]
-- console_mode forced to Always (open for the whole run, as the post-flash hold); boot to ACTIVE + --secs fw s.
+- console_mode forced to --cmode (default Always; open for the whole run, as the post-flash hold); boot to ACTIVE + --secs fw s.
 - busy pass = clk from an AwtoLoopPace exit to the next entry minus idle clk (as g_stAwtoHead); ms via clk per Timer2 ms.
 - console = inclusive clk of the outermost CON_FNS calls in the pass (hook as con_op_cost.py); --fn: inclusive clk of
   more functions, shown for the top passes. --pc A,B: PC samples (every --every instr) in fw s A..B, by function, for
@@ -19,6 +19,7 @@ from _log import Logger
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fw_sim as S
+import sync_log as SL
 
 LOG = S.ROOT / "tmp/logs/con_pass_sim.log"
 SET_ID_CONSOLE_MODE, ALWAYS = 110, 2
@@ -32,6 +33,7 @@ def main() -> int:
     ap.add_argument("map", type=Path)
     ap.add_argument("--mode", default="2160p60")
     ap.add_argument("--secs", type=float, default=14.0)
+    ap.add_argument("--cmode", type=int, default=ALWAYS, help="console_mode value: 1 Until, 2 Always (default), 3 After sync")
     ap.add_argument("--top", type=int, default=8)
     ap.add_argument("--fn", default="", help="more functions: inclusive ms per top pass")
     ap.add_argument("--pc", default="", help="A,B fw s: PC samples of the busiest pass in the window")
@@ -72,7 +74,7 @@ def main() -> int:
         return f
 
     def set_get(_m, r):
-        return {"val": ALWAYS} if (r["a1"] & 0xFF) == SET_ID_CONSOLE_MODE else None
+        return {"val": a.cmode} if (r["a1"] & 0xFF) == SET_ID_CONSOLE_MODE else None
 
     pace_ret = on_entry("AwtoLoopPace")
 
@@ -87,9 +89,10 @@ def main() -> int:
         m.stub(n, on_entry(n))
     try:
         bus.boot()
-        if not bus.run_until_mode(3):
+        if not bus.run_until_mode(3, chunk=20_000):
             say(f"FAIL {a.bin.name}: never reached ACTIVE")
             return 1
+        t_act = bus.now()
         t0, c0 = bus._t2(), p.clk
         hits = {}                                 # pass index -> Counter of functions
         if a.pc:
@@ -100,6 +103,7 @@ def main() -> int:
                 m.run(a.every)
                 hits.setdefault(len(passes), collections.Counter())[m.where(p.bank, p.pc)] += 1
         bus.wait(max(0.0, a.secs - (bus._t2() - t0) / 1000))
+        lines = SL.decode(SL.read_ring(m.rd, SL.sym(a.map, "g_stAwtoSync")), SL.load_rows(SL.tsv_for(a.map)))[1]
         clk_ms = (p.clk - c0) / max(1, bus._t2() - t0)
     finally:
         bus.close()
@@ -117,6 +121,11 @@ def main() -> int:
         say(f"PC samples of the pass at {passes[k][0]:.3f} s (busy {passes[k][1] / clk_ms:.2f} ms, {tot} samples):")
         for f, c_ in hits[k].most_common(15):
             say(f"  {100 * c_ / tot:5.1f} %  {f}")
+    for ln in lines:
+        if "->ACTIVE:" in ln or "console open" in ln or "pop-up opened" in ln:
+            say(f"  ring {ln}")
+    post = [x for x in passes if x[0] >= t_act]
+    say(f"after ACTIVE ({t_act:.3f} s): worst pass {max(x[1] for x in post) / clk_ms:.2f} ms at {max(post, key=lambda x: x[1])[0]:.3f} s")
     t_w, b_w, n_w, _fx = max(passes, key=lambda x: x[2])
     say(f"worst pass {max(x[1] for x in passes) / clk_ms:.2f} ms; worst console share {n_w / clk_ms:.2f} ms "
         f"(pass at {t_w:.3f} s, busy {b_w / clk_ms:.2f} ms)")

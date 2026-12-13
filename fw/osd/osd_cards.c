@@ -91,6 +91,7 @@ void AwtoInfoRelease(void)
 
 void AwtoCardShow(void)
 {
+    s_usCardOpenMs = (WORD)AwtoMs();            // on-screen time counts from here (a stepped card opens passes earlier)
     if(s_bCardB != 0)
     {
         s_bCardB = 0;
@@ -227,6 +228,7 @@ void OsdDispOsdMessage(EnumOSDDispMsg enumMessage)  // replaces the SDK body (ke
         AwtoSyncPush(AWTO_SYNC_EV_CARD, 0x80 | AWTO_CARD_SUP_CON, enumMessage);
         return;                                 // #144: a console map without the map B room keeps the screen
     }
+    g_ucAwtoInfoStep = 0;                       // a card half drawn is replaced
     AwtoOsdEnsure();                            // #479: first OSD use since power-on / wake
     if(s_bCardB == 0)
     {
