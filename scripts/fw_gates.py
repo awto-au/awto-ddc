@@ -23,6 +23,7 @@ usage: fw_gates.py IMAGE_STEM [--tier normal|extensive] [--build-inputs] [--tree
   wakesearch (extensive): wakesearch_sim (#510): power saving with D1 the last port, D2 clock + picture: the wake search visits D2 first, ACTIVE inside 500 ms; no picture: order D2, D1, D3.
   panel: panel_sim (#162 step 2): panel VDD / backlight pin / PWM / DPTx link only from the panel machine; no blink; backlight
     pin at eDP stream on, >= backlight_on_delay after VDD on (Dan 2026-11-27); T4..T6 kept.
+  dptxlt: dptx_lt_sim --scenario flap (#510): CR never done, request flips on every read: at most 5 tries x 10 TP1 loops, then the panel machine goes on.
   dptxaux: dptx_aux_sim (#247, #248): ScalerDisplayDPTx1AuxRead vs an AUX controller model, full / partial / over-long replies.
   osdfit: osd_fit.py --check (static: fw/osd/osd_fit.tsv worst-case rows vs their box; also a build step). osdfitsim (extensive):
     osd_fit_sim.py, every card_shot shot at 1080p60 + 2160p60, no firmware fit-guard line (ED 7E).
@@ -138,6 +139,7 @@ SKIP_IF_MISSING = {      # gate -> map symbols the image must define, else SKIP 
     "bootsim_always": ("_g_stAwtoSync",),
     "wake": ("_AwtoPsWakeFire",),
     "wakesearch": ("_AwtoPsWakePortTake",),
+    "dptxlt": ("_ScalerDisplayDPTx1LinkTraining",),
     "htime": ("_g_stAwtoHt",),
     "conmode": ("_g_ucAwtoConAuto",),
     "noinput": ("_g_ucAwtoNoInMin",),
@@ -274,6 +276,7 @@ def gates(b: Path, m: Path, ref, tree):
     g["wake"] = [*g["wake_full"], "--quick"]                                          # NORMAL: cable / EDID / AUX / SOURCE-key wakes
     g["wakesearch"] = [*PY, f"{s}/wakesearch_sim.py", b, m, "--out", out / "wakesearch"]   # #510: wake port first, then boot order
     g["panel"] = [*PY, f"{s}/panel_sim.py", b, m, *(["--tree", tree] if tree else [])]
+    g["dptxlt"] = [*PY, f"{s}/dptx_lt_sim.py", b, m, "--scenario", "flap"]            # #510: a sink that never completes CR: TP1 loops bounded (5 tries x 10), no watchdog stall
     g["dptxaux"] = [*PY, f"{s}/dptx_aux_sim.py", b, m]                          # #247 / #248: AUX read vs partial / over-long replies, no write past the buffer
     g["osdfitsim"] = [*PY, f"{s}/osd_fit_sim.py", b, m]                       # every card / selector / menu shot: no cut row (firmware fit guard)
     g["infocard"] = [*PY, f"{s}/info_card_sim.py", b, m, "--out", out / "info_card"]   # info card after boot: on-screen time, Found by

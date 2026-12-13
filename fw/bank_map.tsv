@@ -1690,7 +1690,7 @@ fn	_ScalerDisplayDPTx1EnhanceFramingMode	4	0x8216	42
 fn	_ScalerDisplayDPTx1HpdInitial	7	0x2832	63
 fn	_ScalerDisplayDPTx1Initial	7	0x2871	53
 fn	_ScalerDisplayDPTx1LinkConfig	4	0x8240	293
-fn	_ScalerDisplayDPTx1LinkTraining	9	0x42bf	318
+fn	_ScalerDisplayDPTx1LinkTraining	9	0x2534	416
 fn	_ScalerDisplayDPTx1MLPHYSet	4	0x8365	351
 fn	_ScalerDisplayDPTx1MeasureInputInfo	6	0x75fc	713
 fn	_ScalerDisplayDPTx1NativeAuxRead	4	0x84c4	65

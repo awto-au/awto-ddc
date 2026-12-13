@@ -2255,6 +2255,8 @@ extern unsigned char g_pucSourceSearchPriority[];
 #define AWTO_PNL_X_VDD                                          2       // 2 + resource: written outside the machine
 #define AWTO_PNL_X_BL                                           3
 #define AWTO_PNL_X_PWM                                          4
+#define AWTO_PNL_X_LTCAP                                        5       // eDP link training stopped at the TP1 loop limit (AWTO_DPTX_TP1_MAX_LOOPS)
+#define AWTO_DPTX_TP1_MAX_LOOPS                                 10      // DP spec clock recovery: 10 TP1 loops, then the link fails (the SDK loop had no bound)
 #define AWTO_PNL_X_ON                                           0x10    // pin args (X_VDD / X_BL): + level on
 #define AWTO_PNL_X_SAME                                         0x20    // pin args: + no edge (written to the level it had)
 // #162 s3b panel requests: UserCommonInterfacePanelPowerAction(AWTO_PNL_REQ(event, AWTO_PNL_BY_*)), who in bits 7..2
