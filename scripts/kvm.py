@@ -164,6 +164,11 @@ def get_input(bus: int, use_ddcutil: bool) -> int:
     return raw_get(bus, VCP_INPUT)
 
 
+def _val(v: int | None) -> str:
+    """0x60 value for a log line; None = never read (`here` whose read failed)."""
+    return "<unknown>" if v is None else f"0x{v:02X} ({NAMES.get(v, '?')})"
+
+
 def switch_one(job: tuple) -> tuple:
     """Worker (one process per bus): returns (unit, bus, value, set ms, bus-lookup ms, error, read-back)."""
     n, u, value, use_ddcutil, verify = job
@@ -172,10 +177,13 @@ def switch_one(job: tuple) -> tuple:
     t_bus = time.monotonic()
     if bus is None:
         return n, None, value, 0.0, (t_bus - t0) * 1000, "no bus with that EDID serial", None
+    stage = "set"
     try:
         if value is None:                   # here
+            stage = "read current input"
             value = get_input(bus, use_ddcutil)
             time.sleep(REPLY_WAIT_S)        # spec gap before the next request
+            stage = "set"
         if use_ddcutil:
             ddcutil(bus, "setvcp", "60", f"0x{value:02x}", "--noverify")
         else:
@@ -184,11 +192,12 @@ def switch_one(job: tuple) -> tuple:
         _cache_target(u, value)
         got = None
         if verify:
+            stage = "verify (set was sent)"
             time.sleep(REPLY_WAIT_S)        # spec gap before the next request
             got = get_input(bus, use_ddcutil)
         return n, bus, value, ms, (t_bus - t0) * 1000, None, got
     except (OSError, subprocess.TimeoutExpired) as e:
-        return n, bus, value, (time.monotonic() - t_bus) * 1000, (t_bus - t0) * 1000, repr(e), None
+        return n, bus, value, (time.monotonic() - t_bus) * 1000, (t_bus - t0) * 1000, f"{stage}: {e!r}", None
 
 
 def main() -> int:
@@ -225,7 +234,7 @@ def _switch(a, all_u: dict, sel: list[str], how: str) -> int:
             raise SystemExit(f"next: unit {sel[0]} has no bus with its EDID serial")
         cur = get_input(bus, a.ddcutil)
         value = CYCLE[(CYCLE.index(cur) + 1) % len(CYCLE)] if cur in CYCLE else CYCLE[0]
-        log(f"next: unit {sel[0]} reports 0x{cur:02X} ({NAMES.get(cur, '?')}) -> 0x{value:02X} ({NAMES[value]})")
+        log(f"next: unit {sel[0]} reports {_val(cur)} -> {_val(value)}")
     else:
         value = None if a.target == "here" else PORTS[a.target]
     jobs = [(n, all_u[n], value, a.ddcutil, a.verify) for n in sel]
@@ -243,11 +252,11 @@ def _switch(a, all_u: dict, sel: list[str], how: str) -> int:
             s = all_u[n]["serial"]
             if err:
                 rc = 1
-                log(f"FAIL unit {n} {s} bus {bus}: 0x60 <- 0x{v:02X} ({NAMES[v]}) via {how}: {err} after {ms:.0f} ms")
+                log(f"FAIL unit {n} {s} bus {bus}: 0x60 <- {_val(v)} via {how}: {err} after {ms:.0f} ms")
             else:
-                ver = "" if got is None else f"; reads back 0x{got:02X} {'ok' if got == v else 'MISMATCH'}"
+                ver = "" if got is None else f"; reads back {_val(got)} {'ok' if got == v else 'MISMATCH'}"
                 rc |= int(got is not None and got != v)
-                log(f"unit {n} {s} bus {bus}: 0x60 <- 0x{v:02X} ({NAMES[v]}) via {how} in {ms:.0f} ms "
+                log(f"unit {n} {s} bus {bus}: 0x60 <- {_val(v)} via {how} in {ms:.0f} ms "
                     f"(bus lookup {bus_ms:.0f} ms){ver}")
     log(f"kvm {a.target}: {len(jobs)} monitor(s), wall {(time.monotonic() - t0) * 1000:.0f} ms, rc {rc}")
     return rc
